@@ -6,6 +6,8 @@ import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.profile.BloodType
+import com.panamatrip.app.domain.profile.UserGender
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -37,6 +39,16 @@ class PreferencesRepositoryImpl(
 
     override suspend fun updateProfile(name: String, handle: String, bio: String) =
         store.updateProfile(name, handle, bio)
+
+    override suspend fun updateIdentity(
+        name: String,
+        handle: String,
+        bio: String,
+        gender: UserGender,
+        heightCm: Int?,
+        weightKg: Int?,
+        bloodType: BloodType?,
+    ) = store.updateIdentity(name, handle, bio, gender, heightCm, weightKg, bloodType)
 
     override suspend fun setAvatarPath(path: String?) = store.setAvatarPath(path)
 

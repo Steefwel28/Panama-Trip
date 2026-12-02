@@ -6,6 +6,9 @@ import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.PassportBadge
+import com.panamatrip.app.domain.profile.BloodType
+import com.panamatrip.app.domain.profile.UserGender
+import com.panamatrip.app.domain.profile.EmergencyProfile
 import com.panamatrip.app.domain.profile.OdometerTier
 
 enum class ProfileTab {
@@ -69,6 +72,8 @@ sealed interface ProfileUiState {
         val userBio: String = "",
         val avatarPath: String? = null,
         val bannerPath: String? = null,
+        /** Datos privados de la ficha de emergencia; nunca van al feed. */
+        val emergency: EmergencyProfile = EmergencyProfile(),
         val odometerMeters: Int = 0,
         val odometerTier: OdometerTier = OdometerTier.PRIMER_PASO,
         val metersToNextTier: Int = 0,
@@ -84,4 +89,31 @@ sealed interface ProfileUiState {
     ) : ProfileUiState
 
     data class Error(val error: UiError) : ProfileUiState
+}
+
+/** Motivos de rechazo al guardar la edición de perfil. */
+enum class ProfileEditError {
+    NAME_REQUIRED,
+    HANDLE_INVALID,
+    HEIGHT_INVALID,
+    WEIGHT_INVALID,
+    SAVE_FAILED,
+}
+
+/** Borrador editable del perfil ampliado, cargado una vez desde DataStore. */
+sealed interface ProfileEditUiState {
+
+    data object Loading : ProfileEditUiState
+
+    data class Content(
+        val name: String,
+        val handle: String,
+        val bio: String,
+        val gender: UserGender,
+        val heightInput: String,
+        val weightInput: String,
+        val bloodType: BloodType?,
+        val error: ProfileEditError? = null,
+        val saved: Boolean = false,
+    ) : ProfileEditUiState
 }

@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Emergency
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -94,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
+import com.panamatrip.app.core.designsystem.component.EmergencyCardSheet
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
 import com.panamatrip.app.core.designsystem.component.OverlayTag
@@ -113,13 +116,17 @@ import com.panamatrip.app.core.designsystem.labels.speedLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.intents.EmergencyIntents
+import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.PassportBadge
 import com.panamatrip.app.domain.passport.PassportCatalog
+import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.OdometerTier
+import com.panamatrip.app.domain.profile.UserGender
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.min
@@ -130,9 +137,11 @@ fun ProfileRoute(
     container: com.panamatrip.app.di.AppContainer,
     onOpenDestination: (String) -> Unit,
     onExplore: () -> Unit,
+    onOpenGuides: () -> Unit,
 ) {
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val editState by viewModel.editState.collectAsStateWithLifecycle()
     val snackbarHost = com.panamatrip.app.core.ui.LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -169,6 +178,17 @@ fun ProfileRoute(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
         },
+        onOpenGuides = onOpenGuides,
+        editState = editState,
+        onEditName = viewModel::updateEditName,
+        onEditHandle = viewModel::updateEditHandle,
+        onEditBio = viewModel::updateEditBio,
+        onEditGender = viewModel::updateEditGender,
+        onEditHeight = viewModel::updateEditHeightInput,
+        onEditWeight = viewModel::updateEditWeightInput,
+        onEditBloodType = viewModel::updateEditBloodType,
+        onSaveIdentity = viewModel::saveIdentity,
+        onSavedConsumed = viewModel::consumeEditSaved,
         onExplore = onExplore,
         savedContent = {
             com.panamatrip.app.features.saved.ui.SavedRoute(
@@ -197,7 +217,18 @@ fun ProfileScreen(
     onRetry: () -> Unit,
     onPickAvatar: () -> Unit,
     onPickBanner: () -> Unit,
+    onOpenGuides: () -> Unit,
     onExplore: () -> Unit,
+    editState: ProfileEditUiState,
+    onEditName: (String) -> Unit,
+    onEditHandle: (String) -> Unit,
+    onEditBio: (String) -> Unit,
+    onEditGender: (UserGender) -> Unit,
+    onEditHeight: (String) -> Unit,
+    onEditWeight: (String) -> Unit,
+    onEditBloodType: (BloodType?) -> Unit,
+    onSaveIdentity: () -> Unit,
+    onSavedConsumed: () -> Unit,
     savedContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -205,12 +236,15 @@ fun ProfileScreen(
     var showOdometer by rememberSaveable { mutableStateOf(false) }
     var showBadges by rememberSaveable { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var showEditProfile by rememberSaveable { mutableStateOf(false) }
+    var showEmergencyCard by rememberSaveable { mutableStateOf(false) }
     val haptics = rememberPanamaHaptics()
     val content = state as? ProfileUiState.Content
 
     // Desenfoque nativo solo en el fondo, detrás del modal sólido. En API
     // 26–30 el modificador es no-op y queda el scrim oscuro del bottom sheet.
-    val anyModal = showSettings || showOdometer || showBadges || showDeleteConfirm
+    val anyModal = showSettings || showOdometer || showBadges || showDeleteConfirm ||
+        showEditProfile || showEmergencyCard
     val backgroundModifier = if (anyModal) {
         modifier.fillMaxSize().blur(BACKGROUND_BLUR)
     } else {
@@ -236,7 +270,10 @@ fun ProfileScreen(
             is ProfileUiState.Content -> {
                 IdentityBlock(
                     content = state,
-                    onPickAvatar = onPickAvatar,
+                    onEditProfile = {
+                        haptics.toggle(on = true)
+                        showEditProfile = true
+                    },
                     onSocialHint = onSocialHint,
                 )
                 ExpeditionCapsules(
@@ -334,11 +371,49 @@ fun ProfileScreen(
             onSetPreferredVehicle = onSetPreferredVehicle,
             onSetPreferredFuel = onSetPreferredFuel,
             onSetCashAlerts = onSetCashAlerts,
+            onOpenGuides = {
+                showSettings = false
+                onOpenGuides()
+            },
+            onOpenEmergency = {
+                showSettings = false
+                showEmergencyCard = true
+            },
             onDeleteAccount = {
                 showSettings = false
                 showDeleteConfirm = true
             },
             onDismiss = { showSettings = false },
+        )
+    }
+    if (showEditProfile) {
+        ProfileEditSheet(
+            state = editState,
+            avatarPath = content?.avatarPath,
+            onDismiss = { showEditProfile = false },
+            onSavedConsumed = onSavedConsumed,
+            onPickAvatar = onPickAvatar,
+            onEditName = onEditName,
+            onEditHandle = onEditHandle,
+            onEditBio = onEditBio,
+            onEditGender = onEditGender,
+            onEditHeight = onEditHeight,
+            onEditWeight = onEditWeight,
+            onEditBloodType = onEditBloodType,
+            onSave = onSaveIdentity,
+        )
+    }
+    if (showEmergencyCard && state is ProfileUiState.Content) {
+        val context = LocalContext.current
+        EmergencyCardSheet(
+            userName = state.userName,
+            emergency = state.emergency,
+            onCall911 = { context.launchFirstAvailable(EmergencyIntents.dial911()) },
+            onDismiss = { showEmergencyCard = false },
+            onEdit = {
+                showEmergencyCard = false
+                showEditProfile = true
+            },
         )
     }
     if (showDeleteConfirm) {
@@ -438,7 +513,7 @@ private fun ProfileHeader(
 @Composable
 private fun IdentityBlock(
     content: ProfileUiState.Content,
-    onPickAvatar: () -> Unit,
+    onEditProfile: () -> Unit,
     onSocialHint: () -> Unit,
 ) {
     Column(
@@ -464,12 +539,12 @@ private fun IdentityBlock(
                         .clip(CircleShape),
                 )
                 FilledIconButton(
-                    onClick = onPickAvatar,
+                    onClick = onEditProfile,
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
-                        imageVector = PanamaIcons.Plus,
-                        contentDescription = stringResource(R.string.profile_edit_avatar),
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.profile_edit_identity),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1478,6 +1553,8 @@ private fun SettingsSheet(
     onSetPreferredVehicle: (VehicleType) -> Unit,
     onSetPreferredFuel: (FuelType) -> Unit,
     onSetCashAlerts: (Boolean) -> Unit,
+    onOpenGuides: () -> Unit,
+    onOpenEmergency: () -> Unit,
     onDeleteAccount: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1569,6 +1646,37 @@ private fun SettingsSheet(
                         onSetCashAlerts(enabled)
                     },
                 )
+            }
+            Text(
+                text = stringResource(R.string.settings_services_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            // Directorio completo siempre disponible, aunque el destino
+            // activo no tenga guías asociados.
+            OutlinedButton(
+                onClick = onOpenGuides,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = PanamaIcons.Verified,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_guides_directory))
+            }
+            OutlinedButton(
+                onClick = onOpenEmergency,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Emergency,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.emergency_card_title))
             }
             Text(
                 text = stringResource(R.string.settings_privacy_section),

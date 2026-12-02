@@ -153,6 +153,79 @@ class RoutePlanViewModelTest {
         assertEquals(FuelType.GASOLINE_95, content.fuelType)
     }
 
+    @Test
+    fun `sin ruta activa el picker ordena por distancia real desde el origen guardado`() = runTest {
+        val near = destination(id = "near", parking = GeoPoint(8.99, -79.52))
+        val far = destination(id = "far", parking = GeoPoint(9.3, -79.5))
+        val viewModel = createViewModel(
+            destinations = listOf(far, near),
+            preferences = FakePreferencesRepository(activeRoute = null),
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val picker = viewModel.state.value as RoutePlanUiState.PickDestination
+        assertEquals(listOf("near", "far"), picker.picks.map { it.destination.id })
+        assertTrue(picker.picks.all { it.withinRadius })
+    }
+
+    @Test
+    fun `el radio ajustable filtra destinos fuera del rango`() = runTest {
+        val near = destination(id = "near", parking = GeoPoint(8.99, -79.52))
+        val far = destination(id = "far", parking = GeoPoint(9.3, -79.5))
+        val viewModel = createViewModel(
+            destinations = listOf(near, far),
+            preferences = FakePreferencesRepository(activeRoute = null),
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.updatePickerRadius(5)
+        advanceUntilIdle()
+
+        val picker = viewModel.state.value as RoutePlanUiState.PickDestination
+        assertEquals(5, picker.radiusKm)
+        assertEquals(listOf("near"), picker.picks.map { it.destination.id })
+    }
+
+    @Test
+    fun `la busqueda gana al radio y marca la coincidencia fuera de radio`() = runTest {
+        val near = destination(id = "near", parking = GeoPoint(8.99, -79.52))
+        val boquete = destination(id = "boquete", parking = GeoPoint(8.78, -82.44), province = "Chiriquí")
+        val viewModel = createViewModel(
+            destinations = listOf(near, boquete),
+            preferences = FakePreferencesRepository(activeRoute = null),
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.updatePickerQuery("Chiriquí")
+        advanceUntilIdle()
+
+        val picker = viewModel.state.value as RoutePlanUiState.PickDestination
+        assertEquals(listOf("boquete"), picker.picks.map { it.destination.id })
+        assertTrue(picker.picks.single().withinRadius.not())
+    }
+
+    @Test
+    fun `elegir un destino del picker persiste la ruta activa`() = runTest {
+        val near = destination(id = "near", parking = GeoPoint(8.99, -79.52))
+        val preferences = FakePreferencesRepository(activeRoute = null)
+        val viewModel = createViewModel(
+            destinations = listOf(near),
+            preferences = preferences,
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.selectPick("near")
+        advanceUntilIdle()
+
+        assertEquals("near", preferences.state.value.activeRouteDestinationId)
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals("near", content.destination.id)
+    }
+
     private fun TestScope.startCollecting(viewModel: RoutePlanViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect {}
@@ -215,7 +288,7 @@ class RoutePlanViewModelTest {
         cashAlerts: Boolean = true,
         preferredFuel: FuelType? = null,
     ) : PreferencesRepository {
-        private val state = MutableStateFlow(
+        val state = MutableStateFlow(
             UserPreferences(
                 activeRouteDestinationId = activeRoute,
                 cashAlertsEnabled = cashAlerts,

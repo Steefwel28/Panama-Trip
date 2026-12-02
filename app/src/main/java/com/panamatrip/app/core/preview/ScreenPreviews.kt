@@ -103,6 +103,7 @@ private fun DetailPreview() {
         onGoogleMaps = {},
         onPlanRoute = {},
         onSubmitSiteReport = { _, _, _, _ -> },
+        onWhatsApp = {},
     )
 }
 
@@ -169,6 +170,9 @@ private fun RoutePreview() {
         onSelectOrigin = {},
         onSavePlan = {},
         onOpenRecorder = {},
+        onPickerQueryChange = {},
+        onPickerRadiusChange = {},
+        onSelectPick = {},
     )
 }
 
@@ -196,6 +200,7 @@ private fun GuidesPreview() {
         state = PreviewFixtures.guidesState(),
         onSelectDestination = {},
         onRetry = {},
+        onOpenEmergency = {},
         onWhatsApp = {},
     )
 }

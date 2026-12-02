@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.profile.IdentityValidator
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,7 +98,7 @@ class OnboardingViewModel(
             return
         }
         val handle = normalizeHandle(current.handle)
-        if (!HANDLE_REGEX.matches(handle)) {
+        if (!IdentityValidator.HANDLE_REGEX.matches(handle)) {
             _state.update { it.copy(error = OnboardingError.HANDLE_INVALID) }
             return
         }
@@ -146,7 +147,6 @@ class OnboardingViewModel(
     companion object {
         private const val NAME_MIN_LENGTH = 2
         private const val BIO_MAX_LENGTH = 140
-        private val HANDLE_REGEX = Regex("^[a-z0-9._]{3,20}$")
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {

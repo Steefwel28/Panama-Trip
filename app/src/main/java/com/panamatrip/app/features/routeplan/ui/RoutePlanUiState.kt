@@ -3,6 +3,7 @@ package com.panamatrip.app.features.routeplan.ui
 import com.panamatrip.app.core.ui.UiError
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsPlan
+import com.panamatrip.app.domain.logistics.RoutePick
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.VehicleType
@@ -31,6 +32,11 @@ data class SavedPlanUi(
     val createdAtEpochMillis: Long,
 )
 
+/**
+ * Selector de destino estilo Marketplace: cercanía GPS real (Haversine),
+ * buscador por nombre/provincia y radio ajustable en kilómetros. Sin
+ * destino activo, esta pantalla ES «Mi Ruta».
+ */
 sealed interface RoutePlanUiState {
 
     data object Loading : RoutePlanUiState
@@ -49,7 +55,14 @@ sealed interface RoutePlanUiState {
         val savedPlans: List<SavedPlanUi>,
     ) : RoutePlanUiState
 
-    data object Empty : RoutePlanUiState
+    data class PickDestination(
+        val origin: GeoPoint,
+        val originMode: OriginMode,
+        val isLocatingOrigin: Boolean = false,
+        val query: String,
+        val radiusKm: Int,
+        val picks: List<RoutePick>,
+    ) : RoutePlanUiState
 
     data class Error(val error: UiError) : RoutePlanUiState
 }

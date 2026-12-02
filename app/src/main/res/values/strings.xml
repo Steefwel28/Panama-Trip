@@ -572,4 +572,65 @@
     <!-- C2: Mapa en vivo MapLibre -->
     <string name="recorder_map_real_title">Mapa base OpenFreeMap</string>
     <string name="recorder_map_loading">Cargando mapa…</string>
+
+    <!-- v0.6: Guías locales en el detalle del destino -->
+    <string name="detail_guides_title">Guías locales certificados</string>
+    <string name="detail_guides_eyebrow">Acompañamiento en el destino</string>
+
+    <!-- v0.6: Menú de servicios del Perfil (guías + ficha de emergencia) -->
+    <string name="settings_services_title">Servicios</string>
+    <string name="settings_guides_directory">Guías certificados</string>
+
+    <!-- v0.6: Ficha de emergencia -->
+    <string name="emergency_card_title">Ficha de emergencia</string>
+    <string name="emergency_card_no_name">Perfil local</string>
+    <string name="emergency_card_empty">Completa tu perfil (género, altura, peso y tipo de sangre) para que esta ficha sirva de verdad.</string>
+    <string name="emergency_card_blood">Tipo de sangre</string>
+    <string name="emergency_card_height">Altura</string>
+    <string name="emergency_card_weight">Peso</string>
+    <string name="emergency_card_unknown">Sin dato</string>
+    <string name="emergency_card_height_value">%1$d cm</string>
+    <string name="emergency_card_weight_value">%1$d kg</string>
+    <string name="emergency_call_911">Llamar al 911</string>
+    <string name="emergency_card_edit">Editar mis datos</string>
+    <string name="emergency_card_open">Abrir ficha de emergencia</string>
+    <string name="emergency_card_privacy">Estos datos nunca se publican en el feed: solo se guardan en este teléfono. Un rescatista necesita desbloquear el equipo para verlos.</string>
+
+    <!-- v0.6: Edición de perfil ampliada -->
+    <string name="profile_edit_title">Editar perfil</string>
+    <string name="profile_edit_identity">Editar perfil</string>
+    <string name="profile_edit_change_photo">Cambiar foto de perfil</string>
+    <string name="profile_edit_name">Nombre</string>
+    <string name="profile_edit_handle">Usuario</string>
+    <string name="profile_edit_bio">Biografía</string>
+    <string name="profile_edit_gender">Género</string>
+    <string name="profile_gender_male">Masculino</string>
+    <string name="profile_gender_female">Femenino</string>
+    <string name="profile_gender_non_binary">No binario</string>
+    <string name="profile_gender_unspecified">Sin especificar</string>
+    <string name="profile_edit_height">Altura</string>
+    <string name="profile_edit_weight">Peso</string>
+    <string name="profile_edit_centimeters">cm</string>
+    <string name="profile_edit_kilograms">kg</string>
+    <string name="profile_edit_blood">Tipo de sangre</string>
+    <string name="profile_edit_unset">Sin dato</string>
+    <string name="profile_edit_save">Guardar cambios</string>
+    <string name="profile_edit_saved">Perfil actualizado.</string>
+    <string name="profile_edit_privacy_note">La altura, el peso y el tipo de sangre alimentan tu ficha de emergencia y nunca se publican.</string>
+    <string name="profile_edit_error_name">Escribe tu nombre para firmar tus reseñas.</string>
+    <string name="profile_edit_error_handle">El usuario debe tener 3–20 caracteres: minúsculas, números, punto o guion bajo.</string>
+    <string name="profile_edit_error_height">Altura inválida: el rango válido es 80–250 cm.</string>
+    <string name="profile_edit_error_weight">Peso inválido: el rango válido es 25–300 kg.</string>
+    <string name="profile_edit_error_save">No se pudo guardar el perfil; inténtalo de nuevo.</string>
+
+    <!-- v0.6: Picker de destino de Mi Ruta (estilo Marketplace) -->
+    <string name="route_picker_search_hint">Buscar por nombre o provincia</string>
+    <string name="route_picker_clear_search">Limpiar búsqueda</string>
+    <string name="route_picker_radius_label">Radio de búsqueda</string>
+    <string name="route_picker_radius_km">%1$d km</string>
+    <string name="route_picker_out_of_radius">Fuera del radio</string>
+    <string name="route_picker_empty_title">Nada por aquí todavía</string>
+    <string name="route_picker_empty_radius_body">No hay destinos dentro de este radio. Ámpialo para ver más opciones cercanas.</string>
+    <string name="route_picker_empty_search_body">Ningún destino coincide con la búsqueda. Prueba con otro nombre o provincia.</string>
+    <string name="route_picker_empty_action">Ampliar radio</string>
 </resources>

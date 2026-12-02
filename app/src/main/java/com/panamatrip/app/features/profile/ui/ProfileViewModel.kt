@@ -17,7 +17,11 @@ import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.HikeEvidence
 import com.panamatrip.app.domain.passport.PassportEvaluator
+import com.panamatrip.app.domain.profile.EmergencyProfile
+import com.panamatrip.app.domain.profile.IdentityValidator
+import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.OdometerComparator
+import com.panamatrip.app.domain.profile.UserGender
 import com.panamatrip.app.domain.repository.BadgeRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
@@ -30,8 +34,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -49,13 +56,32 @@ class ProfileViewModel(
 
     private val selectedTab = MutableStateFlow(ProfileTab.POSTS)
     private val retryTrigger = MutableStateFlow(0)
+    /** Borrador de la edición de perfil; se siembra una sola vez desde DataStore. */
+    private val editDraft = MutableStateFlow<ProfileEditUiState.Content?>(null)
 
     init {
         // Re-siembra idempotente: el conteo de insignias siempre refleja el historial real.
         viewModelScope.launch {
             runCatching { badgeRepository.syncFromHistory() }
         }
+        viewModelScope.launch {
+            runCatching {
+                val preferences = preferencesRepository.preferences.first()
+                if (editDraft.value == null) {
+                    editDraft.value = preferences.toEditDraft()
+                }
+            }
+        }
     }
+
+    /** Estado del modal de edición: `Loading` hasta sembrar el borrador. */
+    val editState: StateFlow<ProfileEditUiState> = editDraft
+        .filterNotNull()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = ProfileEditUiState.Loading,
+        )
 
     val state: StateFlow<ProfileUiState> = retryTrigger.flatMapLatest {
         val flow: kotlinx.coroutines.flow.Flow<ProfileUiState> = combine(
@@ -120,6 +146,12 @@ class ProfileViewModel(
                 userBio = preferences.userBio,
                 avatarPath = preferences.avatarPath,
                 bannerPath = preferences.bannerPath,
+                emergency = EmergencyProfile(
+                    gender = preferences.gender,
+                    heightCm = preferences.heightCm,
+                    weightKg = preferences.weightKg,
+                    bloodType = preferences.bloodType,
+                ),
                 odometerMeters = odometerMeters,
                 odometerTier = OdometerComparator.tierFor(odometerKm),
                 metersToNextTier = OdometerComparator.metersToNextTier(odometerKm),
@@ -209,6 +241,83 @@ class ProfileViewModel(
         retryTrigger.value += 1
     }
 
+    fun updateEditName(value: String) = mutateEdit { it.copy(name = value, error = null) }
+
+    fun updateEditHandle(value: String) = mutateEdit { it.copy(handle = value, error = null) }
+
+    fun updateEditBio(value: String) = mutateEdit { it.copy(bio = value, error = null) }
+
+    fun updateEditGender(gender: UserGender) = mutateEdit { it.copy(gender = gender) }
+
+    fun updateEditHeightInput(value: String) = mutateEdit {
+        it.copy(heightInput = value.filter(Char::isDigit).take(MAX_BIOMETRIC_DIGITS), error = null)
+    }
+
+    fun updateEditWeightInput(value: String) = mutateEdit {
+        it.copy(weightInput = value.filter(Char::isDigit).take(MAX_BIOMETRIC_DIGITS), error = null)
+    }
+
+    fun updateEditBloodType(bloodType: BloodType?) = mutateEdit { it.copy(bloodType = bloodType) }
+
+    /** Consume el aviso de guardado para que reabrir la hoja no la cierre al instante. */
+    fun consumeEditSaved() {
+        mutateEdit { it.copy(saved = false) }
+    }
+
+    /**
+     * Guarda el perfil ampliado: valida nombre, @usuario y biometría antes
+     * de tocar DataStore; una sola escritura atómica con la ficha de emergencia.
+     */
+    fun saveIdentity() {
+        val draft = editDraft.value ?: return
+        val name = draft.name.trim()
+        val handle = draft.handle.trim().trimStart('@').lowercase()
+        val heightCm = draft.heightInput.toIntOrNull()
+        val weightKg = draft.weightInput.toIntOrNull()
+        when {
+            !IdentityValidator.validName(name) ->
+                mutateEdit { it.copy(error = ProfileEditError.NAME_REQUIRED) }
+            !IdentityValidator.validHandle(handle) ->
+                mutateEdit { it.copy(error = ProfileEditError.HANDLE_INVALID) }
+            !IdentityValidator.validHeightCm(heightCm) ->
+                mutateEdit { it.copy(error = ProfileEditError.HEIGHT_INVALID) }
+            !IdentityValidator.validWeightKg(weightKg) ->
+                mutateEdit { it.copy(error = ProfileEditError.WEIGHT_INVALID) }
+            else -> viewModelScope.launch {
+                runCatching {
+                    preferencesRepository.updateIdentity(
+                        name = name,
+                        handle = handle,
+                        bio = draft.bio,
+                        gender = draft.gender,
+                        heightCm = heightCm,
+                        weightKg = weightKg,
+                        bloodType = draft.bloodType,
+                    )
+                }.onSuccess {
+                    mutateEdit { it.copy(error = null, saved = true) }
+                }.onFailure {
+                    mutateEdit { it.copy(error = ProfileEditError.SAVE_FAILED) }
+                }
+            }
+        }
+    }
+
+    private fun mutateEdit(block: (ProfileEditUiState.Content) -> ProfileEditUiState.Content) {
+        editDraft.update { current -> current?.let(block) }
+    }
+
+    private fun com.panamatrip.app.core.datastore.UserPreferences.toEditDraft():
+        ProfileEditUiState.Content = ProfileEditUiState.Content(
+        name = userName,
+        handle = userHandle,
+        bio = userBio,
+        gender = gender,
+        heightInput = heightCm?.toString().orEmpty(),
+        weightInput = weightKg?.toString().orEmpty(),
+        bloodType = bloodType,
+    )
+
     /** Reparte la afinidad por ecosistema en porciones que suman 1.0. */
     private fun ecosystemShares(scores: Map<String, Double>): List<EcosystemShareUi> {
         val ranked = scores.entries
@@ -229,6 +338,7 @@ class ProfileViewModel(
         private const val STOP_TIMEOUT_MILLIS = 5_000L
         private const val METERS_PER_KILOMETER = 1_000.0
         private const val MAX_ECOSYSTEM_SLICES = 4
+        private const val MAX_BIOMETRIC_DIGITS = 3
 
         /** Agrupa los 5 flujos base para poder combinarlos con el de insignias. */
         private data class ProfileContext(

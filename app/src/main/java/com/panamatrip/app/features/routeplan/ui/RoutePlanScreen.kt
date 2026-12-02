@@ -34,7 +34,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
-import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
 import com.panamatrip.app.core.designsystem.component.InfoNotice
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
@@ -124,6 +123,9 @@ fun RoutePlanRoute(
         onSelectOrigin = onSelectOrigin,
         onSavePlan = viewModel::saveCurrentPlan,
         onOpenRecorder = onOpenRecorder,
+        onPickerQueryChange = viewModel::updatePickerQuery,
+        onPickerRadiusChange = viewModel::updatePickerRadius,
+        onSelectPick = viewModel::selectPick,
     )
 }
 
@@ -140,6 +142,9 @@ fun RoutePlanScreen(
     onSelectOrigin: (OriginMode) -> Unit,
     onSavePlan: () -> Unit,
     onOpenRecorder: (String?) -> Unit,
+    onPickerQueryChange: (String) -> Unit,
+    onPickerRadiusChange: (Int) -> Unit,
+    onSelectPick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -155,13 +160,13 @@ fun RoutePlanScreen(
                     onRetry = onRetry,
                     modifier = Modifier.padding(top = Dimens.sectionGap),
                 )
-                RoutePlanUiState.Empty -> EmptyState(
-                    title = stringResource(R.string.route_empty_title),
-                    body = stringResource(R.string.route_empty_body),
-                    actionLabel = stringResource(R.string.route_empty_action),
-                    onAction = onExplore,
-                    modifier = Modifier.padding(top = Dimens.sectionGap),
-                    icon = PanamaIcons.Route,
+                is RoutePlanUiState.PickDestination -> RouteDestinationPicker(
+                    state = state,
+                    onSelectOrigin = onSelectOrigin,
+                    onQueryChange = onPickerQueryChange,
+                    onRadiusChange = onPickerRadiusChange,
+                    onSelectPick = onSelectPick,
+                    modifier = Modifier.padding(top = Dimens.tightGap),
                 )
                 is RoutePlanUiState.Content -> RoutePlanContent(
                     content = state,

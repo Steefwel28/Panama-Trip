@@ -342,6 +342,16 @@ interface GuideDao {
     )
     fun observeAll(): Flow<List<GuideWithDestinationProjection>>
 
+    /** Solo los guías de un destino; base de la sección condicional del detalle. */
+    @Query(
+        "SELECT g.id, g.destinationId, g.name, g.headline, g.languages, g.rateCents, " +
+            "g.verified, g.whatsappNumber, d.name AS destinationName, d.province AS province " +
+            "FROM guides g INNER JOIN destinations d ON d.id = g.destinationId " +
+            "WHERE g.destinationId = :destinationId " +
+            "ORDER BY g.verified DESC, g.name ASC",
+    )
+    fun observeForDestination(destinationId: String): Flow<List<GuideWithDestinationProjection>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<GuideEntity>)
 

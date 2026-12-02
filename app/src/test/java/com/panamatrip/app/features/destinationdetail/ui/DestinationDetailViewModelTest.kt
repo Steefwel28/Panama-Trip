@@ -8,6 +8,8 @@ import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.GuideLanguage
+import com.panamatrip.app.domain.model.LocalGuide
 import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.model.CommunityPost
@@ -16,11 +18,13 @@ import com.panamatrip.app.domain.model.PostComment
 import com.panamatrip.app.domain.model.TerrainStatus
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
+import com.panamatrip.app.domain.repository.GuideRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -37,6 +41,39 @@ class DestinationDetailViewModelTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `los guias del destino alimentan la seccion condicional`() = runTest {
+        val viewModel = createViewModel(
+            guides = mapOf(
+                "volcan" to listOf(
+                    guide(id = "guide-1", name = "Rafael Reyes"),
+                    guide(id = "guide-2", name = "Mariela Caballero"),
+                ),
+            ),
+            location = null,
+        )
+        val job = collect(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as DestinationDetailUiState.Content
+        assertEquals(2, content.guides.size)
+        assertEquals("Rafael Reyes", content.guides.first().name)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `sin guias asociados la lista llega vacia y la seccion se oculta`() = runTest {
+        val viewModel = createViewModel(guides = emptyMap(), location = null)
+        val job = collect(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as DestinationDetailUiState.Content
+        assertTrue(content.guides.isEmpty())
+
+        job.cancel()
+    }
 
     @Test
     fun `a menos de dos kilometros el reporte en sitio se habilita`() = runTest {
@@ -171,14 +208,29 @@ class DestinationDetailViewModelTest {
 
     private fun createViewModel(
         community: CommunityRepository = FakeCommunityRepository(),
+        guides: Map<String, List<LocalGuide>> = emptyMap(),
         location: GeoPoint?,
     ): DestinationDetailViewModel = DestinationDetailViewModel(
         savedStateHandle = SavedStateHandle(mapOf(DestinationDetailViewModel.ARG_DESTINATION_ID to "volcan")),
         destinationRepository = FakeDestinationRepository(listOf(destination())),
         preferencesRepository = FakePreferencesRepository(),
         communityRepository = community,
+        guideRepository = FakeGuideRepository(guides),
         locationSource = { location },
         authorName = { "Lázaro" },
+    )
+
+    private fun guide(id: String, name: String): LocalGuide = LocalGuide(
+        id = id,
+        destinationId = "volcan",
+        destinationName = "Volcán Barú",
+        province = "Chiriquí",
+        name = name,
+        headline = "Guía certificado de montaña",
+        languages = listOf(GuideLanguage.SPANISH),
+        rateUsdCents = 2_500,
+        verified = true,
+        whatsappNumber = "+50760000000",
     )
 
     private fun destination(): Destination = Destination(
@@ -231,6 +283,18 @@ class DestinationDetailViewModelTest {
         val comment: String?,
         val authorName: String,
     )
+
+    private class FakeGuideRepository(
+        guidesByDestination: Map<String, List<LocalGuide>>,
+    ) : GuideRepository {
+        private val guides = MutableStateFlow(guidesByDestination)
+
+        override fun observeGuides(): Flow<List<LocalGuide>> =
+            guides.map { rows -> rows.values.flatten() }
+
+        override fun observeGuidesFor(destinationId: String): Flow<List<LocalGuide>> =
+            guides.map { rows -> rows[destinationId].orEmpty() }
+    }
 
     private class FakeCommunityRepository : CommunityRepository {
         val accessReports = mutableListOf<RecordedAccessReport>()

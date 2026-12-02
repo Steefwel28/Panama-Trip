@@ -86,6 +86,20 @@ interface PreferencesRepository {
 
     suspend fun enterAsGuest() = Unit
     suspend fun updateProfile(name: String, handle: String, bio: String) = Unit
+
+    /**
+     * Escritura atómica del perfil ampliado: nombre, @usuario, biografía y
+     * datos de la ficha de emergencia (género, biometría, grupo sanguíneo).
+     */
+    suspend fun updateIdentity(
+        name: String,
+        handle: String,
+        bio: String,
+        gender: com.panamatrip.app.domain.profile.UserGender,
+        heightCm: Int?,
+        weightKg: Int?,
+        bloodType: com.panamatrip.app.domain.profile.BloodType?,
+    ) = Unit
     suspend fun setAvatarPath(path: String?) = Unit
     suspend fun setBannerPath(path: String?) = Unit
 
@@ -122,6 +136,9 @@ interface BadgeRepository {
 
 interface GuideRepository {
     fun observeGuides(): Flow<List<LocalGuide>>
+
+    /** Guías asociados a un destino; vacía si el destino no tiene ninguno. */
+    fun observeGuidesFor(destinationId: String): Flow<List<LocalGuide>>
 }
 
 interface RoutePlanRepository {

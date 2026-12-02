@@ -23,23 +23,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Emergency
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
+import com.panamatrip.app.core.designsystem.component.EmergencyCardSheet
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
@@ -50,11 +59,13 @@ import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.usdLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.intents.EmergencyIntents
 import com.panamatrip.app.core.intents.WhatsAppIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.LocalGuide
+import com.panamatrip.app.domain.profile.EmergencyProfile
 import kotlinx.coroutines.launch
 
 @Composable
@@ -65,11 +76,13 @@ fun GuidesRoute(container: AppContainer) {
     val resources = LocalResources.current
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
+    var showEmergencyCard by rememberSaveable { mutableStateOf(false) }
 
     GuidesScreen(
         state = state,
         onSelectDestination = viewModel::selectDestination,
         onRetry = viewModel::retry,
+        onOpenEmergency = { showEmergencyCard = true },
         onWhatsApp = { guide ->
             val message = resources.getString(
                 R.string.guides_whatsapp_message,
@@ -88,6 +101,16 @@ fun GuidesRoute(container: AppContainer) {
             }
         },
     )
+
+    if (showEmergencyCard) {
+        val content = state as? GuidesUiState.Content
+        EmergencyCardSheet(
+            userName = content?.userName.orEmpty(),
+            emergency = content?.emergency ?: EmergencyProfile(),
+            onCall911 = { context.launchFirstAvailable(EmergencyIntents.dial911()) },
+            onDismiss = { showEmergencyCard = false },
+        )
+    }
 }
 
 @Composable
@@ -95,12 +118,16 @@ fun GuidesScreen(
     state: GuidesUiState,
     onSelectDestination: (String?) -> Unit,
     onRetry: () -> Unit,
+    onOpenEmergency: () -> Unit,
     onWhatsApp: (LocalGuide) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            GuidesHeader(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars))
+            GuidesHeader(
+                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                onOpenEmergency = onOpenEmergency,
+            )
 
             when (state) {
                 GuidesUiState.Loading -> ScreenLoading()
@@ -128,28 +155,49 @@ fun GuidesScreen(
 }
 
 @Composable
-private fun GuidesHeader(modifier: Modifier = Modifier) {
-    Column(
+private fun GuidesHeader(
+    onOpenEmergency: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.cardPadding, vertical = Dimens.itemGap),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(
-            text = stringResource(R.string.guides_eyebrow),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.tertiary,
-        )
-        Text(
-            text = stringResource(R.string.guides_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.guides_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.guides_eyebrow),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            Text(
+                text = stringResource(R.string.guides_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.guides_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val emergencyDescription = stringResource(R.string.emergency_card_open)
+        IconButton(
+            onClick = onOpenEmergency,
+            modifier = Modifier
+                .size(Dimens.minimumTouchTarget)
+                .semantics { contentDescription = emergencyDescription },
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Emergency,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 

@@ -14,10 +14,12 @@ import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.Carrier
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
+import com.panamatrip.app.domain.model.LocalGuide
 import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
+import com.panamatrip.app.domain.repository.GuideRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +50,8 @@ sealed interface DestinationDetailUiState {
         val destination: Destination,
         val reviews: List<DestinationReview>,
         val site: SiteReportStatus = SiteReportStatus(),
+        /** Guías locales de este destino; vacía oculta la sección completa. */
+        val guides: List<LocalGuide> = emptyList(),
     ) : DestinationDetailUiState
 
     data object Empty : DestinationDetailUiState
@@ -61,6 +65,7 @@ class DestinationDetailViewModel(
     private val destinationRepository: DestinationRepository,
     private val preferencesRepository: PreferencesRepository,
     private val communityRepository: CommunityRepository,
+    private val guideRepository: GuideRepository,
     /** Última ubicación válida del dispositivo; nula sin permiso o sin señal GPS. */
     private val locationSource: suspend () -> GeoPoint?,
     /** Nombre con el que firma el autor local (usuario o invitado). */
@@ -78,14 +83,16 @@ class DestinationDetailViewModel(
             combine(
                 destinationRepository.observeDestination(destinationId),
                 destinationRepository.observeReviews(destinationId),
+                guideRepository.observeGuidesFor(destinationId),
                 siteStatus,
-            ) { destination, reviews, site ->
+            ) { destination, reviews, guides, site ->
                 if (destination == null) {
                     DestinationDetailUiState.Empty
                 } else {
                     DestinationDetailUiState.Content(
                         destination = destination,
                         reviews = reviews,
+                        guides = guides,
                         site = site,
                     )
                 }
@@ -186,6 +193,7 @@ class DestinationDetailViewModel(
                     destinationRepository = container.destinationRepository,
                     preferencesRepository = container.preferencesRepository,
                     communityRepository = container.communityRepository,
+                    guideRepository = container.guideRepository,
                     locationSource = { container.locationProvider.lastKnownLocation() },
                     authorName = {
                         val preferences = container.preferencesRepository.preferences.first()

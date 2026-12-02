@@ -19,6 +19,8 @@
    Do instead: `rememberArtworkBitmap` (`core/designsystem/component/Artwork.kt`) decodifica en `Dispatchers.IO` con `inSampleSize` y devuelve null mientras tanto; Splash y vitrina dibujan la geometría pura.
 6. **[2026-11-25] 154 tests unitarios; `ExploreViewModelTest` usa `MainDispatcherRule` en `core/testing`**
    Do instead: fakes en memoria por repositorio + `backgroundScope.launch(UnconfinedTestDispatcher(testScheduler))` para activar `stateIn(WhileSubscribed)`.
+7. **[2026-12-02] Cambiar la firma de una pantalla rompe `core/preview/ScreenPreviews.kt`**
+   Do instead: al agregar callbacks a pantallas (`onWhatsApp`, picker, hojas), actualizar los previews en el mismo cambio o `compileDebugKotlin` falla ahí primero.
 7. **[2026-11-24] Room sin migraciones destructivas**
    Do instead: toda subida de `version` en `PanamaTripDatabase` exige `Migration` explícito; solo `fallbackToDestructiveMigrationOnDowngrade()`.
 8. **[2026-12-02] `toPx()` solo existe dentro de `DrawScope`**
@@ -57,3 +59,5 @@
    Do instead: superficies sólidas de alto contraste; sin Haze, blur ni efectos de vidrio.
 2. **[2026-11-24] Máximo 5 lecturas directas por sesión**
    Do instead: delegar exploración a subagentes y usar `grep`/rangos puntuales para editar.
+3. **[2026-12-02] La app es monoidioma es-PA: strings SOLO en `values/strings.xml`**
+   Do instead: no crear `values-es/`; añadir claves por prefijo de feature (`emergency_*`, `route_picker_*`, `profile_edit_*`); BloodType usa símbolos universales (A+) sin string.

@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -75,14 +76,17 @@ import com.panamatrip.app.core.designsystem.labels.walkLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.intents.MapIntents
+import com.panamatrip.app.core.intents.WhatsAppIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
 import com.panamatrip.app.domain.model.Carrier
+import com.panamatrip.app.domain.model.LocalGuide
 import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.core.designsystem.labels.usdLabel
 import kotlinx.coroutines.launch
 
 @Composable
@@ -116,6 +120,21 @@ fun DestinationDetailRoute(
             viewModel.rememberRoute(destination)
             onPlanRoute(destination.id)
         },
+        onWhatsApp = { guide ->
+            val message = context.getString(
+                R.string.guides_whatsapp_message,
+                guide.name,
+                guide.destinationName,
+            )
+            val launched = context.launchFirstAvailable(
+                WhatsAppIntents.chat(guide.whatsappNumber, message),
+            )
+            if (!launched) {
+                scope.launch {
+                    snackbarHost.showSnackbar(context.getString(R.string.guides_whatsapp_unavailable))
+                }
+            }
+        },
         onSubmitSiteReport = { vehiclePassed, comment, movil, tigo ->
             viewModel.submitSiteReport(vehiclePassed, comment, movil, tigo)
             scope.launch {
@@ -134,6 +153,7 @@ fun DestinationDetailScreen(
     onGoogleMaps: (Destination) -> Unit,
     onPlanRoute: (Destination) -> Unit,
     onSubmitSiteReport: (VehicleType?, String?, SignalLevel?, SignalLevel?) -> Unit,
+    onWhatsApp: (LocalGuide) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberPanamaHaptics()
@@ -167,10 +187,12 @@ fun DestinationDetailScreen(
                 is DestinationDetailUiState.Content -> DetailContent(
                     destination = state.destination,
                     reviews = state.reviews,
+                    guides = state.guides,
                     site = state.site,
                     onWaze = onWaze,
                     onGoogleMaps = onGoogleMaps,
                     onPlanRoute = onPlanRoute,
+                    onWhatsApp = onWhatsApp,
                     onOpenAccessGuide = {
                         haptics.toggle(on = true)
                         showAccessGuide = true
@@ -207,7 +229,7 @@ fun DestinationDetailScreen(
     }
     if (showReportSheet && state is DestinationDetailUiState.Content) {
         SiteReportSheet(
-            site = (state as DestinationDetailUiState.Content).site,
+            site = state.site,
             onDismiss = { showReportSheet = false },
             onSubmit = { vehiclePassed, comment, movil, tigo ->
                 haptics.confirm()
@@ -222,10 +244,12 @@ fun DestinationDetailScreen(
 private fun DetailContent(
     destination: Destination,
     reviews: List<DestinationReview>,
+    guides: List<LocalGuide>,
     site: SiteReportStatus,
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
     onPlanRoute: (Destination) -> Unit,
+    onWhatsApp: (LocalGuide) -> Unit,
     onOpenAccessGuide: () -> Unit,
     onOpenReportSheet: () -> Unit,
 ) {
@@ -360,6 +384,29 @@ private fun DetailContent(
                     }
                 }
             }
+            // Sección condicional: sin guías asociados, el bloque desaparece.
+            if (guides.isNotEmpty()) {
+                item(key = "guides") {
+                    Column(
+                        modifier = Modifier.padding(
+                            horizontal = Dimens.cardPadding,
+                            vertical = Dimens.itemGap,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                    ) {
+                        SectionHeader(
+                            title = stringResource(R.string.detail_guides_title),
+                            eyebrow = stringResource(R.string.detail_guides_eyebrow),
+                        )
+                        guides.forEach { guide ->
+                            DestinationGuideCard(
+                                guide = guide,
+                                onWhatsApp = { onWhatsApp(guide) },
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         Surface(
@@ -380,6 +427,103 @@ private fun DetailContent(
                     icon = PanamaIcons.Route,
                 )
             }
+        }
+    }
+}
+
+/** Fila compacta de guía local: monograma, titular, tarifa y contacto directo. */
+@Composable
+private fun DestinationGuideCard(
+    guide: LocalGuide,
+    onWhatsApp: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GuideInitials(name = guide.name)
+                Spacer(modifier = Modifier.width(Dimens.itemGap))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = guide.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (guide.verified) {
+                        TonalTag(
+                            text = stringResource(R.string.guides_verified),
+                            tone = Tone.Tertiary,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(Dimens.itemGap))
+                Text(
+                    text = usdLabel(guide.rateUsdCents),
+                    style = MetricType.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = guide.headline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = onWhatsApp,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(Dimens.innerCorner),
+            ) {
+                Icon(
+                    imageVector = PanamaIcons.Chat,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.guides_whatsapp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideInitials(name: String) {
+    val initials = remember(name) {
+        name.split(' ')
+            .asSequence()
+            .mapNotNull { part -> part.firstOrNull()?.uppercaseChar() }
+            .take(2)
+            .joinToString(separator = "")
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = CircleShape,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .padding(Dimens.tightGap),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = initials,
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
     }
 }

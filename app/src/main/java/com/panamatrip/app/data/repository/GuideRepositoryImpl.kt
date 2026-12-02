@@ -13,4 +13,7 @@ class GuideRepositoryImpl(
 
     override fun observeGuides(): Flow<List<LocalGuide>> =
         guideDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeGuidesFor(destinationId: String): Flow<List<LocalGuide>> =
+        guideDao.observeForDestination(destinationId).map { rows -> rows.map { it.toDomain() } }
 }

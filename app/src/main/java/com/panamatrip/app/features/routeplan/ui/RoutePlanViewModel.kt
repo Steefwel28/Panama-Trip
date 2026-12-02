@@ -14,6 +14,7 @@ import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsEngine
 import com.panamatrip.app.domain.logistics.LogisticsInput
+import com.panamatrip.app.domain.logistics.RoutePicker
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
@@ -37,7 +38,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,6 +61,8 @@ class RoutePlanViewModel(
     private val originMode = MutableStateFlow(OriginMode.CUSTOM)
     private val gpsLocation = MutableStateFlow<GeoPoint?>(null)
     private val locatingOrigin = MutableStateFlow(false)
+    private val pickerQuery = MutableStateFlow("")
+    private val pickerRadiusKm = MutableStateFlow(RoutePicker.DEFAULT_RADIUS_KM)
     private var locationJob: Job? = null
     private var locationRequest = 0
     private var lastDestinationId: String? = null
@@ -80,7 +82,7 @@ class RoutePlanViewModel(
             destinations.firstOrNull { it.id == destinationId } to preferences
         }.flatMapLatest { (destination, preferences) ->
             if (destination == null) {
-                flowOf(RoutePlanUiState.Empty)
+                pickerFlow(preferences)
             } else {
                 planFlow(destination, preferences)
             }
@@ -181,6 +183,21 @@ class RoutePlanViewModel(
         departureWindow.value = window
     }
 
+    /** Buscador del picker: texto libre por nombre o provincia. */
+    fun updatePickerQuery(query: String) {
+        pickerQuery.value = query
+    }
+
+    /** Radio de recomendación en kilómetros (5–150). */
+    fun updatePickerRadius(radiusKm: Int) {
+        pickerRadiusKm.value = radiusKm.coerceIn(RoutePicker.MIN_RADIUS_KM, RoutePicker.MAX_RADIUS_KM)
+    }
+
+    /** Elige el destino del picker: persiste y dispara el cálculo logístico. */
+    fun selectPick(destinationId: String) {
+        persistRoute(destinationId)
+    }
+
     fun saveCurrentPlan() {
         val content = state.value as? RoutePlanUiState.Content ?: return
         val now = clock()
@@ -206,6 +223,40 @@ class RoutePlanViewModel(
     fun retry() {
         retryTrigger.update { it + 1 }
     }
+
+    /**
+     * Picker sin destino activo: lista por distancia real desde el origen
+     * (guardado al instante, GPS al llegar el fix — re-orden silencioso).
+     * La coincidencia de búsqueda gana al radio, marcada «fuera del radio».
+     */
+    private fun pickerFlow(preferences: UserPreferences): Flow<RoutePlanUiState> =
+        combine(
+            destinationRepository.observeDestinations(),
+            pickerQuery,
+            pickerRadiusKm,
+            combine(originMode, gpsLocation, locatingOrigin) { mode, gps, locating ->
+                Triple(mode, gps, locating)
+            },
+        ) { destinations, query, radiusKm, (mode, gps, locating) ->
+            val origin = if (mode == OriginMode.CURRENT_LOCATION) {
+                gps ?: preferences.origin
+            } else {
+                preferences.origin
+            }
+            RoutePlanUiState.PickDestination(
+                origin = origin,
+                originMode = mode,
+                isLocatingOrigin = locating,
+                query = query,
+                radiusKm = radiusKm,
+                picks = RoutePicker.select(
+                    destinations = destinations,
+                    origin = origin,
+                    query = query,
+                    radiusKm = radiusKm,
+                ),
+            )
+        }
 
     private fun planFlow(
         destination: Destination,

@@ -13,6 +13,8 @@ import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.profile.BloodType
+import com.panamatrip.app.domain.profile.UserGender
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -35,6 +37,11 @@ data class UserPreferences(
     val userBio: String = "",
     val avatarPath: String? = null,
     val bannerPath: String? = null,
+    /** Datos sensibles de la ficha de emergencia: nunca salen del teléfono. */
+    val gender: UserGender = UserGender.UNSPECIFIED,
+    val heightCm: Int? = null,
+    val weightKg: Int? = null,
+    val bloodType: BloodType? = null,
 ) {
     companion object {
         val DEFAULT_ORIGIN = GeoPoint(latitude = 8.9824, longitude = -79.5199)
@@ -68,6 +75,13 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             userBio = prefs[KEY_USER_BIO].orEmpty(),
             avatarPath = prefs[KEY_AVATAR_PATH],
             bannerPath = prefs[KEY_BANNER_PATH],
+            gender = prefs[KEY_USER_GENDER]
+                ?.let { runCatching { UserGender.valueOf(it) }.getOrNull() }
+                ?: UserGender.UNSPECIFIED,
+            heightCm = prefs[KEY_HEIGHT_CM]?.takeIf { it > 0 },
+            weightKg = prefs[KEY_WEIGHT_KG]?.takeIf { it > 0 },
+            bloodType = prefs[KEY_BLOOD_TYPE]
+                ?.let { runCatching { BloodType.valueOf(it) }.getOrNull() },
         )
     }
 
@@ -119,6 +133,30 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_USER_NAME] = name.trim()
             prefs[KEY_USER_HANDLE] = normalizeHandle(handle)
             prefs[KEY_USER_BIO] = bio.trim()
+        }
+    }
+
+    /**
+     * Perfil ampliado en una sola escritura atómica: identidad visible +
+     * datos sensibles de la ficha de emergencia. `null` borra el campo.
+     */
+    suspend fun updateIdentity(
+        name: String,
+        handle: String,
+        bio: String,
+        gender: UserGender,
+        heightCm: Int?,
+        weightKg: Int?,
+        bloodType: BloodType?,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY_USER_NAME] = name.trim()
+            prefs[KEY_USER_HANDLE] = normalizeHandle(handle)
+            prefs[KEY_USER_BIO] = bio.trim()
+            prefs[KEY_USER_GENDER] = gender.name
+            if (heightCm == null) prefs.remove(KEY_HEIGHT_CM) else prefs[KEY_HEIGHT_CM] = heightCm
+            if (weightKg == null) prefs.remove(KEY_WEIGHT_KG) else prefs[KEY_WEIGHT_KG] = weightKg
+            if (bloodType == null) prefs.remove(KEY_BLOOD_TYPE) else prefs[KEY_BLOOD_TYPE] = bloodType.name
         }
     }
 
@@ -222,5 +260,9 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_USER_BIO = stringPreferencesKey("user_bio")
         val KEY_AVATAR_PATH = stringPreferencesKey("avatar_path")
         val KEY_BANNER_PATH = stringPreferencesKey("banner_path")
+        val KEY_USER_GENDER = stringPreferencesKey("user_gender")
+        val KEY_HEIGHT_CM = intPreferencesKey("height_cm")
+        val KEY_WEIGHT_KG = intPreferencesKey("weight_kg")
+        val KEY_BLOOD_TYPE = stringPreferencesKey("blood_type")
     }
 }

@@ -7,7 +7,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.panamatrip.app.core.ui.UiError
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.profile.EmergencyProfile
 import com.panamatrip.app.domain.repository.GuideRepository
+import com.panamatrip.app.domain.repository.PreferencesRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.update
 @OptIn(ExperimentalCoroutinesApi::class)
 class GuidesViewModel(
     private val guideRepository: GuideRepository,
+    preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
 
     private val selectedDestinationId = MutableStateFlow<String?>(null)
@@ -30,7 +33,8 @@ class GuidesViewModel(
         combine(
             guideRepository.observeGuides(),
             selectedDestinationId,
-        ) { guides, selectedId ->
+            preferencesRepository.preferences,
+        ) { guides, selectedId, preferences ->
             if (guides.isEmpty()) {
                 GuidesUiState.Empty
             } else {
@@ -49,6 +53,13 @@ class GuidesViewModel(
                         .sortedBy { it.name },
                     selectedDestinationId = selectedId,
                     totalCount = guides.size,
+                    userName = preferences.userName,
+                    emergency = EmergencyProfile(
+                        gender = preferences.gender,
+                        heightCm = preferences.heightCm,
+                        weightKg = preferences.weightKg,
+                        bloodType = preferences.bloodType,
+                    ),
                 )
             }
         }.catch { emit(GuidesUiState.Error(UiError.DATABASE)) }
@@ -71,7 +82,10 @@ class GuidesViewModel(
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                GuidesViewModel(guideRepository = container.guideRepository)
+                GuidesViewModel(
+                    guideRepository = container.guideRepository,
+                    preferencesRepository = container.preferencesRepository,
+                )
             }
         }
     }

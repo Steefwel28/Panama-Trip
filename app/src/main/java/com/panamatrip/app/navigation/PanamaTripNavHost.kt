@@ -202,6 +202,7 @@ fun PanamaTripApp(container: AppContainer) {
                     container = container,
                     onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
                     onExplore = { navController.navigateToTab(Routes.EXPLORE) },
+                    onOpenGuides = { navController.navigateToTab(Routes.GUIDES) },
                 )
             }
             composable(
