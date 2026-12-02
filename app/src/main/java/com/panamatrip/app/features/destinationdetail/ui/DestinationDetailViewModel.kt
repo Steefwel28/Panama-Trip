@@ -9,8 +9,14 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.panamatrip.app.core.ui.UiError
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.geo.GeoCalculator
+import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.Carrier
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
+import com.panamatrip.app.domain.model.SignalLevel
+import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,10 +28,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** Cobertura del botón «Reportar estado en sitio»: exige estar a ≤ 2 km. */
+data class SiteReportStatus(
+    val checking: Boolean = true,
+    val distanceMeters: Int? = null,
+    val canReport: Boolean = false,
+)
 
 sealed interface DestinationDetailUiState {
 
@@ -34,6 +47,7 @@ sealed interface DestinationDetailUiState {
     data class Content(
         val destination: Destination,
         val reviews: List<DestinationReview>,
+        val site: SiteReportStatus = SiteReportStatus(),
     ) : DestinationDetailUiState
 
     data object Empty : DestinationDetailUiState
@@ -46,23 +60,34 @@ class DestinationDetailViewModel(
     savedStateHandle: SavedStateHandle,
     private val destinationRepository: DestinationRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val communityRepository: CommunityRepository,
+    /** Última ubicación válida del dispositivo; nula sin permiso o sin señal GPS. */
+    private val locationSource: suspend () -> GeoPoint?,
+    /** Nombre con el que firma el autor local (usuario o invitado). */
+    private val authorName: suspend () -> String,
 ) : ViewModel() {
 
     private val destinationId: String = savedStateHandle.get<String>(ARG_DESTINATION_ID).orEmpty()
     private val retryTrigger = MutableStateFlow(0)
+    private val siteStatus = MutableStateFlow(SiteReportStatus())
 
     val state: StateFlow<DestinationDetailUiState> = retryTrigger.flatMapLatest {
         if (destinationId.isBlank()) {
-            kotlinx.coroutines.flow.flowOf(DestinationDetailUiState.Empty)
+            flowOf(DestinationDetailUiState.Empty)
         } else {
             combine(
                 destinationRepository.observeDestination(destinationId),
                 destinationRepository.observeReviews(destinationId),
-            ) { destination, reviews ->
+                siteStatus,
+            ) { destination, reviews, site ->
                 if (destination == null) {
                     DestinationDetailUiState.Empty
                 } else {
-                    DestinationDetailUiState.Content(destination = destination, reviews = reviews)
+                    DestinationDetailUiState.Content(
+                        destination = destination,
+                        reviews = reviews,
+                        site = site,
+                    )
                 }
             }.catch { emit(DestinationDetailUiState.Error(UiError.DATABASE)) }
         }
@@ -93,8 +118,65 @@ class DestinationDetailViewModel(
         retryTrigger.update { it + 1 }
     }
 
+    /** Evalúa una sola vez si el usuario está en el sitio (≤ 2 km del estacionamiento). */
+    fun checkSiteStatus() {
+        if (!siteStatus.value.checking) return
+        viewModelScope.launch {
+            val status = runCatching {
+                val destination = destinationRepository.observeDestination(destinationId)
+                    .filterNotNull()
+                    .first()
+                val here = locationSource()
+                if (here == null) {
+                    SiteReportStatus(checking = false, distanceMeters = null, canReport = false)
+                } else {
+                    val distance = GeoCalculator.distanceMeters(here, destination.parking)
+                    SiteReportStatus(
+                        checking = false,
+                        distanceMeters = distance,
+                        canReport = distance <= SITE_REPORT_RADIUS_METERS,
+                    )
+                }
+            }.getOrElse { SiteReportStatus(checking = false, distanceMeters = null, canReport = false) }
+            siteStatus.value = status
+        }
+    }
+
+    /**
+     * Reporta el estado del acceso (con qué vehículo se pasó o vía cerrada) y,
+     * de forma independiente, la cobertura de +Móvil y Tigo. Vigencia de 48 h.
+     */
+    fun submitSiteReport(
+        vehiclePassed: VehicleType?,
+        comment: String?,
+        movilLevel: SignalLevel?,
+        tigoLevel: SignalLevel?,
+    ) {
+        if (!siteStatus.value.canReport) return
+        viewModelScope.launch {
+            runCatching {
+                val author = authorName()
+                communityRepository.submitAccessReport(
+                    destinationId = destinationId,
+                    vehiclePassed = vehiclePassed,
+                    comment = comment,
+                    authorName = author,
+                )
+                movilLevel?.let { level ->
+                    communityRepository.submitSignalReport(destinationId, Carrier.MOVIL, level, author)
+                }
+                tigoLevel?.let { level ->
+                    communityRepository.submitSignalReport(destinationId, Carrier.TIGO, level, author)
+                }
+            }
+        }
+    }
+
     companion object {
         const val ARG_DESTINATION_ID = "destinationId"
+
+        /** Margen para deriva GPS en montaña y estacionamientos rurales. */
+        const val SITE_REPORT_RADIUS_METERS = 2_000
         private const val STOP_TIMEOUT_MILLIS = 5_000L
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
@@ -103,6 +185,12 @@ class DestinationDetailViewModel(
                     savedStateHandle = createSavedStateHandle(),
                     destinationRepository = container.destinationRepository,
                     preferencesRepository = container.preferencesRepository,
+                    communityRepository = container.communityRepository,
+                    locationSource = { container.locationProvider.lastKnownLocation() },
+                    authorName = {
+                        val preferences = container.preferencesRepository.preferences.first()
+                        preferences.userName.ifBlank { container.guestAuthorName }
+                    },
                 )
             }
         }

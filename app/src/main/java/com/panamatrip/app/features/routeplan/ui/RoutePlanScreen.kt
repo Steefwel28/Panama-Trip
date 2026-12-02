@@ -317,6 +317,20 @@ private fun RoutePlanContent(
             FuelCard(plan = content.plan)
         }
 
+        item(key = "fuel_note") {
+            Text(
+                text = stringResource(R.string.routeplan_estimate_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = Dimens.cardPadding,
+                        vertical = Dimens.tightGap,
+                    ),
+            )
+        }
+
         item(key = "tolls_header") {
             SectionHeader(
                 title = stringResource(R.string.route_tolls_title),

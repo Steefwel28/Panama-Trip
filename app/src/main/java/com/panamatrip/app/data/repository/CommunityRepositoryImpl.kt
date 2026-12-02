@@ -4,15 +4,23 @@ import androidx.room.withTransaction
 import com.panamatrip.app.core.database.PanamaTripDatabase
 import com.panamatrip.app.core.database.dao.CollectionDao
 import com.panamatrip.app.core.database.dao.PostDao
+import com.panamatrip.app.core.database.dao.SignalReportDao
+import com.panamatrip.app.core.database.dao.VehicleReportDao
 import com.panamatrip.app.core.database.entity.PostLikeEntity
 import com.panamatrip.app.core.database.entity.CommentEntity
 import com.panamatrip.app.core.database.entity.PostEntity
+import com.panamatrip.app.core.database.entity.SignalReportEntity
+import com.panamatrip.app.core.database.entity.VehicleReportEntity
 import com.panamatrip.app.data.mapper.toDomain
 import com.panamatrip.app.data.mapper.toEntity
+import com.panamatrip.app.domain.model.AccessStatus
+import com.panamatrip.app.domain.model.Carrier
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.NewCommunityPost
 import com.panamatrip.app.domain.model.PostComment
+import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.TerrainStatus
+import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +32,8 @@ class CommunityRepositoryImpl(
     private val database: PanamaTripDatabase,
     private val postDao: PostDao,
     private val collectionDao: CollectionDao,
+    private val vehicleReportDao: VehicleReportDao,
+    private val signalReportDao: SignalReportDao,
     private val destinationRepository: DestinationRepository,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : CommunityRepository {
@@ -127,5 +137,64 @@ class CommunityRepositoryImpl(
                 )
             }
         }
+    }
+
+    override suspend fun submitAccessReport(
+        destinationId: String,
+        vehiclePassed: VehicleType?,
+        comment: String?,
+        authorName: String,
+    ) {
+        val now = clock()
+        val trimmedComment = comment?.trim()?.takeIf { it.isNotEmpty() }
+        val rows = if (vehiclePassed == null) {
+            // Vía cerrada: derrumbe o río crecido bloquea a todos los vehículos.
+            VehicleType.entries.map { vehicle ->
+                VehicleReportEntity(
+                    id = "report-${UUID.randomUUID()}",
+                    destinationId = destinationId,
+                    vehicleType = vehicle.name,
+                    verdict = AccessStatus.CLOSED.name,
+                    authorName = authorName,
+                    createdAt = now,
+                    comment = trimmedComment,
+                )
+            }
+        } else {
+            listOf(
+                VehicleReportEntity(
+                    id = "report-${UUID.randomUUID()}",
+                    destinationId = destinationId,
+                    vehicleType = vehiclePassed.name,
+                    verdict = AccessStatus.CLEAR.name,
+                    authorName = authorName,
+                    createdAt = now,
+                    comment = trimmedComment,
+                ),
+            )
+        }
+        // Un reporte vigente por autor: el voto nuevo sustituye al anterior.
+        vehicleReportDao.upsertForAuthor(destinationId, authorName, rows)
+    }
+
+    override suspend fun submitSignalReport(
+        destinationId: String,
+        carrier: Carrier,
+        level: SignalLevel,
+        authorName: String,
+    ) {
+        signalReportDao.upsertForAuthor(
+            destinationId = destinationId,
+            carrier = carrier.name,
+            authorName = authorName,
+            report = SignalReportEntity(
+                id = "signal-${UUID.randomUUID()}",
+                destinationId = destinationId,
+                carrier = carrier.name,
+                level = level.name,
+                authorName = authorName,
+                createdAt = clock(),
+            ),
+        )
     }
 }

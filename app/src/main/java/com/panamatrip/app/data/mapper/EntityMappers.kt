@@ -40,11 +40,14 @@ fun VehicleReportEntity.toTrafficLightReport(): VehicleTrafficLight.Report =
     VehicleTrafficLight.Report(
         vehicle = enumOrDefault(vehicleType, VehicleType.SUV),
         verdict = enumOrDefault(verdict, AccessStatus.CAUTION),
+        createdAtEpochMillis = createdAt,
     )
 
 fun DestinationEntity.toDomain(
     access: Map<VehicleType, VehicleAccessSummary>,
     reviews: List<DestinationReview>,
+    /** Votos en sitio vigentes (48 h); el voto más reciente sustituye al editorial. */
+    signalOverrides: Map<Carrier, SignalLevel> = emptyMap(),
 ): Destination = Destination(
     id = id,
     name = name,
@@ -64,7 +67,7 @@ fun DestinationEntity.toDomain(
     carrierSignal = mapOf(
         Carrier.MOVIL to enumOrDefault(movilSignal, SignalLevel.MEDIUM),
         Carrier.TIGO to enumOrDefault(tigoSignal, SignalLevel.MEDIUM),
-    ),
+    ) + signalOverrides,
     averageRating = RatingCalculator.average(reviews),
     reviewCount = reviews.size,
     featuredOrder = featuredOrder,

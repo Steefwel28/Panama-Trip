@@ -212,6 +212,7 @@ class RoutePlanViewModel(
         preferences: UserPreferences,
     ): Flow<RoutePlanUiState> {
         val vehicle = preferences.preferredVehicle ?: destination.recommendedVehicle
+        val defaultFuel = preferences.preferredFuelType ?: DEFAULT_FUEL
         val suggestedSurcharge = LogisticsEngine.suggestsMountainSurcharge(destination)
         val selection = combine(
             combine(fuelOverride, surchargeOverride, departureWindow) { fuel, surcharge, window ->
@@ -235,7 +236,7 @@ class RoutePlanViewModel(
             routePlanRepository.observeSavedPlans(destination.id, SAVED_PLANS_LIMIT),
             selection,
         ) { savedPlans, current ->
-            val fuel = current.fuel ?: DEFAULT_FUEL
+            val fuel = current.fuel ?: defaultFuel
             val surcharge = current.surcharge ?: suggestedSurcharge
             val origin = if (current.originMode == OriginMode.CURRENT_LOCATION) {
                 current.gps ?: preferences.origin

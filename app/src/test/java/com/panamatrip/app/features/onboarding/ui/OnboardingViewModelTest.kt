@@ -26,6 +26,7 @@ class OnboardingViewModelTest {
         val repository = FakePreferencesRepository()
         val viewModel = OnboardingViewModel(repository)
 
+        viewModel.setPrivacyAccepted(true)
         viewModel.continueAsGuest()
         advanceUntilIdle()
 
@@ -35,10 +36,39 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `invitado sin aceptar la privacidad no escribe nada`() = runTest {
+        val repository = FakePreferencesRepository()
+        val viewModel = OnboardingViewModel(repository)
+
+        viewModel.continueAsGuest()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingError.PRIVACY_REQUIRED, viewModel.state.value.error)
+        assertEquals(0, repository.guestCalls)
+        assertEquals(0, repository.completeCalls)
+    }
+
+    @Test
+    fun `registro sin aceptar la privacidad no escribe nada`() = runTest {
+        val repository = FakePreferencesRepository()
+        val viewModel = OnboardingViewModel(repository)
+
+        viewModel.showRegister()
+        viewModel.updateName("Lázaro")
+        viewModel.updateHandle("lazaro.pt")
+        viewModel.register()
+        advanceUntilIdle()
+
+        assertEquals(OnboardingError.PRIVACY_REQUIRED, viewModel.state.value.error)
+        assertEquals(0, repository.completeCalls)
+    }
+
+    @Test
     fun `registro invalido no escribe nada`() = runTest {
         val repository = FakePreferencesRepository()
         val viewModel = OnboardingViewModel(repository)
 
+        viewModel.setPrivacyAccepted(true)
         viewModel.showRegister()
         viewModel.updateName("A")
         viewModel.updateHandle("ab")
@@ -54,15 +84,17 @@ class OnboardingViewModelTest {
         val repository = FakePreferencesRepository()
         val viewModel = OnboardingViewModel(repository)
 
+        viewModel.setPrivacyAccepted(true)
         viewModel.showRegister()
         viewModel.updateName("  Lázaro  ")
-        viewModel.updateHandle("@Lazaro.PT")
+        viewModel.updateHandle("@@Lazaro.PT")
         viewModel.updateBio("Senderos del Istmo")
         viewModel.register()
         advanceUntilIdle()
 
         assertEquals(1, repository.completeCalls)
         assertEquals("Lázaro", repository.lastName)
+        // Normalización: la doble @ del usuario jamás llega duplicada a DataStore.
         assertEquals("@lazaro.pt", repository.lastHandle)
         assertEquals("Senderos del Istmo", repository.lastBio)
         assertEquals(false, repository.lastGuest)
@@ -73,6 +105,7 @@ class OnboardingViewModelTest {
         val repository = FakePreferencesRepository()
         val viewModel = OnboardingViewModel(repository)
 
+        viewModel.setPrivacyAccepted(true)
         viewModel.continueAsGuest()
         viewModel.continueAsGuest()
         advanceUntilIdle()

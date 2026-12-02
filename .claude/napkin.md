@@ -7,20 +7,26 @@
 - Each item includes date + "Do instead".
 
 ## Execution & Validation (Highest Priority)
-1. **[2026-11-24] Gradle en Windows exige JAVA_HOME de Android Studio**
+1. **[2026-12-02] Gradle en Windows exige JAVA_HOME de Android Studio**
    Do instead: `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"` antes de `.\gradlew.bat testDebugUnitTest assembleDebug --console=plain`.
-2. **[2026-11-25] 129 tests unitarios; `ExploreViewModelTest` usa `MainDispatcherRule` en `core/testing`**
+2. **[2026-12-02] MapLibre Android 11: clase `org.maplibre.android.maps.MapLibreMap` (no MapboxMap)**
+   Do instead: geojson vive en artefacto `android-sdk-geojson` (`org.maplibre.geojson`); verificar nombres reales listando el AAR en `~\.gradle\caches\modules-2` antes de escribir código.
+3. **[2026-12-02] Borrado total: nunca stopService a ciegas**
+   Do instead: `LocationTrackingService.discard(context)` → esperar `LocationTrackingService.session.first { it is RecorderSession.Idle }` (companion StateFlow) → `stopService` → `clearAllTables` → `seedIfEmpty`.
+4. **[2026-11-25] 152 tests unitarios; `ExploreViewModelTest` usa `MainDispatcherRule` en `core/testing`**
    Do instead: fakes en memoria por repositorio + `backgroundScope.launch(UnconfinedTestDispatcher(testScheduler))` para activar `stateIn(WhileSubscribed)`.
-3. **[2026-11-24] Material3 1.4.0 expone `MotionScheme` como `internal`**
-   Do instead: usar `PanamaMotion.spatial()/bouncy()` (springs propios) en `Theme.kt`; no intentar `MotionScheme.expressive()` hasta subir material3.
-4. **[2026-11-24] Room no tiene tests instrumentados**
-   Do instead: verificar migraciones comparando `app/schemas/.../N.json` con el SQL de `Migration` (createSql debe coincidir carácter por carácter).
+5. **[2026-11-24] Room sin migraciones destructivas**
+   Do instead: toda subida de `version` en `PanamaTripDatabase` exige `Migration` explícito; solo `fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)`.
+6. **[2026-12-02] `toPx()` solo existe dentro de `DrawScope`**
+   Do instead: crear `Stroke` dentro del lambda `Canvas { }`, no en el cuerpo del composable.
 5. **[2026-11-25] Iconos Material extendidos ya están en el catálogo**
    Do instead: usar `libs.androidx.compose.material.icons.extended` para `Icons.AutoMirrored.Rounded.DirectionsWalk`, `Home` o `Person`; no dibujar vectores nuevos en `PanamaIcons`.
 
 ## Shell & Command Reliability
 1. **[2026-11-24] Salida de Gradle en PowerShell marca "NativeCommandError" aunque compile**
    Do instead: leer la última línea `BUILD SUCCESSFUL` y el conteo de `test-results`, no el exit code de la tubería.
+2. **[2026-12-02] Archivos con bytes Latin-1 sueltos rompen la edición de archivos ("not valid UTF-8")**
+   Do instead: escanear bytes >127 con PowerShell; convertir byte a byte (`E1`→`C3 A1`, `F3`→`C3 B3`, `B7`→`C2 B7`) antes de intentar cualquier edit.
 
 ## Domain Behavior Guardrails
 1. **[2026-11-24] Snackbar único en el Scaffold raíz**

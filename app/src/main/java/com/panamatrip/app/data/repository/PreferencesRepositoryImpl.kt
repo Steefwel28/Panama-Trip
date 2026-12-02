@@ -3,6 +3,7 @@ package com.panamatrip.app.data.repository
 import com.panamatrip.app.core.datastore.PreferencesStore
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
+import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.PreferencesRepository
@@ -20,6 +21,8 @@ class PreferencesRepositoryImpl(
     override val cashAlerts: Flow<Boolean> = store.preferences.map { it.cashAlertsEnabled }
 
     override suspend fun setPreferredVehicle(vehicle: VehicleType?) = store.setPreferredVehicle(vehicle)
+
+    override suspend fun setPreferredFuelType(fuelType: FuelType?) = store.setPreferredFuelType(fuelType)
 
     override suspend fun setActiveRoute(destinationId: String?) = store.setActiveRoute(destinationId)
 
@@ -47,4 +50,6 @@ class PreferencesRepositoryImpl(
 
     override suspend fun recordView(destination: Destination) =
         store.recordView(destination.id, destination.ecosystem)
+
+    override suspend fun clearAll() = store.clearAll()
 }

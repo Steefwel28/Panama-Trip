@@ -5,7 +5,10 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "destinations")
+@Entity(
+    tableName = "destinations",
+    indices = [Index("province")],
+)
 data class DestinationEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -39,6 +42,9 @@ data class VehicleReportEntity(
     val verdict: String,
     val authorName: String,
     val createdAt: Long,
+    /** Comentario opcional del reporte en sitio; nulo en semillas editoriales. */
+    @ColumnInfo(defaultValue = "NULL")
+    val comment: String? = null,
 )
 
 @Entity(
@@ -225,4 +231,35 @@ data class TrackPointEntity(
     val activeElapsedMillis: Long,
     @ColumnInfo(defaultValue = "0")
     val segmentIndex: Int = 0,
+)
+
+/**
+ * Conteo acumulado de veces que se consiguió cada insignia (xN): regiones
+ * (`PA-*`) y retos de expedición. `isNew` marca el desbloqueo más reciente
+ * para etiquetar "Nuevo" en la vitrina hasta que el usuario la revisa.
+ */
+@Entity(tableName = "badge_achievements")
+data class BadgeAchievementEntity(
+    @PrimaryKey val badgeId: String,
+    val count: Int,
+    val lastEarnedEpochMillis: Long,
+    @ColumnInfo(defaultValue = "0")
+    val isNew: Boolean = false,
+)
+
+/**
+ * Voto de cobertura móvil por operadora reportado en sitio; vigencia de 48 h
+ * igual que los reportes vehiculares, un voto vigente por autor y operadora.
+ */
+@Entity(
+    tableName = "signal_reports",
+    indices = [Index("destinationId")],
+)
+data class SignalReportEntity(
+    @PrimaryKey val id: String,
+    val destinationId: String,
+    val carrier: String,
+    val level: String,
+    val authorName: String,
+    val createdAt: Long,
 )

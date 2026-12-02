@@ -5,6 +5,7 @@ import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.core.testing.MainDispatcherRule
 import com.panamatrip.app.core.ui.UiNotice
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
+import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
@@ -121,6 +122,37 @@ class RoutePlanViewModelTest {
         assertTrue(content.plan.cashOnlyRoundTripCents > 0)
     }
 
+    @Test
+    fun `el combustible predeterminado se carga automaticamente al abrir el destino`() = runTest {
+        val destination = destination(id = "volcan", parking = GeoPoint(8.75, -82.2))
+        val viewModel = createViewModel(
+            destinations = listOf(destination),
+            preferences = FakePreferencesRepository(
+                activeRoute = destination.id,
+                preferredFuel = FuelType.DIESEL,
+            ),
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(FuelType.DIESEL, content.fuelType)
+    }
+
+    @Test
+    fun `sin combustible guardado la calculadora arranca en 95 octanos`() = runTest {
+        val destination = destination(id = "el-valle", parking = GeoPoint(8.6, -80.1))
+        val viewModel = createViewModel(
+            destinations = listOf(destination),
+            preferences = FakePreferencesRepository(activeRoute = destination.id),
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(FuelType.GASOLINE_95, content.fuelType)
+    }
+
     private fun TestScope.startCollecting(viewModel: RoutePlanViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect {}
@@ -181,11 +213,13 @@ class RoutePlanViewModelTest {
     private class FakePreferencesRepository(
         activeRoute: String?,
         cashAlerts: Boolean = true,
+        preferredFuel: FuelType? = null,
     ) : PreferencesRepository {
         private val state = MutableStateFlow(
             UserPreferences(
                 activeRouteDestinationId = activeRoute,
                 cashAlertsEnabled = cashAlerts,
+                preferredFuelType = preferredFuel,
             ),
         )
 

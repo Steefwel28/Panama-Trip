@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,9 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -53,6 +60,7 @@ fun OnboardingRoute(container: AppContainer) {
         onNameChange = viewModel::updateName,
         onHandleChange = viewModel::updateHandle,
         onBioChange = viewModel::updateBio,
+        onPrivacyChange = viewModel::setPrivacyAccepted,
         onRegister = viewModel::register,
         onSignIn = viewModel::signIn,
         onGuest = viewModel::continueAsGuest,
@@ -68,6 +76,7 @@ fun OnboardingScreen(
     onNameChange: (String) -> Unit,
     onHandleChange: (String) -> Unit,
     onBioChange: (String) -> Unit,
+    onPrivacyChange: (Boolean) -> Unit,
     onRegister: () -> Unit,
     onSignIn: () -> Unit,
     onGuest: () -> Unit,
@@ -127,9 +136,111 @@ fun OnboardingScreen(
                     onBack = onBack,
                 )
             }
+            OnboardingErrorNotice(error = state.error)
+            PrivacyAcceptance(
+                accepted = state.privacyAccepted,
+                onAcceptChange = onPrivacyChange,
+            )
         }
     }
 }
+
+/** Aviso textual del error vigente del onboarding. */
+@Composable
+private fun OnboardingErrorNotice(error: OnboardingError?) {
+    error ?: return
+    Text(
+        text = stringResource(error.messageRes()),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Casilla de aceptación de Política de Privacidad y Términos (Ley 81). */
+@Composable
+private fun PrivacyAcceptance(
+    accepted: Boolean,
+    onAcceptChange: (Boolean) -> Unit,
+) {
+    var showLegal by rememberSaveable { mutableStateOf<String?>(null) }
+    val haptics = rememberPanamaHaptics()
+
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = accepted,
+                    role = Role.Checkbox,
+                    onValueChange = {
+                        haptics.toggle(on = it)
+                        onAcceptChange(it)
+                    },
+                ),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = accepted, onCheckedChange = null)
+            Text(
+                text = stringResource(R.string.onboarding_privacy_checkbox),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+            TextButton(onClick = { showLegal = LEGAL_PRIVACY }) {
+                Text(stringResource(R.string.onboarding_privacy_view_policy))
+            }
+            TextButton(onClick = { showLegal = LEGAL_TERMS }) {
+                Text(stringResource(R.string.onboarding_privacy_view_terms))
+            }
+        }
+    }
+
+    when (showLegal) {
+        LEGAL_PRIVACY -> LegalTextDialog(
+            titleRes = R.string.legal_privacy_title,
+            bodyRes = R.string.legal_privacy_body,
+            onDismiss = { showLegal = null },
+        )
+
+        LEGAL_TERMS -> LegalTextDialog(
+            titleRes = R.string.legal_terms_title,
+            bodyRes = R.string.legal_terms_body,
+            onDismiss = { showLegal = null },
+        )
+    }
+}
+
+/** Vista offline del texto legal: sin red, siempre disponible. */
+@Composable
+private fun LegalTextDialog(
+    titleRes: Int,
+    bodyRes: Int,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+        title = { Text(stringResource(titleRes)) },
+        text = {
+            Text(
+                text = stringResource(bodyRes),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    )
+}
+
+private const val LEGAL_PRIVACY = "privacy"
+private const val LEGAL_TERMS = "terms"
 
 @Composable
 private fun LandingActions(
@@ -319,4 +430,5 @@ private fun OnboardingError.messageRes(): Int = when (this) {
     OnboardingError.HANDLE_INVALID -> R.string.onboarding_error_handle
     OnboardingError.NO_LOCAL_ACCOUNT -> R.string.onboarding_error_no_account
     OnboardingError.SAVE_FAILED -> R.string.onboarding_error_save
+    OnboardingError.PRIVACY_REQUIRED -> R.string.onboarding_error_privacy
 }

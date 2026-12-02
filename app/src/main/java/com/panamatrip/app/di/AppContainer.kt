@@ -7,15 +7,18 @@ import com.panamatrip.app.core.database.PanamaTripDatabase
 import com.panamatrip.app.core.datastore.PreferencesStore
 import com.panamatrip.app.core.datastore.panamaTripPreferences
 import com.panamatrip.app.core.location.DeviceLocationProvider
+import com.panamatrip.app.data.repository.BadgeRepositoryImpl
 import com.panamatrip.app.data.repository.CollectionRepositoryImpl
 import com.panamatrip.app.data.repository.CommunityRepositoryImpl
 import com.panamatrip.app.data.repository.DestinationRepositoryImpl
 import com.panamatrip.app.data.repository.GuideRepositoryImpl
+import com.panamatrip.app.data.repository.RoomLocalDataWiper
 import com.panamatrip.app.data.photo.PhotoInspector
 import com.panamatrip.app.data.photo.RecentMediaScanner
 import com.panamatrip.app.data.repository.PreferencesRepositoryImpl
 import com.panamatrip.app.data.repository.RoutePlanRepositoryImpl
 import com.panamatrip.app.data.repository.TrackRepositoryImpl
+import com.panamatrip.app.domain.repository.BadgeRepository
 import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
@@ -49,6 +52,7 @@ class AppContainer(context: Context) {
         DestinationRepositoryImpl(
             destinationDao = database.destinationDao(),
             vehicleReportDao = database.vehicleReportDao(),
+            signalReportDao = database.signalReportDao(),
             reviewDao = database.reviewDao(),
         )
     }
@@ -58,7 +62,28 @@ class AppContainer(context: Context) {
             database = database,
             postDao = database.postDao(),
             collectionDao = database.collectionDao(),
+            vehicleReportDao = database.vehicleReportDao(),
+            signalReportDao = database.signalReportDao(),
             destinationRepository = destinationRepository,
+        )
+    }
+
+    val badgeRepository: BadgeRepository by lazy {
+        BadgeRepositoryImpl(
+            trackDao = database.trackDao(),
+            destinationDao = database.destinationDao(),
+            badgeDao = database.badgeAchievementDao(),
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    val localDataWiper: com.panamatrip.app.domain.repository.LocalDataWiper by lazy {
+        RoomLocalDataWiper(
+            appContext = appContext,
+            database = database,
+            seeder = DatabaseSeeder(database),
+            preferencesStore = preferencesStore,
+            ioDispatcher = Dispatchers.IO,
         )
     }
 
@@ -105,6 +130,8 @@ class AppContainer(context: Context) {
     fun warmUp() {
         applicationScope.launch {
             runCatching { DatabaseSeeder(database).seedIfEmpty() }
+            // Siembra idempotente del conteo de insignias (xN) desde el historial real.
+            runCatching { badgeRepository.syncFromHistory() }
         }
     }
 }

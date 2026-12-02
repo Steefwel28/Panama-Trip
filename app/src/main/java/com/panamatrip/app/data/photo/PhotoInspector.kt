@@ -288,11 +288,13 @@ class PhotoInspector(
         val orientation: Int,
     )
 
-    private companion object {
+    companion object {
+        /** Carpeta interna de medios copiados; el borrado total la vacía. */
         const val PENDING_UPLOADS_DIR = "pending_uploads"
-        const val MAX_DIMENSION_PX = 1600
-        const val SAMPLE_HEADROOM = 2
-        const val JPEG_QUALITY = 80
+
+        private const val MAX_DIMENSION_PX = 1600
+        private const val SAMPLE_HEADROOM = 2
+        private const val JPEG_QUALITY = 80
 
         val EXIF_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
     }

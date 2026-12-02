@@ -50,6 +50,22 @@ data class HikeEvidence(
     val province: String?,
     val startedAtEpochMillis: Long,
     val elevationGainMeters: Int,
+    /** Cierre real de la caminata; fecha de captura de las insignias (xN). */
+    val finishedAtEpochMillis: Long = startedAtEpochMillis,
+)
+
+data class BadgeCount(
+    val badgeId: String,
+    val count: Int,
+    val lastEarnedEpochMillis: Long,
+)
+
+/** Insignia persistida con conteo acumulado (xN) y etiqueta de novedad. */
+data class BadgeAchievement(
+    val badgeId: String,
+    val count: Int,
+    val lastEarnedEpochMillis: Long,
+    val isNew: Boolean = false,
 )
 
 data class PassportProgress(
@@ -63,8 +79,8 @@ data class PassportProgress(
 object PassportEvaluator {
 
     /** Provincias costeras del Caribe y del Pacífico para «Dos Océanos». */
-    private val caribbean = setOf("Bocas del Toro", "Colón", "Guna Yala", "Ngäbe-Buglé")
-    private val pacific = setOf(
+    val CARIBBEAN_PROVINCES = setOf("Bocas del Toro", "Colón", "Guna Yala", "Ngäbe-Buglé")
+    val PACIFIC_PROVINCES = setOf(
         "Chiriquí",
         "Coclé",
         "Herrera",
@@ -96,7 +112,7 @@ object PassportEvaluator {
                 add(PassportBadge.CAZADOR_DE_AMANECERES)
             }
             val provinces = normalized.map { it.first }.toSet()
-            if (provinces.any { it in caribbean } && provinces.any { it in pacific }) {
+            if (provinces.any { it in CARIBBEAN_PROVINCES } && provinces.any { it in PACIFIC_PROVINCES }) {
                 add(PassportBadge.DOS_OCEANOS)
             }
             if (hikes.any { hike -> isRainySeason(hike.startedAtEpochMillis, zoneId) }) {
@@ -106,13 +122,13 @@ object PassportEvaluator {
         return PassportProgress(unlockedRegionCodes = unlocked, badges = badges)
     }
 
-    private fun isDawn(epochMillis: Long, zoneId: ZoneId): Boolean {
+    fun isDawn(epochMillis: Long, zoneId: ZoneId): Boolean {
         val hour = Instant.ofEpochMilli(epochMillis).atZone(zoneId).hour
         return hour in DAWN_START_HOUR until DAWN_END_HOUR
     }
 
     /** Temporada lluviosa panameña: mayo a noviembre. */
-    private fun isRainySeason(epochMillis: Long, zoneId: ZoneId): Boolean {
+    fun isRainySeason(epochMillis: Long, zoneId: ZoneId): Boolean {
         val month = Instant.ofEpochMilli(epochMillis).atZone(zoneId).monthValue
         return month in RAINY_MONTHS
     }

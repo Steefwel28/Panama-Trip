@@ -6,14 +6,17 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.panamatrip.app.core.database.dao.BadgeAchievementDao
 import com.panamatrip.app.core.database.dao.CollectionDao
 import com.panamatrip.app.core.database.dao.DestinationDao
 import com.panamatrip.app.core.database.dao.GuideDao
 import com.panamatrip.app.core.database.dao.PostDao
 import com.panamatrip.app.core.database.dao.ReviewDao
 import com.panamatrip.app.core.database.dao.RoutePlanDao
+import com.panamatrip.app.core.database.dao.SignalReportDao
 import com.panamatrip.app.core.database.dao.TrackDao
 import com.panamatrip.app.core.database.dao.VehicleReportDao
+import com.panamatrip.app.core.database.entity.BadgeAchievementEntity
 import com.panamatrip.app.core.database.entity.CollectionEntity
 import com.panamatrip.app.core.database.entity.CollectionPostEntity
 import com.panamatrip.app.core.database.entity.CommentEntity
@@ -24,6 +27,7 @@ import com.panamatrip.app.core.database.entity.PostLikeEntity
 import com.panamatrip.app.core.database.entity.PostMediaEntity
 import com.panamatrip.app.core.database.entity.ReviewEntity
 import com.panamatrip.app.core.database.entity.RoutePlanEntity
+import com.panamatrip.app.core.database.entity.SignalReportEntity
 import com.panamatrip.app.core.database.entity.TrackEntity
 import com.panamatrip.app.core.database.entity.TrackPointEntity
 import com.panamatrip.app.core.database.entity.VehicleReportEntity
@@ -43,6 +47,8 @@ import com.panamatrip.app.core.database.entity.VehicleReportEntity
         GuideEntity::class,
         TrackEntity::class,
         TrackPointEntity::class,
+        BadgeAchievementEntity::class,
+        SignalReportEntity::class,
     ],
     version = PanamaTripDatabase.VERSION,
     exportSchema = true,
@@ -65,8 +71,12 @@ abstract class PanamaTripDatabase : RoomDatabase() {
 
     abstract fun trackDao(): TrackDao
 
+    abstract fun badgeAchievementDao(): BadgeAchievementDao
+
+    abstract fun signalReportDao(): SignalReportDao
+
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         private const val DATABASE_NAME = "panama_trip.db"
 
         /**
@@ -255,14 +265,54 @@ abstract class PanamaTripDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6 → v7: conteo acumulado de insignias (xN) y votos de cobertura móvil
+         * en sitio. Los reportes vehiculares ganan un comentario opcional.
+         * Tablas y columnas nuevas: ningún dato del usuario se toca.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `badge_achievements` (" +
+                        "`badgeId` TEXT NOT NULL, `count` INTEGER NOT NULL, " +
+                        "`lastEarnedEpochMillis` INTEGER NOT NULL, " +
+                        "`isNew` INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(`badgeId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `signal_reports` (" +
+                        "`id` TEXT NOT NULL, `destinationId` TEXT NOT NULL, " +
+                        "`carrier` TEXT NOT NULL, `level` TEXT NOT NULL, " +
+                        "`authorName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_signal_reports_destinationId` " +
+                        "ON `signal_reports` (`destinationId`)",
+                )
+                db.execSQL("ALTER TABLE `vehicle_reports` ADD COLUMN `comment` TEXT")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_destinations_province` " +
+                        "ON `destinations` (`province`)",
+                )
+            }
+        }
+
         fun build(context: Context): PanamaTripDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 PanamaTripDatabase::class.java,
                 DATABASE_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-                .fallbackToDestructiveMigrationOnDowngrade()
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                )
+                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
     }
 }

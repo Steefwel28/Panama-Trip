@@ -1,8 +1,10 @@
 package com.panamatrip.app.features.profile.ui
 
 import com.panamatrip.app.core.ui.UiError
+import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.PassportBadge
 import com.panamatrip.app.domain.profile.OdometerTier
 
@@ -59,6 +61,7 @@ sealed interface ProfileUiState {
         val routes: List<ProfileRouteUi>,
         val likes: List<CommunityPost>,
         val preferredVehicle: VehicleType?,
+        val preferredFuelType: FuelType? = null,
         val cashAlertsEnabled: Boolean,
         val guestMode: Boolean,
         val userName: String = "",
@@ -70,6 +73,8 @@ sealed interface ProfileUiState {
         val odometerTier: OdometerTier = OdometerTier.PRIMER_PASO,
         val metersToNextTier: Int = 0,
         val ecosystems: List<EcosystemShareUi> = emptyList(),
+        /** Vitrina unificada: conteo acumulado (xN) por insignia. */
+        val badges: List<BadgeAchievement> = emptyList(),
         val passport: PassportUi = PassportUi(
             unlockedRegionCodes = emptySet(),
             badges = emptySet(),

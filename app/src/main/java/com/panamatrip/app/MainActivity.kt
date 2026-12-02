@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
                 // repite el splash; solo un arranque nuevo de Activity lo ve.
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 LaunchedEffect(Unit) {
+                    // Red de seguridad: si la animación no reporta, el splash muere solo.
                     if (showSplash) {
                         delay(SPLASH_MILLIS)
                         showSplash = false
@@ -40,7 +41,7 @@ class MainActivity : ComponentActivity() {
                     .collectAsStateWithLifecycle(initialValue = null)
 
                 when {
-                    showSplash -> PanamaSplash()
+                    showSplash -> PanamaSplash(onFinished = { showSplash = false })
                     // DataStore aún carga: superficie sólida, sin repetir splash.
                     preferences == null -> Surface(
                         modifier = Modifier.fillMaxSize(),
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val SPLASH_MILLIS = 1_350L
+        /** Margen sobre los ~3.1 s del splash; el toque del usuario manda. */
+        const val SPLASH_MILLIS = 3_600L
     }
 }

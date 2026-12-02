@@ -102,6 +102,7 @@ private fun DetailPreview() {
         onWaze = {},
         onGoogleMaps = {},
         onPlanRoute = {},
+        onSubmitSiteReport = { _, _, _, _ -> },
     )
 }
 

@@ -26,6 +26,7 @@ enum class OnboardingError {
     HANDLE_INVALID,
     NO_LOCAL_ACCOUNT,
     SAVE_FAILED,
+    PRIVACY_REQUIRED,
 }
 
 data class OnboardingUiState(
@@ -35,6 +36,8 @@ data class OnboardingUiState(
     val bio: String = "",
     val isSubmitting: Boolean = false,
     val error: OnboardingError? = null,
+    /** Aceptación de Política de Privacidad y Términos antes de crear la cuenta. */
+    val privacyAccepted: Boolean = false,
 )
 
 /**
@@ -78,8 +81,16 @@ class OnboardingViewModel(
         _state.update { it.copy(bio = value.take(BIO_MAX_LENGTH), error = null) }
     }
 
+    fun setPrivacyAccepted(accepted: Boolean) {
+        _state.update { it.copy(privacyAccepted = accepted, error = null) }
+    }
+
     fun register() {
         val current = _state.value
+        if (!current.privacyAccepted) {
+            _state.update { it.copy(error = OnboardingError.PRIVACY_REQUIRED) }
+            return
+        }
         val name = current.name.trim()
         if (name.length < NAME_MIN_LENGTH) {
             _state.update { it.copy(error = OnboardingError.NAME_REQUIRED) }
@@ -109,6 +120,10 @@ class OnboardingViewModel(
     }
 
     fun continueAsGuest() {
+        if (!_state.value.privacyAccepted) {
+            _state.update { it.copy(error = OnboardingError.PRIVACY_REQUIRED) }
+            return
+        }
         submit { preferencesRepository.enterAsGuest() }
     }
 
@@ -126,7 +141,7 @@ class OnboardingViewModel(
     }
 
     private fun normalizeHandle(raw: String): String =
-        raw.trim().removePrefix("@").lowercase()
+        raw.trim().trimStart('@').lowercase()
 
     companion object {
         private const val NAME_MIN_LENGTH = 2

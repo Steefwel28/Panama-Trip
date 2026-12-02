@@ -92,11 +92,27 @@ object VehicleTrafficLight {
     private const val CLEAR_THRESHOLD = 0.25
     private const val BLOCKED_THRESHOLD = -0.25
 
-    data class Report(val vehicle: VehicleType, val verdict: AccessStatus)
+    data class Report(
+        val vehicle: VehicleType,
+        val verdict: AccessStatus,
+        val createdAtEpochMillis: Long = 0L,
+    )
 
+    /**
+     * En la ventana vigente de 48 h gana el reporte más reciente por vehículo;
+     * si ese reporte es «Cerrado», el cierre manda como alerta prioritaria.
+     * El conteo total sigue visible para transparentar cuántos reportaron.
+     */
     fun aggregate(reports: List<Report>): Map<VehicleType, VehicleAccessSummary> =
         reports.groupBy { it.vehicle }
-            .mapValues { (vehicle, group) -> summaryFor(vehicle, group.map { it.verdict }) }
+            .mapValues { (vehicle, group) ->
+                val latest = group.maxByOrNull { it.createdAtEpochMillis }
+                VehicleAccessSummary(
+                    vehicle = vehicle,
+                    status = latest?.verdict ?: AccessStatus.CAUTION,
+                    reports = group.size,
+                )
+            }
 
     fun summaryFor(vehicle: VehicleType, verdicts: List<AccessStatus>): VehicleAccessSummary {
         if (verdicts.isEmpty()) {

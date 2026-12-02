@@ -11,6 +11,7 @@ import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.affinity.AffinityWeights
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.map
 data class UserPreferences(
     val guestMode: Boolean = true,
     val preferredVehicle: VehicleType? = null,
+    val preferredFuelType: FuelType? = null,
     val origin: GeoPoint = DEFAULT_ORIGIN,
     val activeRouteDestinationId: String? = null,
     val cashAlertsEnabled: Boolean = true,
@@ -50,6 +52,8 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             guestMode = prefs[KEY_GUEST_MODE] ?: true,
             preferredVehicle = prefs[KEY_PREFERRED_VEHICLE]
                 ?.let { runCatching { VehicleType.valueOf(it) }.getOrNull() },
+            preferredFuelType = prefs[KEY_PREFERRED_FUEL]
+                ?.let { runCatching { FuelType.valueOf(it) }.getOrNull() },
             origin = readOrigin(prefs),
             activeRouteDestinationId = prefs[KEY_ACTIVE_ROUTE],
             cashAlertsEnabled = prefs[KEY_CASH_ALERTS] ?: true,
@@ -131,7 +135,8 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
     }
 
     private fun normalizeHandle(raw: String): String {
-        val trimmed = raw.trim().removePrefix("@").lowercase()
+        // Nunca persiste @@: se pelan todas las @ iniciales que el usuario escriba.
+        val trimmed = raw.trim().trimStart('@').lowercase()
         return if (trimmed.isEmpty()) "" else "@$trimmed"
     }
 
@@ -139,6 +144,14 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs ->
             if (vehicle == null) prefs.remove(KEY_PREFERRED_VEHICLE)
             else prefs[KEY_PREFERRED_VEHICLE] = vehicle.name
+        }
+    }
+
+    /** Combustible predeterminado de la calculadora de ruta; nulo = 95 octanos. */
+    suspend fun setPreferredFuelType(fuelType: FuelType?) {
+        dataStore.edit { prefs ->
+            if (fuelType == null) prefs.remove(KEY_PREFERRED_FUEL)
+            else prefs[KEY_PREFERRED_FUEL] = fuelType.name
         }
     }
 
@@ -176,6 +189,14 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
     suspend fun recordView(destinationId: String, ecosystem: Ecosystem) =
         recordInteraction(destinationId, ecosystem, AffinityWeights.VIEW)
 
+    /**
+     * Borrado total de fábrica: vacía las preferencias del dispositivo.
+     * La app vuelve al estado de instalación limpia (onboarding incluido).
+     */
+    suspend fun clearAll() {
+        dataStore.edit { prefs -> prefs.clear() }
+    }
+
     private fun readOrigin(prefs: Preferences): GeoPoint {
         val latitude = prefs[KEY_ORIGIN_LATITUDE]?.toDoubleOrNull()
             ?: return UserPreferences.DEFAULT_ORIGIN
@@ -187,6 +208,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
     private companion object {
         val KEY_GUEST_MODE = booleanPreferencesKey("guest_mode")
         val KEY_PREFERRED_VEHICLE = stringPreferencesKey("preferred_vehicle")
+        val KEY_PREFERRED_FUEL = stringPreferencesKey("preferred_fuel_type")
         val KEY_ORIGIN_LATITUDE = stringPreferencesKey("origin_latitude")
         val KEY_ORIGIN_LONGITUDE = stringPreferencesKey("origin_longitude")
         val KEY_ACTIVE_ROUTE = stringPreferencesKey("active_route_destination_id")

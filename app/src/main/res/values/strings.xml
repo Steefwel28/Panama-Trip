@@ -27,6 +27,7 @@
     <string name="action_plan_route">Planificar ruta</string>
     <string name="action_open_detail">Ver ficha del destino</string>
     <string name="action_back">Volver</string>
+    <string name="action_close">Cerrar</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_remove_saved">Quitar de guardados</string>
     <string name="action_waze">Waze</string>
@@ -417,11 +418,12 @@
     <string name="profile_menu">Abrir ajustes</string>
     <string name="profile_guest_mode">Sesión de invitado</string>
     <string name="profile_stat_kilometers">Km recorridos</string>
+    <string name="profile_stat_kilometer_unit">km</string>
     <string name="profile_stat_elevation">Desnivel</string>
     <string name="profile_stat_routes">Rutas</string>
     <string name="profile_tab_posts">Publicaciones</string>
     <string name="profile_tab_routes">Mis Rutas</string>
-    <string name="profile_tab_saved">Guardados</string>
+    <string name="profile_tab_saved">Por visitar</string>
     <string name="profile_tab_likes">Me gusta</string>
     <string name="profile_posts_empty_title">Aún no publicas nada</string>
     <string name="profile_posts_empty_body">Comparte tu primera expedición desde el botón (+) de Inicio y aparecerá aquí.</string>
@@ -481,4 +483,94 @@
     <string name="onboarding_error_handle">El usuario debe tener 3–20 letras, números, punto o guion bajo.</string>
     <string name="onboarding_error_no_account">No encontramos un perfil local. Crea una cuenta primero.</string>
     <string name="onboarding_error_save">No pudimos guardar tu perfil. Intenta otra vez.</string>
+
+    <!-- Mega-Bloque C2: Splash mutante -->
+    <string name="splash_skip_hint">Toca para saltar la introducción</string>
+
+    <!-- C2: Onboarding legal (Ley 81) -->
+    <string name="onboarding_privacy_checkbox">He leído y acepto la Política de Privacidad y los Términos de Uso</string>
+    <string name="onboarding_privacy_view_policy">Leer Política de Privacidad</string>
+    <string name="onboarding_privacy_view_terms">Leer Términos de Uso</string>
+    <string name="onboarding_error_privacy">Debes aceptar la política y los términos para continuar.</string>
+
+    <!-- C2: Perfil estilo Instagram -->
+    <string name="profile_stats_posts">Publicaciones</string>
+    <string name="profile_stats_followers">Seguidores</string>
+    <string name="profile_stats_following">Seguidos</string>
+    <string name="profile_cloud_coming_soon">Red social en la nube disponible próximamente</string>
+    <string name="profile_guest_badge">Modo invitado</string>
+    <string name="profile_edit_banner">Cambiar portada</string>
+    <string name="profile_edit_avatar">Cambiar foto de perfil</string>
+    <string name="profile_open_settings">Abrir ajustes</string>
+    <string name="profile_capsule_odometer">Odómetro a pie</string>
+    <string name="profile_capsule_badges">Insignias</string>
+    <string name="profile_new_collection">+ Nueva colección</string>
+
+    <!-- C2: Vitrina unificada de insignias Pixel -->
+    <string name="profile_badges_section_recent">Recientes</string>
+    <string name="profile_badges_section_regions">Provincias y Comarcas</string>
+    <string name="profile_badges_section_expedition">Expedición y Retos</string>
+    <string name="profile_badge_new">Nuevo</string>
+    <string name="profile_badge_pending">Pendiente</string>
+    <string name="profile_badge_count_format">x%1$d</string>
+    <string name="profile_badge_last_captured">Última captura: %1$s</string>
+    <string name="profile_badge_criteria_first_step">Completa tu primera caminata grabada para desbloquearla.</string>
+    <string name="profile_badge_criteria_gold">Camina 1 000 km acumulados con evidencia GPS válida.</string>
+    <string name="profile_badge_criteria_dawn">Inicia una caminata entre las 4 y las 7 de la mañana.</string>
+    <string name="profile_badge_criteria_oceans">Camina en una provincia del Caribe y una del Pacífico.</string>
+    <string name="profile_badge_criteria_rain">Completa una caminata en temporada lluviosa (mayo a noviembre).</string>
+    <string name="profile_badge_region_criteria">Camina en %1$s para conseguirla.</string>
+    <string name="profile_badge_medal_description">Insignia %1$s, conseguida %2$d veces</string>
+
+    <!-- C2: Ajustes (☰) -->
+    <string name="settings_fuel_title">Combustible predeterminado</string>
+    <string name="settings_privacy_section">Privacidad y Legal</string>
+    <string name="settings_privacy_policy">Política de Privacidad</string>
+    <string name="settings_terms_of_use">Términos de Uso</string>
+    <string name="settings_open_licenses">Licencias de código abierto</string>
+    <string name="settings_delete_account">Eliminar cuenta y borrar todos los datos locales</string>
+    <string name="settings_delete_confirm_title">¿Borrar todo de este teléfono?</string>
+    <string name="settings_delete_confirm_body">Se eliminan tus publicaciones, rutas, tracks GPS, insignias, fotos internas y preferencias. La app queda limpia de fábrica y no se puede deshacer.</string>
+    <string name="settings_delete_confirm_type_hint">Escribe ELIMINAR para confirmar</string>
+    <string name="settings_delete_confirm_button">Eliminar definitivamente</string>
+    <string name="settings_delete_cancel">Cancelar</string>
+
+    <!-- C2: Textos legales offline (Ley 81 de 2021) -->
+    <string name="legal_privacy_title">Política de Privacidad</string>
+    <string name="legal_privacy_body">PanamaTrip funciona sin servidores: tus datos viven únicamente en este teléfono.\n\n1. Datos que guardamos: nombre, @handle, bio, foto de perfil y portada, rutas planificadas, tracks GPS, publicaciones y preferencias, todo en almacenamiento interno.\n\n2. Cómo los usamos: únicamente para mostrarte tu perfil, tu odómetro, tus insignias y tus rutas dentro de la app. No vendemos ni compartimos información con terceros.\n\n3. Permisos: la ubicación se usa solo mientras grabas una ruta; las fotos se leen solo cuando eliges adjuntarlas.\n\n4. Tus derechos (Ley 81 de 2021, Panamá): puedes acceder, rectificar y eliminar tus datos cuando quieras desde Ajustes → Privacidad y Legal → Eliminar cuenta y borrar todos los datos locales. El borrado es inmediato y definitivo.\n\n5. Mapa: los mapas base se solicitan a OpenFreeMap solo cuando hay conexión; tu posición no se envía a nadie.</string>
+    <string name="legal_terms_title">Términos de Uso</string>
+    <string name="legal_terms_body">PanamaTrip es una guía comunitaria de destinos naturales de Panamá.\n\n1. Estimaciones: tiempos, combustible y distancias son referenciales; el terreno real manda. Verifica condiciones antes de salir.\n\n2. Reportes comunitarios: los reportes de acceso y cobertura pesan 48 horas y reflejan la experiencia de otros usuarios, no un dato oficial.\n\n3. Seguridad: camina con equipo adecuado, respeta las comarcas y comunidades locales y no dejes basura.\n\n4. Contenido: publicas fotos y rutas bajo tu responsabilidad; no subas contenido de terceros sin permiso.</string>
+    <string name="legal_licenses_title">Licencias de código abierto</string>
+    <string name="legal_licenses_body">MapLibre Native (BSD-2-Clause) · OpenFreeMap (tiles libres) · Jetpack Compose (Apache-2.0) · Coil (Apache-2.0) · Room (Apache-2.0)\n\nAgradecemos a la comunidad open source que hace posible este mapa y esta app.</string>
+
+    <!-- C2: Semáforo vehicular ilustrado y reporte en sitio -->
+    <string name="detail_access_guide_open">Qué significa cada nivel</string>
+    <string name="detail_access_guide_title">Guía de acceso vehicular</string>
+    <string name="detail_guide_sedan_title">Sedán</string>
+    <string name="detail_guide_sedan_note">Perfil bajo rodando sobre línea recta continua: asfalto o tosca pareja.</string>
+    <string name="detail_guide_suv_title">SUV</string>
+    <string name="detail_guide_suv_note">Carrocería despejada librando línea ondulada con piedras y baches moderados.</string>
+    <string name="detail_guide_4x4_title">4x4 obligatorio</string>
+    <string name="detail_guide_4x4_note">Silueta alta trepando pendiente quebrada y cruce de agua.</string>
+    <string name="detail_guide_closed_title">Paso cerrado</string>
+    <string name="detail_guide_closed_note">Valla de bloqueo frente a un derrumbe: vía cortada por derrumbe o río crecido.</string>
+    <string name="detail_report_in_site">Reportar estado en sitio</string>
+    <string name="detail_report_disabled_hint">Acércate a menos de 2 km del destino para reportar.</string>
+    <string name="detail_report_title">Estado del acceso en sitio</string>
+    <string name="detail_report_option_sedan">Pasé en sedán</string>
+    <string name="detail_report_option_suv">Pasé en SUV</string>
+    <string name="detail_report_option_4x4">Pasé en 4x4</string>
+    <string name="detail_report_option_closed">Está cerrado</string>
+    <string name="detail_report_comment_label">Comentario (opcional)</string>
+    <string name="detail_report_signal_section">Cobertura móvil donde estuviste</string>
+    <string name="detail_report_submit">Enviar reporte</string>
+    <string name="detail_report_sent">Reporte enviado: pesa durante 48 horas.</string>
+    <string name="detail_report_access_note">Tu reporte sustituye al anterior de este dispositivo y expira a las 48 horas.</string>
+
+    <!-- C2: Ruta (nota de estimación + combustible) -->
+    <string name="routeplan_estimate_note">El consumo de combustible y los tiempos de viaje son estimaciones referenciales.</string>
+
+    <!-- C2: Mapa en vivo MapLibre -->
+    <string name="recorder_map_real_title">Mapa base OpenFreeMap</string>
+    <string name="recorder_map_loading">Cargando mapa…</string>
 </resources>
