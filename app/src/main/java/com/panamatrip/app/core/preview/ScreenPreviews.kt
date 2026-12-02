@@ -102,6 +102,7 @@ private fun DetailPreview() {
         onWaze = {},
         onGoogleMaps = {},
         onPlanRoute = {},
+        onSubmitSiteReport = { _, _, _, _ -> },
     )
 }
 
@@ -257,8 +258,11 @@ private fun ComposerPreview() {
         onBack = {},
         onRetry = {},
         onSelectDestination = {},
-        onPickPhoto = {},
+        onAddMedia = {},
+        onRemoveMedia = {},
         onCaptionChange = {},
+        onSearchChange = {},
+        onSelectTrack = {},
         onPublish = {},
     )
 }

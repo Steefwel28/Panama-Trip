@@ -19,19 +19,34 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,6 +63,9 @@ import com.panamatrip.app.core.designsystem.component.StarRating
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.designsystem.component.VehicleTrafficLightCard
+import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
@@ -58,9 +76,14 @@ import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.intents.MapIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
+import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
+import com.panamatrip.app.domain.model.Carrier
+import com.panamatrip.app.domain.model.SignalLevel
+import com.panamatrip.app.domain.model.VehicleType
+import kotlinx.coroutines.launch
 
 @Composable
 fun DestinationDetailRoute(
@@ -73,6 +96,11 @@ fun DestinationDetailRoute(
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbarHost = LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
+
+    // Una sola evaluación por visita: habilita el reporte si estás en el sitio.
+    LaunchedEffect(Unit) { viewModel.checkSiteStatus() }
 
     DestinationDetailScreen(
         state = state,
@@ -88,6 +116,12 @@ fun DestinationDetailRoute(
             viewModel.rememberRoute(destination)
             onPlanRoute(destination.id)
         },
+        onSubmitSiteReport = { vehiclePassed, comment, movil, tigo ->
+            viewModel.submitSiteReport(vehiclePassed, comment, movil, tigo)
+            scope.launch {
+                snackbarHost.showSnackbar(context.getString(R.string.detail_report_sent))
+            }
+        },
     )
 }
 
@@ -99,32 +133,54 @@ fun DestinationDetailScreen(
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
     onPlanRoute: (Destination) -> Unit,
+    onSubmitSiteReport: (VehicleType?, String?, SignalLevel?, SignalLevel?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberPanamaHaptics()
+    var showAccessGuide by rememberSaveable { mutableStateOf(false) }
+    var showReportSheet by rememberSaveable { mutableStateOf(false) }
+    // En API 26–30 el blur es no-op y el scrim del modal hace el trabajo.
+    val blurredModifier = if (showAccessGuide || showReportSheet) {
+        Modifier.blur(BACKGROUND_BLUR)
+    } else {
+        Modifier
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
-        when (state) {
-            DestinationDetailUiState.Loading -> ScreenLoading()
-            is DestinationDetailUiState.Error -> ErrorState(
-                title = stringResource(R.string.error_title),
-                body = stringResource(R.string.error_body),
-                retryLabel = stringResource(R.string.error_retry),
-                onRetry = onRetry,
-                modifier = Modifier.padding(top = Dimens.sectionGap),
-            )
-            DestinationDetailUiState.Empty -> EmptyState(
-                title = stringResource(R.string.detail_empty_title),
-                body = stringResource(R.string.detail_empty_body),
-                actionLabel = stringResource(R.string.detail_empty_action),
-                onAction = onBack,
-                modifier = Modifier.padding(top = Dimens.sectionGap),
-            )
-            is DestinationDetailUiState.Content -> DetailContent(
-                destination = state.destination,
-                reviews = state.reviews,
-                onWaze = onWaze,
-                onGoogleMaps = onGoogleMaps,
-                onPlanRoute = onPlanRoute,
-            )
+        Box(modifier = Modifier.fillMaxSize().then(blurredModifier)) {
+            when (state) {
+                DestinationDetailUiState.Loading -> ScreenLoading()
+                is DestinationDetailUiState.Error -> ErrorState(
+                    title = stringResource(R.string.error_title),
+                    body = stringResource(R.string.error_body),
+                    retryLabel = stringResource(R.string.error_retry),
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(top = Dimens.sectionGap),
+                )
+                DestinationDetailUiState.Empty -> EmptyState(
+                    title = stringResource(R.string.detail_empty_title),
+                    body = stringResource(R.string.detail_empty_body),
+                    actionLabel = stringResource(R.string.detail_empty_action),
+                    onAction = onBack,
+                    modifier = Modifier.padding(top = Dimens.sectionGap),
+                )
+                is DestinationDetailUiState.Content -> DetailContent(
+                    destination = state.destination,
+                    reviews = state.reviews,
+                    site = state.site,
+                    onWaze = onWaze,
+                    onGoogleMaps = onGoogleMaps,
+                    onPlanRoute = onPlanRoute,
+                    onOpenAccessGuide = {
+                        haptics.toggle(on = true)
+                        showAccessGuide = true
+                    },
+                    onOpenReportSheet = {
+                        haptics.confirm()
+                        showReportSheet = true
+                    },
+                )
+            }
         }
 
         Surface(
@@ -145,15 +201,33 @@ fun DestinationDetailScreen(
             }
         }
     }
+
+    if (showAccessGuide) {
+        AccessGuideSheet(onDismiss = { showAccessGuide = false })
+    }
+    if (showReportSheet && state is DestinationDetailUiState.Content) {
+        SiteReportSheet(
+            site = (state as DestinationDetailUiState.Content).site,
+            onDismiss = { showReportSheet = false },
+            onSubmit = { vehiclePassed, comment, movil, tigo ->
+                haptics.confirm()
+                onSubmitSiteReport(vehiclePassed, comment, movil, tigo)
+                showReportSheet = false
+            },
+        )
+    }
 }
 
 @Composable
 private fun DetailContent(
     destination: Destination,
     reviews: List<DestinationReview>,
+    site: SiteReportStatus,
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
     onPlanRoute: (Destination) -> Unit,
+    onOpenAccessGuide: () -> Unit,
+    onOpenReportSheet: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -209,12 +283,37 @@ private fun DetailContent(
                     ),
                     verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
                 ) {
-                    SectionHeader(
-                        title = stringResource(R.string.detail_semaphore_title),
-                        eyebrow = stringResource(R.string.detail_semaphore_eyebrow),
-                        subtitle = stringResource(R.string.detail_semaphore_subtitle),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionHeader(
+                            title = stringResource(R.string.detail_semaphore_title),
+                            eyebrow = stringResource(R.string.detail_semaphore_eyebrow),
+                            subtitle = stringResource(R.string.detail_semaphore_subtitle),
+                            modifier = Modifier.weight(1f),
+                        )
+                        val guideDescription = stringResource(R.string.detail_access_guide_open)
+                        IconButton(
+                            onClick = onOpenAccessGuide,
+                            modifier = Modifier
+                                .size(Dimens.minimumTouchTarget)
+                                .semantics { contentDescription = guideDescription },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                     VehicleTrafficLightCard(summaries = destination.vehicleAccess)
+                    CarrierSignalCard(signal = destination.carrierSignal)
+                    SiteReportCard(
+                        site = site,
+                        onOpenReport = onOpenReportSheet,
+                    )
                 }
             }
             item(key = "coordinates") {
@@ -485,3 +584,336 @@ private fun ReviewCard(review: DestinationReview) {
         }
     }
 }
+
+/** Cápsulas separadas por operadora: +Móvil y Tigo nunca se mezclan. */
+@Composable
+private fun CarrierSignalCard(signal: Map<Carrier, SignalLevel>) {
+    if (signal.isEmpty()) return
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Text(
+                text = stringResource(R.string.carrier_signal_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                CarrierCapsule(
+                    label = stringResource(R.string.carrier_movil),
+                    level = signal[Carrier.MOVIL],
+                )
+                CarrierCapsule(
+                    label = stringResource(R.string.carrier_tigo),
+                    level = signal[Carrier.TIGO],
+                )
+            }
+            Text(
+                text = stringResource(R.string.carrier_signal_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CarrierCapsule(label: String, level: SignalLevel?) {
+    val resolved = level ?: SignalLevel.NONE
+    val textRes = when (resolved) {
+        SignalLevel.NONE -> R.string.signal_none
+        SignalLevel.LOW -> R.string.signal_low
+        SignalLevel.MEDIUM -> R.string.signal_medium
+        SignalLevel.HIGH -> R.string.signal_high
+    }
+    TonalTag(
+        text = "$label · ${stringResource(textRes)}",
+        tone = when (resolved) {
+            SignalLevel.NONE -> Tone.Neutral
+            SignalLevel.LOW -> Tone.Tertiary
+            SignalLevel.MEDIUM, SignalLevel.HIGH -> Tone.Primary
+        },
+    )
+}
+
+/** Botón de reporte en sitio: habilitado solo a ≤ 2 km del destino. */
+@Composable
+private fun SiteReportCard(
+    site: SiteReportStatus,
+    onOpenReport: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+    ) {
+        val enabled = site.canReport
+        Button(
+            onClick = onOpenReport,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.detail_report_in_site))
+        }
+        if (!enabled) {
+            Text(
+                text = stringResource(R.string.detail_report_disabled_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        InfoNotice(
+            text = stringResource(R.string.detail_report_access_note),
+            icon = PanamaIcons.Compass,
+        )
+    }
+}
+
+/** Diálogo sólido con la guía a plumilla de cada nivel vehicular. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccessGuideSheet(onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = Dimens.cardPadding,
+                    vertical = Dimens.cardPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            SectionHeader(
+                title = stringResource(R.string.detail_access_guide_title),
+                eyebrow = null,
+                subtitle = null,
+            )
+            AccessGuideLevel.entries.forEach { level ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(Dimens.cardCorner),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Dimens.cardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AccessLevelIllustration(level = level)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    when (level) {
+                                        AccessGuideLevel.SEDAN -> R.string.detail_guide_sedan_title
+                                        AccessGuideLevel.SUV -> R.string.detail_guide_suv_title
+                                        AccessGuideLevel.FOUR_BY_FOUR -> R.string.detail_guide_4x4_title
+                                        AccessGuideLevel.CLOSED -> R.string.detail_guide_closed_title
+                                    },
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(
+                                    when (level) {
+                                        AccessGuideLevel.SEDAN -> R.string.detail_guide_sedan_note
+                                        AccessGuideLevel.SUV -> R.string.detail_guide_suv_note
+                                        AccessGuideLevel.FOUR_BY_FOUR -> R.string.detail_guide_4x4_note
+                                        AccessGuideLevel.CLOSED -> R.string.detail_guide_closed_note
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(Dimens.itemGap))
+        }
+    }
+}
+
+/** Estado reportado por el usuario: con qué pasó, o vía cerrada. */
+internal enum class SiteAccessChoice { SEDAN, SUV, FOUR_BY_FOUR, CLOSED }
+
+/** Modal de reporte en sitio: estado + comentario + cobertura independiente. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SiteReportSheet(
+    site: SiteReportStatus,
+    onDismiss: () -> Unit,
+    onSubmit: (VehicleType?, String?, SignalLevel?, SignalLevel?) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var choice by rememberSaveable { mutableStateOf(SiteAccessChoice.SEDAN) }
+    var comment by rememberSaveable { mutableStateOf("") }
+    var movilLevel by rememberSaveable { mutableStateOf<SignalLevel?>(null) }
+    var tigoLevel by rememberSaveable { mutableStateOf<SignalLevel?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.cardPadding)
+                .padding(bottom = Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            SectionHeader(
+                title = stringResource(R.string.detail_report_title),
+                eyebrow = null,
+                subtitle = null,
+            )
+
+            SiteAccessChoice.entries.forEach { option ->
+                val selected = choice == option
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = selected,
+                        onClick = {
+                            choice = option
+                        },
+                    )
+                    Text(
+                        text = stringResource(
+                            when (option) {
+                                SiteAccessChoice.SEDAN -> R.string.detail_report_option_sedan
+                                SiteAccessChoice.SUV -> R.string.detail_report_option_suv
+                                SiteAccessChoice.FOUR_BY_FOUR -> R.string.detail_report_option_4x4
+                                SiteAccessChoice.CLOSED -> R.string.detail_report_option_closed
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = comment,
+                onValueChange = { comment = it.take(COMMENT_MAX_LENGTH) },
+                label = { Text(stringResource(R.string.detail_report_comment_label)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
+            )
+
+            Text(
+                text = stringResource(R.string.detail_report_signal_section),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                SignalVote(
+                    label = stringResource(R.string.carrier_movil),
+                    level = movilLevel,
+                    onLevelChange = { movilLevel = it },
+                    modifier = Modifier.weight(1f),
+                )
+                SignalVote(
+                    label = stringResource(R.string.carrier_tigo),
+                    level = tigoLevel,
+                    onLevelChange = { tigoLevel = it },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Button(
+                onClick = {
+                    val vehiclePassed = when (choice) {
+                        SiteAccessChoice.SEDAN -> VehicleType.SEDAN
+                        SiteAccessChoice.SUV -> VehicleType.SUV
+                        SiteAccessChoice.FOUR_BY_FOUR -> VehicleType.FOUR_BY_FOUR
+                        SiteAccessChoice.CLOSED -> null
+                    }
+                    onSubmit(
+                        vehiclePassed,
+                        comment.trim().takeIf { it.isNotEmpty() },
+                        movilLevel,
+                        tigoLevel,
+                    )
+                },
+                enabled = site.canReport,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.detail_report_submit))
+            }
+        }
+    }
+}
+
+/** Voto de cobertura por operadora: independiente y opcional. */
+@Composable
+private fun SignalVote(
+    label: String,
+    level: SignalLevel?,
+    onLevelChange: (SignalLevel?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            SignalLevel.entries.forEach { option ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = "$label: ${option.name}" },
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = level == option,
+                        onClick = { onLevelChange(if (level == option) null else option) },
+                    )
+                    Text(
+                        text = stringResource(
+                            when (option) {
+                                SignalLevel.NONE -> R.string.signal_none
+                                SignalLevel.LOW -> R.string.signal_low
+                                SignalLevel.MEDIUM -> R.string.signal_medium
+                                SignalLevel.HIGH -> R.string.signal_high
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val COMMENT_MAX_LENGTH = 200
+private val BACKGROUND_BLUR = 16.dp

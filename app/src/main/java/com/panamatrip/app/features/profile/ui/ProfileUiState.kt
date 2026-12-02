@@ -1,8 +1,12 @@
 package com.panamatrip.app.features.profile.ui
 
 import com.panamatrip.app.core.ui.UiError
+import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.passport.BadgeAchievement
+import com.panamatrip.app.domain.passport.PassportBadge
+import com.panamatrip.app.domain.profile.OdometerTier
 
 enum class ProfileTab {
     POSTS,
@@ -22,6 +26,20 @@ data class ExpeditionStats(
         const val METERS_PER_KILOMETER = 1_000.0
     }
 }
+
+/** Pasaporte resumido para la UI: regiones desbloqueadas e insignias. */
+data class PassportUi(
+    val unlockedRegionCodes: Set<String>,
+    val badges: Set<PassportBadge>,
+    val unlockedRegions: Int,
+    val totalRegions: Int,
+)
+
+/** Porción de afinidad del usuario por ecosistema (suma 1.0). */
+data class EcosystemShareUi(
+    val ecosystem: com.panamatrip.app.domain.model.Ecosystem,
+    val share: Float,
+)
 
 data class ProfileRouteUi(
     val id: String,
@@ -43,8 +61,26 @@ sealed interface ProfileUiState {
         val routes: List<ProfileRouteUi>,
         val likes: List<CommunityPost>,
         val preferredVehicle: VehicleType?,
+        val preferredFuelType: FuelType? = null,
         val cashAlertsEnabled: Boolean,
         val guestMode: Boolean,
+        val userName: String = "",
+        val userHandle: String = "",
+        val userBio: String = "",
+        val avatarPath: String? = null,
+        val bannerPath: String? = null,
+        val odometerMeters: Int = 0,
+        val odometerTier: OdometerTier = OdometerTier.PRIMER_PASO,
+        val metersToNextTier: Int = 0,
+        val ecosystems: List<EcosystemShareUi> = emptyList(),
+        /** Vitrina unificada: conteo acumulado (xN) por insignia. */
+        val badges: List<BadgeAchievement> = emptyList(),
+        val passport: PassportUi = PassportUi(
+            unlockedRegionCodes = emptySet(),
+            badges = emptySet(),
+            unlockedRegions = 0,
+            totalRegions = 0,
+        ),
     ) : ProfileUiState
 
     data class Error(val error: UiError) : ProfileUiState

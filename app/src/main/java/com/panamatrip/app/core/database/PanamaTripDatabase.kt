@@ -6,14 +6,17 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.panamatrip.app.core.database.dao.BadgeAchievementDao
 import com.panamatrip.app.core.database.dao.CollectionDao
 import com.panamatrip.app.core.database.dao.DestinationDao
 import com.panamatrip.app.core.database.dao.GuideDao
 import com.panamatrip.app.core.database.dao.PostDao
 import com.panamatrip.app.core.database.dao.ReviewDao
 import com.panamatrip.app.core.database.dao.RoutePlanDao
+import com.panamatrip.app.core.database.dao.SignalReportDao
 import com.panamatrip.app.core.database.dao.TrackDao
 import com.panamatrip.app.core.database.dao.VehicleReportDao
+import com.panamatrip.app.core.database.entity.BadgeAchievementEntity
 import com.panamatrip.app.core.database.entity.CollectionEntity
 import com.panamatrip.app.core.database.entity.CollectionPostEntity
 import com.panamatrip.app.core.database.entity.CommentEntity
@@ -21,8 +24,10 @@ import com.panamatrip.app.core.database.entity.DestinationEntity
 import com.panamatrip.app.core.database.entity.GuideEntity
 import com.panamatrip.app.core.database.entity.PostEntity
 import com.panamatrip.app.core.database.entity.PostLikeEntity
+import com.panamatrip.app.core.database.entity.PostMediaEntity
 import com.panamatrip.app.core.database.entity.ReviewEntity
 import com.panamatrip.app.core.database.entity.RoutePlanEntity
+import com.panamatrip.app.core.database.entity.SignalReportEntity
 import com.panamatrip.app.core.database.entity.TrackEntity
 import com.panamatrip.app.core.database.entity.TrackPointEntity
 import com.panamatrip.app.core.database.entity.VehicleReportEntity
@@ -32,6 +37,7 @@ import com.panamatrip.app.core.database.entity.VehicleReportEntity
         DestinationEntity::class,
         VehicleReportEntity::class,
         PostEntity::class,
+        PostMediaEntity::class,
         PostLikeEntity::class,
         CommentEntity::class,
         CollectionEntity::class,
@@ -41,6 +47,8 @@ import com.panamatrip.app.core.database.entity.VehicleReportEntity
         GuideEntity::class,
         TrackEntity::class,
         TrackPointEntity::class,
+        BadgeAchievementEntity::class,
+        SignalReportEntity::class,
     ],
     version = PanamaTripDatabase.VERSION,
     exportSchema = true,
@@ -63,8 +71,12 @@ abstract class PanamaTripDatabase : RoomDatabase() {
 
     abstract fun trackDao(): TrackDao
 
+    abstract fun badgeAchievementDao(): BadgeAchievementDao
+
+    abstract fun signalReportDao(): SignalReportDao
+
     companion object {
-        const val VERSION = 4
+        const val VERSION = 7
         private const val DATABASE_NAME = "panama_trip.db"
 
         /**
@@ -194,14 +206,113 @@ abstract class PanamaTripDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4 → v5: carrusel multi-media por publicación y evidencia de caminata
+         * válida (límite humano de 15 km/h + podómetro) en cada track.
+         *
+         * Los posts existentes conservan su foto: se copia `imageUrl` a
+         * `post_media` como primera imagen del carrusel. Los tracks previos
+         * quedan como históricos (`evidenceAvailable = 0`) con su distancia
+         * original intacta para que el odómetro no borre ni infle datos.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `post_media` (" +
+                        "`id` TEXT NOT NULL, `postId` TEXT NOT NULL, `uri` TEXT NOT NULL, " +
+                        "`mimeType` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                        "`width` INTEGER NOT NULL, `height` INTEGER NOT NULL, " +
+                        "`durationMillis` INTEGER, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_post_media_postId` " +
+                        "ON `post_media` (`postId`)",
+                )
+                db.execSQL(
+                    "INSERT INTO `post_media` (`id`, `postId`, `uri`, `mimeType`, " +
+                        "`position`, `width`, `height`, `durationMillis`) " +
+                        "SELECT 'legacy-' || `id`, `id`, `imageUrl`, 'image/*', 0, 0, 0, NULL " +
+                        "FROM `posts` WHERE `imageUrl` <> ''",
+                )
+                db.execSQL("ALTER TABLE `posts` ADD COLUMN `trackId` TEXT")
+                db.execSQL(
+                    "ALTER TABLE `tracks` ADD COLUMN `validWalkingDistanceMeters` " +
+                        "INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE `tracks` ADD COLUMN `stepCount` INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE `tracks` ADD COLUMN `evidenceAvailable` " +
+                        "INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
+        /**
+         * v5 → v6: cobertura móvil por operadora en el catálogo editorial.
+         * Son columnas nuevas con default, así que ningún dato del usuario
+         * (tracks, rutas, fotos) se toca.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `destinations` ADD COLUMN `movilSignal` TEXT NOT NULL DEFAULT 'MEDIUM'",
+                )
+                db.execSQL(
+                    "ALTER TABLE `destinations` ADD COLUMN `tigoSignal` TEXT NOT NULL DEFAULT 'MEDIUM'",
+                )
+            }
+        }
+
+        /**
+         * v6 → v7: conteo acumulado de insignias (xN) y votos de cobertura móvil
+         * en sitio. Los reportes vehiculares ganan un comentario opcional.
+         * Tablas y columnas nuevas: ningún dato del usuario se toca.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `badge_achievements` (" +
+                        "`badgeId` TEXT NOT NULL, `count` INTEGER NOT NULL, " +
+                        "`lastEarnedEpochMillis` INTEGER NOT NULL, " +
+                        "`isNew` INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(`badgeId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `signal_reports` (" +
+                        "`id` TEXT NOT NULL, `destinationId` TEXT NOT NULL, " +
+                        "`carrier` TEXT NOT NULL, `level` TEXT NOT NULL, " +
+                        "`authorName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_signal_reports_destinationId` " +
+                        "ON `signal_reports` (`destinationId`)",
+                )
+                db.execSQL("ALTER TABLE `vehicle_reports` ADD COLUMN `comment` TEXT")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_destinations_province` " +
+                        "ON `destinations` (`province`)",
+                )
+            }
+        }
+
         fun build(context: Context): PanamaTripDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 PanamaTripDatabase::class.java,
                 DATABASE_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
-                .fallbackToDestructiveMigrationOnDowngrade()
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                )
+                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
     }
 }

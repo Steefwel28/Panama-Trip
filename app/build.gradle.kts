@@ -12,8 +12,8 @@ android {
         applicationId = "com.panamatrip.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0-alpha"
+        versionCode = 4
+        versionName = "0.5.0-alpha"
     }
 
     buildTypes {
@@ -74,6 +74,8 @@ dependencies {
 
     implementation(libs.play.services.location)
     implementation(libs.androidx.exifinterface)
+
+    implementation(libs.maplibre.android.sdk)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

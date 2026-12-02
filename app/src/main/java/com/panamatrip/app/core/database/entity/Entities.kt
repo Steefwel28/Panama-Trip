@@ -5,7 +5,10 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "destinations")
+@Entity(
+    tableName = "destinations",
+    indices = [Index("province")],
+)
 data class DestinationEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -24,6 +27,8 @@ data class DestinationEntity(
     val elevationGainMeters: Int,
     val recommendedVehicle: String,
     val featuredOrder: Int,
+    val movilSignal: String = "MEDIUM",
+    val tigoSignal: String = "MEDIUM",
 )
 
 @Entity(
@@ -37,6 +42,9 @@ data class VehicleReportEntity(
     val verdict: String,
     val authorName: String,
     val createdAt: Long,
+    /** Comentario opcional del reporte en sitio; nulo en semillas editoriales. */
+    @ColumnInfo(defaultValue = "NULL")
+    val comment: String? = null,
 )
 
 @Entity(
@@ -61,6 +69,27 @@ data class PostEntity(
     val createdAt: Long,
     val photoVerified: Boolean = false,
     val exifCapturedAt: Long? = null,
+    /** Ruta grabada vinculada (máximo una por publicación). */
+    val trackId: String? = null,
+)
+
+/**
+ * Medio adjunto a una publicación (foto o video). Se guarda como tabla aparte
+ * para que un post pueda llevar carrusel sin duplicar la cabecera.
+ */
+@Entity(
+    tableName = "post_media",
+    indices = [Index("postId")],
+)
+data class PostMediaEntity(
+    @PrimaryKey val id: String,
+    val postId: String,
+    val uri: String,
+    val mimeType: String,
+    val position: Int,
+    val width: Int,
+    val height: Int,
+    val durationMillis: Long?,
 )
 
 @Entity(tableName = "post_likes")
@@ -172,6 +201,18 @@ data class TrackEntity(
     val pointCount: Int,
     @ColumnInfo(defaultValue = "'COMPLETED'")
     val status: String = "COMPLETED",
+    /** Metros a pie dentro del límite humano; nunca suma tramos > 15 km/h. */
+    @ColumnInfo(defaultValue = "0")
+    val validWalkingDistanceMeters: Int = 0,
+    /** Pasos detectados por el podómetro durante la sesión. */
+    @ColumnInfo(defaultValue = "0")
+    val stepCount: Int = 0,
+    /**
+     * `false` en tracks históricos anteriores al límite de 15 km/h: el odómetro
+     * usa su distancia completa en vez de inventar una evidencia que no existe.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val evidenceAvailable: Boolean = false,
 )
 
 @Entity(
@@ -190,4 +231,35 @@ data class TrackPointEntity(
     val activeElapsedMillis: Long,
     @ColumnInfo(defaultValue = "0")
     val segmentIndex: Int = 0,
+)
+
+/**
+ * Conteo acumulado de veces que se consiguió cada insignia (xN): regiones
+ * (`PA-*`) y retos de expedición. `isNew` marca el desbloqueo más reciente
+ * para etiquetar "Nuevo" en la vitrina hasta que el usuario la revisa.
+ */
+@Entity(tableName = "badge_achievements")
+data class BadgeAchievementEntity(
+    @PrimaryKey val badgeId: String,
+    val count: Int,
+    val lastEarnedEpochMillis: Long,
+    @ColumnInfo(defaultValue = "0")
+    val isNew: Boolean = false,
+)
+
+/**
+ * Voto de cobertura móvil por operadora reportado en sitio; vigencia de 48 h
+ * igual que los reportes vehiculares, un voto vigente por autor y operadora.
+ */
+@Entity(
+    tableName = "signal_reports",
+    indices = [Index("destinationId")],
+)
+data class SignalReportEntity(
+    @PrimaryKey val id: String,
+    val destinationId: String,
+    val carrier: String,
+    val level: String,
+    val authorName: String,
+    val createdAt: Long,
 )

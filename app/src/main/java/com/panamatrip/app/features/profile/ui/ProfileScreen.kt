@@ -1,36 +1,57 @@
 package com.panamatrip.app.features.profile.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -39,15 +60,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -56,7 +93,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
+import com.panamatrip.app.core.designsystem.component.OverlayTag
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
+import com.panamatrip.app.core.designsystem.component.TonalImage
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
@@ -65,13 +104,21 @@ import com.panamatrip.app.core.designsystem.labels.dateLabel
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.elevationLabel
+import com.panamatrip.app.core.designsystem.labels.shortLabel
 import com.panamatrip.app.core.designsystem.labels.speedLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.passport.BadgeAchievement
+import com.panamatrip.app.domain.passport.PassportBadge
+import com.panamatrip.app.domain.passport.PassportCatalog
+import com.panamatrip.app.domain.profile.OdometerTier
+import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun ProfileRoute(
@@ -81,6 +128,15 @@ fun ProfileRoute(
 ) {
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHost = com.panamatrip.app.core.ui.LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val avatarPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? -> uri?.let(viewModel::setAvatar) }
+    val bannerPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? -> uri?.let(viewModel::setBanner) }
 
     ProfileScreen(
         state = state,
@@ -88,8 +144,27 @@ fun ProfileRoute(
         onToggleLike = viewModel::toggleLike,
         onOpenDestination = onOpenDestination,
         onSetPreferredVehicle = viewModel::setPreferredVehicle,
+        onSetPreferredFuel = viewModel::setPreferredFuelType,
         onSetCashAlerts = viewModel::setCashAlerts,
+        onWipeAllData = viewModel::wipeAllData,
+        onBadgesReviewed = viewModel::onBadgesReviewed,
+        onSocialHint = {
+            scope.launch {
+                snackbarHost.showSnackbar(context.getString(R.string.profile_cloud_coming_soon))
+            }
+        },
         onRetry = viewModel::retry,
+        onPickAvatar = {
+            avatarPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
+        onPickBanner = {
+            bannerPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
+        onExplore = onExplore,
         savedContent = {
             com.panamatrip.app.features.saved.ui.SavedRoute(
                 container = container,
@@ -109,19 +184,39 @@ fun ProfileScreen(
     onToggleLike: (CommunityPost) -> Unit,
     onOpenDestination: (String) -> Unit,
     onSetPreferredVehicle: (VehicleType) -> Unit,
+    onSetPreferredFuel: (FuelType) -> Unit,
     onSetCashAlerts: (Boolean) -> Unit,
+    onWipeAllData: () -> Unit,
+    onBadgesReviewed: () -> Unit,
+    onSocialHint: () -> Unit,
     onRetry: () -> Unit,
+    onPickAvatar: () -> Unit,
+    onPickBanner: () -> Unit,
+    onExplore: () -> Unit,
     savedContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showOdometer by rememberSaveable { mutableStateOf(false) }
+    var showBadges by rememberSaveable { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     val haptics = rememberPanamaHaptics()
+    val content = state as? ProfileUiState.Content
 
-    Column(modifier = modifier.fillMaxSize()) {
+    // Desenfoque nativo solo en el fondo, detrás del modal sólido. En API
+    // 26–30 el modificador es no-op y queda el scrim oscuro del bottom sheet.
+    val anyModal = showSettings || showOdometer || showBadges || showDeleteConfirm
+    val backgroundModifier = if (anyModal) {
+        modifier.fillMaxSize().blur(BACKGROUND_BLUR)
+    } else {
+        modifier.fillMaxSize()
+    }
+
+    Column(modifier = backgroundModifier) {
         ProfileHeader(
-            guestMode = (state as? ProfileUiState.Content)?.guestMode ?: true,
+            content = content,
             onOpenSettings = { showSettings = true },
-            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+            onPickBanner = onPickBanner,
         )
 
         when (state) {
@@ -134,7 +229,39 @@ fun ProfileScreen(
                 modifier = Modifier.padding(top = Dimens.sectionGap),
             )
             is ProfileUiState.Content -> {
-                ExpeditionStatsCard(stats = state.stats)
+                IdentityBlock(
+                    content = state,
+                    onPickAvatar = onPickAvatar,
+                    onSocialHint = onSocialHint,
+                )
+                ExpeditionCapsules(
+                    content = state,
+                    onOpenOdometer = {
+                        haptics.confirm()
+                        showOdometer = true
+                    },
+                    onOpenBadges = {
+                        haptics.confirm()
+                        showBadges = true
+                    },
+                    modifier = Modifier.padding(
+                        start = Dimens.cardPadding,
+                        end = Dimens.cardPadding,
+                        top = Dimens.itemGap,
+                    ),
+                )
+                EcosystemBar(
+                    shares = state.ecosystems,
+                    onClick = {
+                        haptics.segment()
+                        onExplore()
+                    },
+                    modifier = Modifier.padding(
+                        start = Dimens.cardPadding,
+                        end = Dimens.cardPadding,
+                        top = Dimens.itemGap,
+                    ),
+                )
                 ProfileTabs(
                     selected = state.tab,
                     onSelect = { tab ->
@@ -179,96 +306,242 @@ fun ProfileScreen(
         }
     }
 
+    if (showOdometer && state is ProfileUiState.Content) {
+        OdometerSheet(
+            content = state,
+            onDismiss = { showOdometer = false },
+        )
+    }
+    if (showBadges && state is ProfileUiState.Content) {
+        BadgesVitrinaSheet(
+            content = state,
+            onDismiss = {
+                showBadges = false
+                onBadgesReviewed()
+            },
+        )
+    }
     if (showSettings && state is ProfileUiState.Content) {
         SettingsSheet(
             preferredVehicle = state.preferredVehicle,
+            preferredFuel = state.preferredFuelType,
             cashAlertsEnabled = state.cashAlertsEnabled,
             onSetPreferredVehicle = onSetPreferredVehicle,
+            onSetPreferredFuel = onSetPreferredFuel,
             onSetCashAlerts = onSetCashAlerts,
+            onDeleteAccount = {
+                showSettings = false
+                showDeleteConfirm = true
+            },
             onDismiss = { showSettings = false },
+        )
+    }
+    if (showDeleteConfirm) {
+        DeleteAllDataDialog(
+            onDismiss = { showDeleteConfirm = false },
+            onConfirm = {
+                showDeleteConfirm = false
+                haptics.confirm()
+                onWipeAllData()
+            },
         )
     }
 }
 
+/**
+ * Banner superior a sangre con degradado oscuro sutil: botón «+» a la
+ * izquierda, @handle centrado y menú ☰ arriba a la derecha.
+ */
 @Composable
 private fun ProfileHeader(
-    guestMode: Boolean,
+    content: ProfileUiState.Content?,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
+    onPickBanner: () -> Unit,
 ) {
-    Row(
-        modifier = modifier
+    Box(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.cardPadding, vertical = Dimens.itemGap),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(BANNER_HEIGHT),
     ) {
-        IconButton(onClick = onOpenSettings) {
+        TonalImage(
+            imageUrl = content?.bannerPath,
+            contentDescription = stringResource(R.string.profile_banner_description),
+            seed = "profile-banner",
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClick = onPickBanner),
+        )
+        // Degradado sólido hacia la superficie: sin tarjetas translúcidas.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Black.copy(alpha = 0.28f),
+                            0.5f to Color.Transparent,
+                            1f to MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        ),
+                    ),
+                ),
+        )
+        IconButton(
+            onClick = onPickBanner,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = Dimens.tightGap),
+        ) {
+            Icon(
+                imageVector = PanamaIcons.Plus,
+                contentDescription = stringResource(R.string.profile_edit_banner),
+                tint = Color.White,
+            )
+        }
+        Text(
+            // userHandle ya se persiste con una sola @: nunca se duplica.
+            text = content?.userHandle?.takeIf { it.isNotBlank() && it != "@" }
+                ?: stringResource(R.string.profile_title),
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 12.dp),
+        )
+        IconButton(
+            onClick = onOpenSettings,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(end = Dimens.tightGap),
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Menu,
                 contentDescription = stringResource(R.string.profile_menu),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.profile_eyebrow),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.tertiary,
-            )
-            Text(
-                text = stringResource(R.string.profile_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        if (guestMode) {
-            TonalTag(
-                text = stringResource(R.string.profile_guest_mode),
-                tone = Tone.Neutral,
+                tint = Color.White,
             )
         }
     }
 }
 
+/** Bloque de identidad estilo Instagram: avatar, nombre, métricas y bio. */
 @Composable
-private fun ExpeditionStatsCard(stats: ExpeditionStats) {
-    Surface(
+private fun IdentityBlock(
+    content: ProfileUiState.Content,
+    onPickAvatar: () -> Unit,
+    onSocialHint: () -> Unit,
+) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.cardPadding),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
+            .padding(horizontal = Dimens.cardPadding)
+            .padding(top = Dimens.tightGap),
+        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
     ) {
         Row(
-            modifier = Modifier.padding(Dimens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatCell(
-                value = String.format(Locale.US, "%.1f", stats.totalKilometers),
-                label = stringResource(R.string.profile_stat_kilometers),
+            Box(contentAlignment = Alignment.BottomEnd) {
+                TonalImage(
+                    imageUrl = content.avatarPath,
+                    contentDescription = stringResource(R.string.profile_avatar_description),
+                    seed = "profile-avatar",
+                    corner = 48.dp,
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CircleShape),
+                )
+                FilledIconButton(
+                    onClick = onPickAvatar,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = PanamaIcons.Plus,
+                        contentDescription = stringResource(R.string.profile_edit_avatar),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Column(
                 modifier = Modifier.weight(1f),
-            )
-            StatCell(
-                value = stats.elevationGainMeters.toString(),
-                label = stringResource(R.string.profile_stat_elevation),
-                modifier = Modifier.weight(1f),
-            )
-            StatCell(
-                value = stats.completedRoutes.toString(),
-                label = stringResource(R.string.profile_stat_routes),
-                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                Text(
+                    text = content.userName.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.profile_title),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Black,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // Métricas reales: Publicaciones cuenta los posts del usuario;
+                // seguidores/seguidos son 0 real hasta que exista nube.
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    ProfileStatColumn(
+                        value = content.posts.size.toString(),
+                        label = stringResource(R.string.profile_stats_posts),
+                        onClick = null,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ProfileStatColumn(
+                        value = "0",
+                        label = stringResource(R.string.profile_stats_followers),
+                        onClick = onSocialHint,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ProfileStatColumn(
+                        value = "0",
+                        label = stringResource(R.string.profile_stats_following),
+                        onClick = onSocialHint,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (content.guestMode) {
+                    TonalTag(
+                        text = stringResource(R.string.profile_guest_badge),
+                        tone = Tone.Neutral,
+                    )
+                }
+            }
+        }
+        if (content.userBio.isNotBlank()) {
+            Text(
+                text = content.userBio,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
 @Composable
-private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
+private fun ProfileStatColumn(
+    value: String,
+    label: String,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val clickable = if (onClick != null) {
+        Modifier.clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
+    Column(
+        modifier = modifier.then(clickable),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
             text = value,
-            style = MetricType.Large,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
@@ -277,6 +550,623 @@ private fun StatCell(value: String, label: String, modifier: Modifier = Modifier
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** Dos cápsulas compactas de expedición: odómetro y vitrina de insignias. */
+@Composable
+private fun ExpeditionCapsules(
+    content: ProfileUiState.Content,
+    onOpenOdometer: () -> Unit,
+    onOpenBadges: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+    ) {
+        CapsuleCard(
+            title = stringResource(R.string.profile_capsule_odometer),
+            headline = String.format(
+                Locale.US,
+                "%.1f %s",
+                content.odometerMeters / METERS_PER_KILOMETER,
+                stringResource(R.string.profile_stat_kilometer_unit),
+            ),
+            footnote = stringResource(content.odometerTier.labelRes()),
+            onClick = onOpenOdometer,
+            modifier = Modifier.weight(1f),
+        )
+        CapsuleCard(
+            title = stringResource(R.string.profile_capsule_badges),
+            headline = content.badges.size.toString(),
+            footnote = stringResource(
+                R.string.profile_passport_progress,
+                content.passport.unlockedRegions,
+                content.passport.totalRegions,
+            ),
+            onClick = onOpenBadges,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CapsuleCard(
+    title: String,
+    headline: String,
+    footnote: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.tertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = headline,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = footnote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Odómetro animado: solo distancia válida a pie de tracks completados. */
+@Composable
+private fun OdometerCard(
+    content: ProfileUiState.Content,
+    modifier: Modifier = Modifier,
+) {
+    val animatedKm by animateFloatAsState(
+        targetValue = content.odometerMeters / METERS_PER_KILOMETER,
+        animationSpec = tween(durationMillis = 900),
+        label = "odometer",
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Text(
+                text = stringResource(R.string.profile_odometer_eyebrow),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = String.format(Locale.US, "%.1f", animatedKm),
+                    style = MetricType.Large,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.profile_stat_kilometers),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
+                )
+            }
+            Text(
+                text = stringResource(content.odometerTier.labelRes()),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = if (content.metersToNextTier > 0) {
+                    stringResource(
+                        R.string.profile_odometer_next_tier,
+                        distanceLabel(content.metersToNextTier),
+                    )
+                } else {
+                    stringResource(R.string.profile_odometer_top_tier)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Geometrías Pixel de las medallas de la vitrina. */
+private enum class PixelMedalGeometry { TILTED_PILL, SQUIRCLE, ARCH, CLOVER, SCALLOPED_SEAL }
+
+private fun PassportBadge.medalGeometry(): PixelMedalGeometry = when (this) {
+    PassportBadge.FIRST_STEP -> PixelMedalGeometry.TILTED_PILL
+    PassportBadge.A_PURO_PULMON -> PixelMedalGeometry.CLOVER
+    PassportBadge.CAZADOR_DE_AMANECERES -> PixelMedalGeometry.SCALLOPED_SEAL
+    PassportBadge.DOS_OCEANOS -> PixelMedalGeometry.ARCH
+    PassportBadge.A_PRUEBA_DE_BAJAREQUE -> PixelMedalGeometry.SQUIRCLE
+}
+
+private fun com.panamatrip.app.domain.passport.PassportRegion.medalGeometry(): PixelMedalGeometry =
+    if (isComarca) PixelMedalGeometry.ARCH else PixelMedalGeometry.SQUIRCLE
+
+/**
+ * Vitrina unificada de insignias Pixel con conteo acumulado (xN): 10 provincias
+ * + 6 comarcas y los retos de expedición, sin el concepto de Pasaporte.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BadgesVitrinaSheet(
+    content: ProfileUiState.Content,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptics = rememberPanamaHaptics()
+    var selectedBadgeId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val earnedById = content.badges.associateBy { it.badgeId }
+    val recent = content.badges.take(RECENT_LIMIT)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = Dimens.cardPadding,
+                end = Dimens.cardPadding,
+                bottom = Dimens.sectionGap,
+            ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            item(key = "vitrina_header") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.profile_capsule_badges),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.profile_passport_progress,
+                                content.passport.unlockedRegions,
+                                content.passport.totalRegions,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (recent.isNotEmpty()) {
+                item(key = "vitrina_recent_title") {
+                    VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_recent))
+                }
+                item(key = "vitrina_recent_grid") {
+                    MedalGrid(
+                        cells = recent.map { it.toVitrinaCell() },
+                        selectedBadgeId = selectedBadgeId,
+                        onSelect = { id ->
+                            haptics.toggle(on = selectedBadgeId != id)
+                            selectedBadgeId = if (selectedBadgeId == id) null else id
+                        },
+                    )
+                }
+            }
+            item(key = "vitrina_regions_title") {
+                VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_regions))
+            }
+            item(key = "vitrina_provinces_grid") {
+                MedalGrid(
+                    cells = PassportCatalog.provinces.map { it.toVitrinaCell(earnedById) },
+                    selectedBadgeId = selectedBadgeId,
+                    onSelect = { id ->
+                        haptics.toggle(on = selectedBadgeId != id)
+                        selectedBadgeId = if (selectedBadgeId == id) null else id
+                    },
+                )
+            }
+            item(key = "vitrina_comarcas_grid") {
+                MedalGrid(
+                    cells = PassportCatalog.comarcas.map { it.toVitrinaCell(earnedById) },
+                    selectedBadgeId = selectedBadgeId,
+                    onSelect = { id ->
+                        haptics.toggle(on = selectedBadgeId != id)
+                        selectedBadgeId = if (selectedBadgeId == id) null else id
+                    },
+                )
+            }
+            item(key = "vitrina_expedition_title") {
+                VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_expedition))
+            }
+            item(key = "vitrina_expedition_grid") {
+                MedalGrid(
+                    cells = PassportBadge.entries.map { it.toVitrinaCell(earnedById) },
+                    selectedBadgeId = selectedBadgeId,
+                    onSelect = { id ->
+                        haptics.toggle(on = selectedBadgeId != id)
+                        selectedBadgeId = if (selectedBadgeId == id) null else id
+                    },
+                )
+            }
+            item(key = "vitrina_criteria") {
+                AnimatedVisibility(visible = selectedBadgeId != null, enter = fadeIn()) {
+                    val criteria = selectedBadgeId?.let { badgeCriteria(it) } ?: ""
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(Dimens.cardCorner),
+                    ) {
+                        Text(
+                            text = criteria,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(Dimens.cardPadding),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VitrinaSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.padding(top = Dimens.itemGap),
+    )
+}
+
+/** Celda de la vitrina: nombre, conteo xN, fecha y novedad. */
+private data class MedalCell(
+    val id: String,
+    val name: String,
+    val geometry: PixelMedalGeometry,
+    val count: Int,
+    val lastEarnedEpochMillis: Long?,
+    val isNew: Boolean,
+)
+
+@Composable
+private fun BadgeAchievement.toVitrinaCell(): MedalCell {
+    val region = PassportCatalog.all.firstOrNull { it.code == badgeId }
+    val badge = PassportBadge.entries.firstOrNull { it.name == badgeId }
+    return MedalCell(
+        id = badgeId,
+        name = region?.name ?: badge?.let { stringResForBadge(it) } ?: badgeId,
+        geometry = region?.medalGeometry() ?: badge?.medalGeometry() ?: PixelMedalGeometry.SQUIRCLE,
+        count = count,
+        lastEarnedEpochMillis = if (count > 0) lastEarnedEpochMillis else null,
+        isNew = isNew,
+    )
+}
+
+private fun com.panamatrip.app.domain.passport.PassportRegion.toVitrinaCell(
+    earnedById: Map<String, BadgeAchievement>,
+): MedalCell {
+    val earned = earnedById[code]
+    return MedalCell(
+        id = code,
+        name = name,
+        geometry = medalGeometry(),
+        count = earned?.count ?: 0,
+        lastEarnedEpochMillis = earned?.takeIf { (it.count) > 0 }?.lastEarnedEpochMillis,
+        isNew = earned?.isNew == true,
+    )
+}
+
+@Composable
+private fun PassportBadge.toVitrinaCell(
+    earnedById: Map<String, BadgeAchievement>,
+): MedalCell {
+    val earned = earnedById[name]
+    return MedalCell(
+        id = name,
+        name = stringResForBadge(this),
+        geometry = medalGeometry(),
+        count = earned?.count ?: 0,
+        lastEarnedEpochMillis = earned?.takeIf { (it.count) > 0 }?.lastEarnedEpochMillis,
+        isNew = earned?.isNew == true,
+    )
+}
+
+@Composable
+private fun stringResForBadge(badge: PassportBadge): String = stringResource(badge.labelRes())
+
+/** Cuadrícula de 3 columnas de medallas. */
+@Composable
+private fun MedalGrid(
+    cells: List<MedalCell>,
+    selectedBadgeId: String?,
+    onSelect: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+        cells.chunked(VITRINA_COLUMNS).forEach { rowCells ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                rowCells.forEach { cell ->
+                    MedalCellView(
+                        cell = cell,
+                        selected = cell.id == selectedBadgeId,
+                        onClick = { onSelect(cell.id) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // Celdas fantasma para mantener la cuadrícula alineada.
+                repeat(VITRINA_COLUMNS - rowCells.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MedalCellView(
+    cell: MedalCell,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Dimens.innerCorner))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            PixelMedal(
+                geometry = cell.geometry,
+                unlocked = cell.count > 0,
+                modifier = Modifier.size(MEDAL_SIZE),
+            )
+            if (cell.isNew && cell.count > 0) {
+                OverlayTag(
+                    text = stringResource(R.string.profile_badge_new),
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
+        }
+        Text(
+            text = cell.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (cell.count > 0) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (cell.count > 0) {
+            Text(
+                text = stringResource(
+                    R.string.profile_badge_last_captured,
+                    cell.lastEarnedEpochMillis?.let { dateLabel(it) }
+                        ?: stringResource(R.string.profile_badge_pending),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TonalTag(
+                text = stringResource(R.string.profile_badge_count_format, cell.count),
+                tone = Tone.Primary,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.profile_badge_pending),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+        }
+    }
+}
+
+/** Medalla Pixel con borde en relieve; gris apagado cuando está pendiente. */
+@Composable
+private fun PixelMedal(
+    geometry: PixelMedalGeometry,
+    unlocked: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val fill = if (unlocked) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val relief = if (unlocked) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val path = when (geometry) {
+            PixelMedalGeometry.TILTED_PILL -> Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        Rect(Offset(w * 0.14f, h * 0.3f), Size(w * 0.72f, h * 0.4f)),
+                        CornerRadius(h * 0.2f, h * 0.2f),
+                    ),
+                )
+            }
+
+            PixelMedalGeometry.SQUIRCLE -> Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        Rect(Offset(w * 0.12f, h * 0.12f), Size(w * 0.76f, h * 0.76f)),
+                        CornerRadius(w * 0.24f, h * 0.24f),
+                    ),
+                )
+            }
+
+            PixelMedalGeometry.ARCH -> Path().apply {
+                addArc(Rect(Offset(w * 0.12f, h * 0.12f), Size(w * 0.76f, h * 1.4f)), 180f, 180f)
+                close()
+            }
+
+            PixelMedalGeometry.CLOVER -> Path().apply {
+                val radius = size.minDimension * 0.26f
+                addOval(Rect(center = Offset(w * 0.34f, h * 0.34f), radius = radius))
+                addOval(Rect(center = Offset(w * 0.66f, h * 0.34f), radius = radius))
+                addOval(Rect(center = Offset(w * 0.34f, h * 0.66f), radius = radius))
+                addOval(Rect(center = Offset(w * 0.66f, h * 0.66f), radius = radius))
+            }
+
+            PixelMedalGeometry.SCALLOPED_SEAL -> Path().apply {
+                val middle = Offset(w / 2f, h / 2f)
+                addOval(Rect(center = middle, radius = size.minDimension * 0.3f))
+                repeat(8) { index ->
+                    val angle = Math.toRadians((index * 45).toDouble())
+                    val cx = middle.x + (Math.cos(angle) * w * 0.24f).toFloat()
+                    val cy = middle.y + (Math.sin(angle) * h * 0.24f).toFloat()
+                    addOval(Rect(center = Offset(cx, cy), radius = size.minDimension * 0.12f))
+                }
+            }
+        }
+        drawPath(path, fill)
+        // Borde en relieve: trazo interior claro más contorno sólido.
+        drawPath(path, relief.copy(alpha = 0.35f), style = Stroke(width = MEDAL_RELIEF_STROKE))
+        drawPath(path, relief, style = Stroke(width = MEDAL_BORDER_STROKE))
+    }
+}
+
+/** Criterio o ruta de captura de la insignia seleccionada. */
+@Composable
+private fun badgeCriteria(badgeId: String): String {
+    PassportCatalog.all.firstOrNull { it.code == badgeId }?.let { region ->
+        return stringResource(R.string.profile_badge_region_criteria, region.name)
+    }
+    return when (PassportBadge.entries.firstOrNull { it.name == badgeId }) {
+        PassportBadge.FIRST_STEP -> stringResource(R.string.profile_badge_criteria_first_step)
+        PassportBadge.A_PURO_PULMON -> stringResource(R.string.profile_badge_criteria_gold)
+        PassportBadge.CAZADOR_DE_AMANECERES -> stringResource(R.string.profile_badge_criteria_dawn)
+        PassportBadge.DOS_OCEANOS -> stringResource(R.string.profile_badge_criteria_oceans)
+        PassportBadge.A_PRUEBA_DE_BAJAREQUE -> stringResource(R.string.profile_badge_criteria_rain)
+        null -> ""
+    }
+}
+
+/** Barra de afinidad por ecosistema; tocarla lleva al explorador. */
+@Composable
+private fun EcosystemBar(
+    shares: List<EcosystemShareUi>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (shares.isEmpty()) return
+    val colors = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.primaryContainer,
+    )
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Text(
+                text = stringResource(R.string.profile_ecosystem_eyebrow),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp)),
+            ) {
+                shares.forEachIndexed { index, share ->
+                    Box(
+                        modifier = Modifier
+                            .weight(share.share.coerceAtLeast(MIN_ECOSYSTEM_SHARE))
+                            .fillMaxHeight()
+                            .background(colors[index % colors.size]),
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                shares.forEach { share ->
+                    Text(
+                        text = stringResource(
+                            R.string.profile_ecosystem_share,
+                            share.ecosystem.displayName(),
+                            (share.share * 100f).roundToInt(),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val FADE_MILLIS = 180
+private const val FADE_EXIT_MILLIS = 90
+private const val MIN_ECOSYSTEM_SHARE = 0.04f
+private const val METERS_PER_KILOMETER = 1_000.0f
+private const val VITRINA_COLUMNS = 3
+private const val RECENT_LIMIT = 6
+private const val MEDAL_BORDER_STROKE = 6f
+private const val MEDAL_RELIEF_STROKE = 14f
+private val BACKGROUND_BLUR = 16.dp
+private val BANNER_HEIGHT = 176.dp
+private val MEDAL_SIZE = 72.dp
+
+private fun OdometerTier.labelRes(): Int = when (this) {
+    OdometerTier.PRIMER_PASO -> R.string.profile_tier_first_step
+    OdometerTier.TROCHA_DE_BARRIO -> R.string.profile_tier_neighborhood
+    OdometerTier.SENDERO_DE_SEMANA -> R.string.profile_tier_weekend
+    OdometerTier.GUIA_DE_TROCHA -> R.string.profile_tier_guide
+    OdometerTier.VETERANO_DEL_ISTMO -> R.string.profile_tier_veteran
+    OdometerTier.A_PURO_PULMON -> R.string.profile_tier_gold
+}
+
+private fun PassportBadge.labelRes(): Int = when (this) {
+    PassportBadge.FIRST_STEP -> R.string.profile_badge_first_step
+    PassportBadge.A_PURO_PULMON -> R.string.profile_badge_gold
+    PassportBadge.CAZADOR_DE_AMANECERES -> R.string.profile_badge_dawn
+    PassportBadge.DOS_OCEANOS -> R.string.profile_badge_oceans
+    PassportBadge.A_PRUEBA_DE_BAJAREQUE -> R.string.profile_badge_rain
 }
 
 @Composable
@@ -467,26 +1357,100 @@ private fun RouteList(routes: List<ProfileRouteUi>) {
     }
 }
 
+/** Odómetro a papel completo dentro de su modal sólido. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsSheet(
-    preferredVehicle: VehicleType?,
-    cashAlertsEnabled: Boolean,
-    onSetPreferredVehicle: (VehicleType) -> Unit,
-    onSetCashAlerts: (Boolean) -> Unit,
+private fun OdometerSheet(
+    content: ProfileUiState.Content,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        val haptics = rememberPanamaHaptics()
+        OdometerCard(
+            content = content,
+            modifier = Modifier.padding(bottom = Dimens.sectionGap),
+        )
+    }
+}
+
+/** Confirmación doble con texto ELIMINAR: borrado total de fábrica. */
+@Composable
+private fun DeleteAllDataDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var confirmation by rememberSaveable { mutableStateOf("") }
+    val enabled = confirmation.trim().equals(CONFIRM_WORD, ignoreCase = true)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        title = { Text(stringResource(R.string.settings_delete_confirm_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+                Text(
+                    text = stringResource(R.string.settings_delete_confirm_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = confirmation,
+                    onValueChange = { confirmation = it },
+                    label = { Text(stringResource(R.string.settings_delete_confirm_type_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = enabled,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Text(stringResource(R.string.settings_delete_confirm_button))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_delete_cancel))
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsSheet(
+    preferredVehicle: VehicleType?,
+    preferredFuel: FuelType?,
+    cashAlertsEnabled: Boolean,
+    onSetPreferredVehicle: (VehicleType) -> Unit,
+    onSetPreferredFuel: (FuelType) -> Unit,
+    onSetCashAlerts: (Boolean) -> Unit,
+    onDeleteAccount: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var showLegal by rememberSaveable { mutableStateOf<String?>(null) }
+    val haptics = rememberPanamaHaptics()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
         Column(
-            modifier = Modifier.padding(
-                start = Dimens.cardPadding,
-                end = Dimens.cardPadding,
-                bottom = Dimens.sectionGap,
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = Dimens.cardPadding,
+                    end = Dimens.cardPadding,
+                    bottom = Dimens.sectionGap,
+                ),
             verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
         ) {
             Text(
@@ -518,6 +1482,25 @@ private fun SettingsSheet(
                     )
                 }
             }
+            Text(
+                text = stringResource(R.string.settings_fuel_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val fuels = FuelType.entries
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                fuels.forEachIndexed { index, fuel ->
+                    SegmentedButton(
+                        selected = preferredFuel == fuel,
+                        onClick = {
+                            haptics.segment()
+                            onSetPreferredFuel(fuel)
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, fuels.size),
+                        label = { Text(fuel.shortLabel()) },
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(Dimens.tightGap))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -541,6 +1524,39 @@ private fun SettingsSheet(
                     },
                 )
             }
+            Text(
+                text = stringResource(R.string.settings_privacy_section),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            OutlinedButton(
+                onClick = { showLegal = LEGAL_PRIVACY },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.settings_privacy_policy))
+            }
+            OutlinedButton(
+                onClick = { showLegal = LEGAL_TERMS },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.settings_terms_of_use))
+            }
+            OutlinedButton(
+                onClick = { showLegal = LEGAL_LICENSES },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.settings_open_licenses))
+            }
+            Button(
+                onClick = onDeleteAccount,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.settings_delete_account))
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(Dimens.innerCorner),
@@ -560,7 +1576,55 @@ private fun SettingsSheet(
             }
         }
     }
+
+    when (showLegal) {
+        LEGAL_PRIVACY -> LegalTextDialog(
+            titleRes = R.string.legal_privacy_title,
+            bodyRes = R.string.legal_privacy_body,
+            onDismiss = { showLegal = null },
+        )
+
+        LEGAL_TERMS -> LegalTextDialog(
+            titleRes = R.string.legal_terms_title,
+            bodyRes = R.string.legal_terms_body,
+            onDismiss = { showLegal = null },
+        )
+
+        LEGAL_LICENSES -> LegalTextDialog(
+            titleRes = R.string.legal_licenses_title,
+            bodyRes = R.string.legal_licenses_body,
+            onDismiss = { showLegal = null },
+        )
+    }
 }
 
-private const val FADE_MILLIS = 180
-private const val FADE_EXIT_MILLIS = 90
+/** Vista offline del texto legal: sin red, siempre disponible. */
+@Composable
+private fun LegalTextDialog(
+    titleRes: Int,
+    bodyRes: Int,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+        title = { Text(stringResource(titleRes)) },
+        text = {
+            Text(
+                text = stringResource(bodyRes),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+    )
+}
+
+private const val LEGAL_PRIVACY = "privacy"
+private const val LEGAL_TERMS = "terms"
+private const val LEGAL_LICENSES = "licenses"
+private const val CONFIRM_WORD = "ELIMINAR"

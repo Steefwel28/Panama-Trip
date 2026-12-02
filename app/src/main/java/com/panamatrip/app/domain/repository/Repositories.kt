@@ -7,12 +7,16 @@ import com.panamatrip.app.domain.model.PostComment
 import com.panamatrip.app.domain.model.SavedCollection
 import com.panamatrip.app.domain.model.TerrainStatus
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.model.Carrier
+import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.LocalGuide
 import com.panamatrip.app.domain.model.NewCommunityPost
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.TrackPoint
 import com.panamatrip.app.domain.model.TrackProgress
+import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
+import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.core.datastore.UserPreferences
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +40,26 @@ interface CommunityRepository {
     )
 
     suspend fun publishPost(post: NewCommunityPost)
+
+    /**
+     * Reporte de acceso en sitio: `vehiclePassed` es el vehículo con el que se
+     * cruzó; `null` significa vía cerrada (derrumbe o río crecido). Cada autor
+     * sobrescribe su reporte vigente (48 h) en ese destino.
+     */
+    suspend fun submitAccessReport(
+        destinationId: String,
+        vehiclePassed: VehicleType?,
+        comment: String?,
+        authorName: String,
+    ) = Unit
+
+    /** Voto de cobertura por operadora en sitio; sustituye al voto anterior del autor. */
+    suspend fun submitSignalReport(
+        destinationId: String,
+        carrier: Carrier,
+        level: SignalLevel,
+        authorName: String,
+    ) = Unit
 }
 
 interface CollectionRepository {
@@ -50,11 +74,50 @@ interface PreferencesRepository {
     val affinity: Flow<AffinitySnapshot>
     val cashAlerts: Flow<Boolean> get() = preferences.map { it.cashAlertsEnabled }
     suspend fun setPreferredVehicle(vehicle: VehicleType?)
+    suspend fun setPreferredFuelType(fuelType: FuelType?) = Unit
     suspend fun setActiveRoute(destinationId: String?)
     suspend fun setCashAlertsEnabled(enabled: Boolean) = Unit
+
+    /** Cierra onboarding de forma atómica; cancelar nunca marca el flag. */
+    suspend fun completeOnboarding(name: String, handle: String, bio: String, guest: Boolean) = Unit
+
+    /** Recupera el perfil local; false si este teléfono no tiene cuenta guardada. */
+    suspend fun signInLocal(): Boolean = false
+
+    suspend fun enterAsGuest() = Unit
+    suspend fun updateProfile(name: String, handle: String, bio: String) = Unit
+    suspend fun setAvatarPath(path: String?) = Unit
+    suspend fun setBannerPath(path: String?) = Unit
+
     suspend fun recordLike(destination: com.panamatrip.app.domain.model.Destination)
     suspend fun recordSave(destination: com.panamatrip.app.domain.model.Destination)
     suspend fun recordView(destination: com.panamatrip.app.domain.model.Destination)
+
+    /** Borrado total de fábrica: vacía las preferencias del dispositivo. */
+    suspend fun clearAll() = Unit
+}
+
+/**
+ * Borrado total de datos locales: detiene la grabación activa, vacía Room,
+ * DataStore y los medios internos, y deja la app como recién instalada.
+ */
+interface LocalDataWiper {
+    /** `true` cuando el borrado terminó limpio. */
+    suspend fun wipeAll(): Boolean
+}
+
+/** Vitrina unificada de insignias con conteo acumulado (xN). */
+interface BadgeRepository {
+    fun observeBadges(): Flow<List<BadgeAchievement>>
+
+    /**
+     * Siembra/actualiza idempotente desde el historial real (tracks COMPLETED):
+     * nunca inventa logros ni degrada conteos ya guardados.
+     */
+    suspend fun syncFromHistory() = Unit
+
+    /** Apaga las etiquetas «Nuevo» cuando el usuario ya revisó la vitrina. */
+    suspend fun clearNewFlags() = Unit
 }
 
 interface GuideRepository {
