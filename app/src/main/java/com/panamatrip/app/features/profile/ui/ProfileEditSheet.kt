@@ -151,7 +151,14 @@ fun ProfileEditSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-                    UserGender.entries.forEach { gender ->
+                    // Edición de la ficha de emergencia: Hombre, Mujer o
+                    // «Prefiero no decir» — el resto de valores del enum no
+                    // se ofrece en el picker.
+                    listOf(
+                        UserGender.MALE,
+                        UserGender.FEMALE,
+                        UserGender.UNSPECIFIED,
+                    ).forEach { gender ->
                         FilterChip(
                             selected = state.gender == gender,
                             onClick = {

@@ -69,6 +69,39 @@ interface CollectionRepository {
     suspend fun createCollection(name: String): String
 }
 
+/** Estado del bloque «Actualizar» de Configuración y del modal de novedades. */
+sealed interface UpdateStatus {
+
+    /** Nunca se ha podido verificar (primera ejecución sin conexión). */
+    data object NotCheckedYet : UpdateStatus
+
+    /** Hay versión más nueva en GitHub. `dismissed` = el usuario ya pospuso el modal. */
+    data class Available(
+        val version: String,
+        val notes: String?,
+        val htmlUrl: String,
+        val checkedAtEpochMillis: Long,
+        val dismissed: Boolean = false,
+    ) : UpdateStatus
+
+    /** La instalada es la más reciente conocida; `verified` distingue señal de caché. */
+    data class UpToDate(
+        val version: String,
+        val checkedAtEpochMillis: Long,
+        val verified: Boolean,
+    ) : UpdateStatus
+}
+
+interface UpdateRepository {
+    val status: Flow<UpdateStatus>
+
+    /** Consulta GitHub y cachea el resultado; nunca lanza: sin señal queda el caché. */
+    suspend fun checkForUpdates(): UpdateStatus
+
+    /** «Más tarde» del modal: silencia esa versión concreta. */
+    suspend fun dismissUpdate(version: String)
+}
+
 interface PreferencesRepository {
     val preferences: Flow<UserPreferences>
     val affinity: Flow<AffinitySnapshot>
@@ -77,6 +110,7 @@ interface PreferencesRepository {
     suspend fun setPreferredFuelType(fuelType: FuelType?) = Unit
     suspend fun setActiveRoute(destinationId: String?)
     suspend fun setCashAlertsEnabled(enabled: Boolean) = Unit
+    suspend fun setThemeMode(mode: com.panamatrip.app.core.datastore.ThemeMode) = Unit
 
     /** Cierra onboarding de forma atómica; cancelar nunca marca el flag. */
     suspend fun completeOnboarding(name: String, handle: String, bio: String, guest: Boolean) = Unit

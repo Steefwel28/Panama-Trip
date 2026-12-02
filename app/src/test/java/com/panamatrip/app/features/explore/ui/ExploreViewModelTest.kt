@@ -141,8 +141,6 @@ class ExploreViewModelTest {
         val content = viewModel.state.value as ExploreUiState.Content
         val distances = content.posts.map { it.distanceMeters }
         assertTrue(distances.all { it in 5_000..5_700 })
-        // El directorio usa el mismo origen, no la preferencia guardada.
-        assertTrue(content.directory.all { it.distanceMeters in 5_000..5_700 })
     }
 
     private fun TestScope.startCollecting(viewModel: ExploreViewModel) {

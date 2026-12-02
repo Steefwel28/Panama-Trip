@@ -35,17 +35,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Emergency
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -53,16 +52,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -118,9 +111,7 @@ import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.intents.EmergencyIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
-import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.CommunityPost
-import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.PassportBadge
 import com.panamatrip.app.domain.passport.PassportCatalog
@@ -138,6 +129,9 @@ fun ProfileRoute(
     onOpenDestination: (String) -> Unit,
     onExplore: () -> Unit,
     onOpenGuides: () -> Unit,
+    onOpenDirectory: () -> Unit,
+    onOpenSaved: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -157,10 +151,6 @@ fun ProfileRoute(
         onSelectTab = viewModel::selectTab,
         onToggleLike = viewModel::toggleLike,
         onOpenDestination = onOpenDestination,
-        onSetPreferredVehicle = viewModel::setPreferredVehicle,
-        onSetPreferredFuel = viewModel::setPreferredFuelType,
-        onSetCashAlerts = viewModel::setCashAlerts,
-        onWipeAllData = viewModel::wipeAllData,
         onBadgesReviewed = viewModel::onBadgesReviewed,
         onSocialHint = {
             scope.launch {
@@ -179,6 +169,9 @@ fun ProfileRoute(
             )
         },
         onOpenGuides = onOpenGuides,
+        onOpenDirectory = onOpenDirectory,
+        onOpenSaved = onOpenSaved,
+        onOpenSettings = onOpenSettings,
         editState = editState,
         onEditName = viewModel::updateEditName,
         onEditHandle = viewModel::updateEditHandle,
@@ -208,16 +201,15 @@ fun ProfileScreen(
     onSelectTab: (ProfileTab) -> Unit,
     onToggleLike: (CommunityPost) -> Unit,
     onOpenDestination: (String) -> Unit,
-    onSetPreferredVehicle: (VehicleType) -> Unit,
-    onSetPreferredFuel: (FuelType) -> Unit,
-    onSetCashAlerts: (Boolean) -> Unit,
-    onWipeAllData: () -> Unit,
     onBadgesReviewed: () -> Unit,
     onSocialHint: () -> Unit,
     onRetry: () -> Unit,
     onPickAvatar: () -> Unit,
     onPickBanner: () -> Unit,
     onOpenGuides: () -> Unit,
+    onOpenDirectory: () -> Unit,
+    onOpenSaved: () -> Unit,
+    onOpenSettings: () -> Unit,
     onExplore: () -> Unit,
     editState: ProfileEditUiState,
     onEditName: (String) -> Unit,
@@ -232,10 +224,9 @@ fun ProfileScreen(
     savedContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showMenu by rememberSaveable { mutableStateOf(false) }
     var showOdometer by rememberSaveable { mutableStateOf(false) }
     var showBadges by rememberSaveable { mutableStateOf(false) }
-    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showEditProfile by rememberSaveable { mutableStateOf(false) }
     var showEmergencyCard by rememberSaveable { mutableStateOf(false) }
     val haptics = rememberPanamaHaptics()
@@ -243,7 +234,7 @@ fun ProfileScreen(
 
     // Desenfoque nativo solo en el fondo, detrás del modal sólido. En API
     // 26–30 el modificador es no-op y queda el scrim oscuro del bottom sheet.
-    val anyModal = showSettings || showOdometer || showBadges || showDeleteConfirm ||
+    val anyModal = showMenu || showOdometer || showBadges ||
         showEditProfile || showEmergencyCard
     val backgroundModifier = if (anyModal) {
         modifier.fillMaxSize().blur(BACKGROUND_BLUR)
@@ -254,7 +245,11 @@ fun ProfileScreen(
     Column(modifier = backgroundModifier) {
         ProfileHeader(
             content = content,
-            onOpenSettings = { showSettings = true },
+            onOpenMenu = { showMenu = true },
+            onEditProfile = {
+                haptics.toggle(on = true)
+                showEditProfile = true
+            },
             onPickBanner = onPickBanner,
         )
 
@@ -363,27 +358,29 @@ fun ProfileScreen(
             },
         )
     }
-    if (showSettings && state is ProfileUiState.Content) {
-        SettingsSheet(
-            preferredVehicle = state.preferredVehicle,
-            preferredFuel = state.preferredFuelType,
-            cashAlertsEnabled = state.cashAlertsEnabled,
-            onSetPreferredVehicle = onSetPreferredVehicle,
-            onSetPreferredFuel = onSetPreferredFuel,
-            onSetCashAlerts = onSetCashAlerts,
+    if (showMenu) {
+        MenuSheet(
+            onOpenDirectory = {
+                showMenu = false
+                onOpenDirectory()
+            },
             onOpenGuides = {
-                showSettings = false
+                showMenu = false
                 onOpenGuides()
             },
+            onOpenSaved = {
+                showMenu = false
+                onOpenSaved()
+            },
             onOpenEmergency = {
-                showSettings = false
+                showMenu = false
                 showEmergencyCard = true
             },
-            onDeleteAccount = {
-                showSettings = false
-                showDeleteConfirm = true
+            onOpenSettings = {
+                showMenu = false
+                onOpenSettings()
             },
-            onDismiss = { showSettings = false },
+            onDismiss = { showMenu = false },
         )
     }
     if (showEditProfile) {
@@ -416,26 +413,18 @@ fun ProfileScreen(
             },
         )
     }
-    if (showDeleteConfirm) {
-        DeleteAllDataDialog(
-            onDismiss = { showDeleteConfirm = false },
-            onConfirm = {
-                showDeleteConfirm = false
-                haptics.confirm()
-                onWipeAllData()
-            },
-        )
-    }
 }
 
 /**
- * Banner superior a sangre con degradado oscuro sutil: botón «+» a la
- * izquierda, @handle centrado y menú ☰ arriba a la derecha.
+ * Banner superior a sangre con degradado oscuro sutil: lápiz a la izquierda
+ * (editar perfil) y menú ☰ arriba a la derecha. El @handle ya no vive aquí:
+ * se muestra debajo del nombre en el bloque de identidad.
  */
 @Composable
 private fun ProfileHeader(
     content: ProfileUiState.Content?,
-    onOpenSettings: () -> Unit,
+    onOpenMenu: () -> Unit,
+    onEditProfile: () -> Unit,
     onPickBanner: () -> Unit,
 ) {
     Box(
@@ -466,35 +455,20 @@ private fun ProfileHeader(
                 ),
         )
         IconButton(
-            onClick = onPickBanner,
+            onClick = onEditProfile,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(start = Dimens.tightGap),
         ) {
             Icon(
-                imageVector = PanamaIcons.Plus,
-                contentDescription = stringResource(R.string.profile_edit_banner),
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = stringResource(R.string.profile_edit_identity),
                 tint = Color.White,
             )
         }
-        Text(
-            // userHandle ya se persiste con una sola @: nunca se duplica.
-            text = content?.userHandle?.takeIf { it.isNotBlank() && it != "@" }
-                ?: stringResource(R.string.profile_title),
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Bold,
-            ),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 12.dp),
-        )
         IconButton(
-            onClick = onOpenSettings,
+            onClick = onOpenMenu,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
@@ -509,7 +483,11 @@ private fun ProfileHeader(
     }
 }
 
-/** Bloque de identidad estilo Instagram: avatar, nombre, métricas y bio. */
+/**
+ * Bloque de identidad estilo Instagram: avatar con lápiz de edición, nombre,
+ * @handle debajo a la izquierda y bio. En modo invitado, una cápsula clara
+ * con la opción de iniciar sesión o gestionar la cuenta local.
+ */
 @Composable
 private fun IdentityBlock(
     content: ProfileUiState.Content,
@@ -563,6 +541,17 @@ private fun IdentityBlock(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // @handle pegado al nombre, fuera del banner.
+                val handle = content.userHandle.takeIf { it.isNotBlank() && it != "@" }
+                if (handle != null) {
+                    Text(
+                        text = handle,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 // Métricas reales: Publicaciones cuenta los posts del usuario;
                 // seguidores/seguidos son 0 real hasta que exista nube.
                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -585,11 +574,39 @@ private fun IdentityBlock(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (content.guestMode) {
-                    TonalTag(
-                        text = stringResource(R.string.profile_guest_badge),
-                        tone = Tone.Neutral,
-                    )
+            }
+        }
+        if (content.guestMode) {
+            // Estado de invitado visible y con salida clara: el mismo editor
+            // sirve para crear la cuenta local o gestionarla más tarde.
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(Dimens.cardCorner),
+                tonalElevation = Dimens.tonalElevation,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(Dimens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                    ) {
+                        TonalTag(
+                            text = stringResource(R.string.profile_guest_badge),
+                            tone = Tone.Neutral,
+                        )
+                        Text(
+                            text = stringResource(R.string.profile_guest_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Button(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.profile_guest_manage_account))
+                    }
                 }
             }
         }
@@ -1496,69 +1513,20 @@ private fun OdometerSheet(
     }
 }
 
-/** Confirmación doble con texto ELIMINAR: borrado total de fábrica. */
-@Composable
-private fun DeleteAllDataDialog(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    var confirmation by rememberSaveable { mutableStateOf("") }
-    val enabled = confirmation.trim().equals(CONFIRM_WORD, ignoreCase = true)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        title = { Text(stringResource(R.string.settings_delete_confirm_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-                Text(
-                    text = stringResource(R.string.settings_delete_confirm_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedTextField(
-                    value = confirmation,
-                    onValueChange = { confirmation = it },
-                    label = { Text(stringResource(R.string.settings_delete_confirm_type_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = enabled,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            ) {
-                Text(stringResource(R.string.settings_delete_confirm_button))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.settings_delete_cancel))
-            }
-        },
-    )
-}
-
+/**
+ * Menú ☰ del Perfil: atajos a los directorios y servicios. Configuración es
+ * un ítem más que abre su propia pantalla (tema, ruta, privacidad, updates).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsSheet(
-    preferredVehicle: VehicleType?,
-    preferredFuel: FuelType?,
-    cashAlertsEnabled: Boolean,
-    onSetPreferredVehicle: (VehicleType) -> Unit,
-    onSetPreferredFuel: (FuelType) -> Unit,
-    onSetCashAlerts: (Boolean) -> Unit,
+private fun MenuSheet(
+    onOpenDirectory: () -> Unit,
     onOpenGuides: () -> Unit,
+    onOpenSaved: () -> Unit,
     onOpenEmergency: () -> Unit,
-    onDeleteAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var showLegal by rememberSaveable { mutableStateOf<String?>(null) }
     val haptics = rememberPanamaHaptics()
 
     ModalBottomSheet(
@@ -1568,92 +1536,30 @@ private fun SettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(
                     start = Dimens.cardPadding,
                     end = Dimens.cardPadding,
                     bottom = Dimens.sectionGap,
                 ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
         ) {
             Text(
-                text = stringResource(R.string.settings_title),
+                text = stringResource(R.string.profile_menu),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = stringResource(R.string.settings_vehicle_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.settings_vehicle_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val options = VehicleType.entries
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, vehicle ->
-                    SegmentedButton(
-                        selected = preferredVehicle == vehicle,
-                        onClick = {
-                            haptics.segment()
-                            onSetPreferredVehicle(vehicle)
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        label = { Text(vehicle.displayName()) },
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.settings_fuel_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            val fuels = FuelType.entries
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                fuels.forEachIndexed { index, fuel ->
-                    SegmentedButton(
-                        selected = preferredFuel == fuel,
-                        onClick = {
-                            haptics.segment()
-                            onSetPreferredFuel(fuel)
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index, fuels.size),
-                        label = { Text(fuel.shortLabel()) },
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(Dimens.tightGap))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_cash_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_cash_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(modifier = Modifier.width(Dimens.itemGap))
-                Switch(
-                    checked = cashAlertsEnabled,
-                    onCheckedChange = { enabled ->
-                        haptics.toggle(enabled)
-                        onSetCashAlerts(enabled)
-                    },
+            OutlinedButton(
+                onClick = onOpenDirectory,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Explore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.directory_title))
             }
-            Text(
-                text = stringResource(R.string.settings_services_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            // Directorio completo siempre disponible, aunque el destino
-            // activo no tenga guías asociados.
             OutlinedButton(
                 onClick = onOpenGuides,
                 modifier = Modifier.fillMaxWidth(),
@@ -1667,6 +1573,18 @@ private fun SettingsSheet(
                 Text(stringResource(R.string.settings_guides_directory))
             }
             OutlinedButton(
+                onClick = onOpenSaved,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bookmark,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.menu_saved))
+            }
+            OutlinedButton(
                 onClick = onOpenEmergency,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1678,107 +1596,19 @@ private fun SettingsSheet(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.emergency_card_title))
             }
-            Text(
-                text = stringResource(R.string.settings_privacy_section),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
             OutlinedButton(
-                onClick = { showLegal = LEGAL_PRIVACY },
+                onClick = onOpenSettings,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(R.string.settings_privacy_policy))
-            }
-            OutlinedButton(
-                onClick = { showLegal = LEGAL_TERMS },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.settings_terms_of_use))
-            }
-            OutlinedButton(
-                onClick = { showLegal = LEGAL_LICENSES },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.settings_open_licenses))
-            }
-            Button(
-                onClick = onDeleteAccount,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.settings_delete_account))
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(Dimens.innerCorner),
-            ) {
-                Column(modifier = Modifier.padding(Dimens.itemGap)) {
-                    Text(
-                        text = stringResource(R.string.settings_offline_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_offline_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_title))
             }
         }
     }
-
-    when (showLegal) {
-        LEGAL_PRIVACY -> LegalTextDialog(
-            titleRes = R.string.legal_privacy_title,
-            bodyRes = R.string.legal_privacy_body,
-            onDismiss = { showLegal = null },
-        )
-
-        LEGAL_TERMS -> LegalTextDialog(
-            titleRes = R.string.legal_terms_title,
-            bodyRes = R.string.legal_terms_body,
-            onDismiss = { showLegal = null },
-        )
-
-        LEGAL_LICENSES -> LegalTextDialog(
-            titleRes = R.string.legal_licenses_title,
-            bodyRes = R.string.legal_licenses_body,
-            onDismiss = { showLegal = null },
-        )
-    }
 }
 
-/** Vista offline del texto legal: sin red, siempre disponible. */
-@Composable
-private fun LegalTextDialog(
-    titleRes: Int,
-    bodyRes: Int,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
-            }
-        },
-        title = { Text(stringResource(titleRes)) },
-        text = {
-            Text(
-                text = stringResource(bodyRes),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
-        },
-    )
-}
-
-private const val LEGAL_PRIVACY = "privacy"
-private const val LEGAL_TERMS = "terms"
-private const val LEGAL_LICENSES = "licenses"
-private const val CONFIRM_WORD = "ELIMINAR"

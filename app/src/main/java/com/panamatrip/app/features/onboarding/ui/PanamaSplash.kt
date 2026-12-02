@@ -62,14 +62,19 @@ private val acts = SplashAct.entries.toList()
 
 /**
  * Splash Bento mutante: una Ãºnica ventana central grande rodeada de dos
- * anillos concÃ©ntricos finos que muta en tres actos (~950 ms cada uno) con
+ * anillos concÃ©ntricos finos que muta en tres actos (~1.4 s cada uno) con
  * resortes [PanamaMotion.bouncy] y hÃ¡ptica en crescendo. Se ejecuta una sola
  * vez por arranque de Activity (lo controla `rememberSaveable` en Main) y un
  * toque en cualquier parte lo salta al instante.
+ *
+ * `full = true` (primer arranque tras instalar o actualizar) recorre los tres
+ * actos (~4.5 s) para apreciar las tres ilustraciones; los arranques diarios
+ * ejecutan un acto corto (~1.6 s) con el wordmark.
  */
 @Composable
 fun PanamaSplash(
     onFinished: () -> Unit,
+    full: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberElasticSplashHaptics()
@@ -78,6 +83,7 @@ fun PanamaSplash(
     val wordmark = remember { Animatable(0f) }
     var skipped by rememberSaveable { mutableStateOf(false) }
     val skipHint = stringResource(R.string.splash_skip_hint)
+    val performedActs = if (full) acts else listOf(SplashAct.VOLCANO)
 
     LaunchedEffect(Unit) {
         // Rotar a mitad del splash no lo reinicia: si ya se saltÃ³, se cierra al instante.
@@ -86,15 +92,15 @@ fun PanamaSplash(
             return@LaunchedEffect
         }
         haptics.play(scope)
-        // Tres actos: cada mutaciÃ³n es un resorte bouncy que asienta en ~950 ms.
-        repeat(acts.size) { index ->
+        // Tres actos completos (~1.4 s cada uno) o el acto corto del día a día.
+        performedActs.forEachIndexed { index, _ ->
             if (skipped) return@LaunchedEffect
             act.animateTo(targetValue = index + 1f, animationSpec = PanamaMotion.bouncy())
-            delay(ACT_GAP_MILLIS)
+            delay(if (full) ACT_HOLD_MILLIS else SHORT_ACT_HOLD_MILLIS)
         }
         // Remate: el wordmark emerge con el THUD final de la coreografÃ­a.
-        wordmark.animateTo(1f, animationSpec = tween(durationMillis = 360))
-        delay(WORDMARK_HOLD_MILLIS)
+        wordmark.animateTo(1f, animationSpec = tween(durationMillis = WORDMARK_TWEEN_MILLIS))
+        delay(if (full) WORDMARK_HOLD_MILLIS else SHORT_WORDMARK_HOLD_MILLIS)
         if (!skipped) onFinished()
     }
 
@@ -118,7 +124,7 @@ fun PanamaSplash(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            MorphingSplashWindow(act = act.value)
+            MorphingSplashWindow(act = act.value, sequence = performedActs)
             Spacer(modifier = Modifier.height(28.dp))
             Text(
                 text = stringResource(R.string.home_brand),
@@ -150,7 +156,7 @@ fun PanamaSplash(
  * con un resorte: la mutaciÃ³n es continua, nunca un corte seco.
  */
 @Composable
-private fun MorphingSplashWindow(act: Float) {
+private fun MorphingSplashWindow(act: Float, sequence: List<SplashAct>) {
     val background = MaterialTheme.colorScheme.primaryContainer
     val ringColor = MaterialTheme.colorScheme.tertiary
     val ringOutline = MaterialTheme.colorScheme.outlineVariant
@@ -185,12 +191,12 @@ private fun MorphingSplashWindow(act: Float) {
             style = Stroke(width = ringStroke * 0.8f),
         )
 
-        val index = act.toInt().coerceIn(0, acts.size - 1)
+        val index = act.toInt().coerceIn(0, sequence.size - 1)
         val blend = (act - index).coerceIn(0f, 1f)
-        val outgoing = windowPath(acts[index], size)
-        val incoming = if (index + 1 < acts.size) windowPath(acts[index + 1], size) else null
+        val outgoing = windowPath(sequence[index], size)
+        val incoming = if (index + 1 < sequence.size) windowPath(sequence[index + 1], size) else null
 
-        val tilt = when (acts[index]) {
+        val tilt = when (sequence[index]) {
             SplashAct.BRIDGE -> PILLED_TILT_DEGREES
             else -> 0f
         }
@@ -199,7 +205,7 @@ private fun MorphingSplashWindow(act: Float) {
         drawWindow(
             path = outgoing,
             background = background,
-            artwork = artwork[acts[index]],
+            artwork = artwork[sequence[index]],
             alpha = 1f,
             tiltDegrees = tilt,
         )
@@ -209,7 +215,7 @@ private fun MorphingSplashWindow(act: Float) {
             drawWindow(
                 path = incoming,
                 background = background,
-                artwork = artwork[acts[index + 1]],
+                artwork = artwork[sequence[index + 1]],
                 alpha = blend,
                 tiltDegrees = 0f,
             )
@@ -299,8 +305,13 @@ private fun windowPath(act: SplashAct, size: Size): Path = Path().apply {
 
 
 private val SPLASH_WINDOW_SIZE = 260.dp
-private const val ACT_GAP_MILLIS = 60L
+
+/** Respiración entre actos del splash completo (~1.4 s por acto). */
+private const val ACT_HOLD_MILLIS = 380L
+private const val SHORT_ACT_HOLD_MILLIS = 80L
+private const val WORDMARK_TWEEN_MILLIS = 360
 private const val WORDMARK_HOLD_MILLIS = 420L
+private const val SHORT_WORDMARK_HOLD_MILLIS = 300L
 private const val PULSE_WAVES = 3f
 private const val PILLED_TILT_DEGREES = -8f
 private const val ARTWORK_BLEED = 1.18f

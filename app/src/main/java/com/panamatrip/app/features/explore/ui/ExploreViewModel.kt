@@ -12,15 +12,10 @@ import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.geo.GeoCalculator
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.Destination
-import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.PostComment
 import com.panamatrip.app.domain.model.SavedCollection
 import com.panamatrip.app.domain.model.TerrainStatus
-import com.panamatrip.app.domain.model.VehicleType
-import com.panamatrip.app.domain.ranking.DestinationWithDistance
-import com.panamatrip.app.domain.ranking.DirectoryFilter
-import com.panamatrip.app.domain.ranking.DirectoryFilters
 import com.panamatrip.app.domain.ranking.FeedRanker
 import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
@@ -54,8 +49,6 @@ class ExploreViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
-    private val selectedTab = MutableStateFlow(ExploreTab.COMMUNITY)
-    private val filters = MutableStateFlow(DirectoryFilters())
     private val commentPostId = MutableStateFlow<String?>(null)
     private val savePostId = MutableStateFlow<String?>(null)
     private val retryTrigger = MutableStateFlow(0)
@@ -91,8 +84,6 @@ class ExploreViewModel(
         val collections: List<SavedCollection>,
         val preferences: UserPreferences,
         val comments: List<PostComment>,
-        val tab: ExploreTab = ExploreTab.COMMUNITY,
-        val filters: DirectoryFilters = DirectoryFilters(),
         val commentPostId: String? = null,
         val savePostId: String? = null,
         val location: GeoPoint? = null,
@@ -108,8 +99,6 @@ class ExploreViewModel(
         ) { posts, destinations, collections, preferences, comments ->
             Bundle(posts, destinations, collections, preferences, comments)
         }
-            .combine(selectedTab) { bundle, tab -> bundle.copy(tab = tab) }
-            .combine(filters) { bundle, activeFilters -> bundle.copy(filters = activeFilters) }
             .combine(commentPostId) { bundle, id -> bundle.copy(commentPostId = id) }
             .combine(savePostId) { bundle, id -> bundle.copy(savePostId = id) }
             .combine(userLocation) { bundle, location -> bundle.copy(location = location) }
@@ -134,35 +123,6 @@ class ExploreViewModel(
         locationJob = viewModelScope.launch {
             userLocation.value = runCatching { locationSource() }.getOrNull()
         }
-    }
-
-    fun selectTab(tab: ExploreTab) {
-        releaseFrozenOrder()
-        selectedTab.value = tab
-    }
-
-    /**
-     * El filtro de vehículo del directorio es de sesión: no reescribe la
-     * preferencia persistida que usan Perfil y Mi Ruta.
-     */
-    fun toggleVehicleFilter(vehicle: VehicleType) {
-        releaseFrozenOrder()
-        filters.update { it.toggleVehicle(vehicle) }
-    }
-
-    fun toggleEcosystemFilter(ecosystem: Ecosystem) {
-        releaseFrozenOrder()
-        filters.update { it.toggleEcosystem(ecosystem) }
-    }
-
-    fun toggleDistanceFilter(limitMeters: Int) {
-        releaseFrozenOrder()
-        filters.update { it.toggleDistance(limitMeters) }
-    }
-
-    fun clearFilters() {
-        releaseFrozenOrder()
-        filters.value = DirectoryFilters()
     }
 
     fun retry() {
@@ -266,7 +226,7 @@ class ExploreViewModel(
 
     private fun toUiState(bundle: Bundle): ExploreUiState {
         if (bundle.posts.isEmpty() && bundle.destinations.isEmpty()) {
-            return ExploreUiState.Empty(bundle.tab)
+            return ExploreUiState.Empty
         }
         val affinity = bundle.preferences.affinity
         val userPoint = bundle.location ?: UserPreferences.DEFAULT_ORIGIN
@@ -289,30 +249,12 @@ class ExploreViewModel(
                 distanceMeters = GeoCalculator.distanceMeters(userPoint, post.destination.parking),
             )
         }
-        val destinationsWithDistance = bundle.destinations.map { destination ->
-            DestinationWithDistance(
-                destination = destination,
-                distanceMeters = GeoCalculator.distanceMeters(userPoint, destination.parking),
-            )
-        }
-        val directoryEntries = DirectoryFilter.apply(destinationsWithDistance, bundle.filters)
-            .map { entry ->
-                DirectoryEntryUi(
-                    destination = entry.destination,
-                    distanceMeters = entry.distanceMeters,
-                    driveMinutes = GeoCalculator.estimatedDriveMinutes(entry.distanceMeters),
-                    affinity = affinity.normalizedFor(entry.destination),
-                )
-            }
         val postsById = bundle.posts.associateBy { it.id }
         val activeCommentPost = bundle.commentPostId?.let(postsById::get)
         val activeSavePost = bundle.savePostId?.let(postsById::get)
 
         return ExploreUiState.Content(
-            tab = bundle.tab,
             posts = feedPosts,
-            directory = directoryEntries,
-            filters = bundle.filters,
             guestMode = bundle.preferences.guestMode,
             commentSheet = activeCommentPost?.let { post ->
                 CommentSheetUi(

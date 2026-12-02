@@ -30,6 +30,9 @@ class PreferencesRepositoryImpl(
 
     override suspend fun setCashAlertsEnabled(enabled: Boolean) = store.setCashAlertsEnabled(enabled)
 
+    override suspend fun setThemeMode(mode: com.panamatrip.app.core.datastore.ThemeMode) =
+        store.setThemeMode(mode)
+
     override suspend fun completeOnboarding(name: String, handle: String, bio: String, guest: Boolean) =
         store.completeOnboarding(name, handle, bio, guest)
 

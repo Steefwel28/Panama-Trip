@@ -1,12 +1,14 @@
 package com.panamatrip.app.di
 
 import android.content.Context
+import com.panamatrip.app.BuildConfig
 import com.panamatrip.app.R
 import com.panamatrip.app.core.database.DatabaseSeeder
 import com.panamatrip.app.core.database.PanamaTripDatabase
 import com.panamatrip.app.core.datastore.PreferencesStore
 import com.panamatrip.app.core.datastore.panamaTripPreferences
 import com.panamatrip.app.core.location.DeviceLocationProvider
+import com.panamatrip.app.data.update.GitHubReleaseDataSource
 import com.panamatrip.app.data.repository.BadgeRepositoryImpl
 import com.panamatrip.app.data.repository.CollectionRepositoryImpl
 import com.panamatrip.app.data.repository.CommunityRepositoryImpl
@@ -18,6 +20,7 @@ import com.panamatrip.app.data.photo.RecentMediaScanner
 import com.panamatrip.app.data.repository.PreferencesRepositoryImpl
 import com.panamatrip.app.data.repository.RoutePlanRepositoryImpl
 import com.panamatrip.app.data.repository.TrackRepositoryImpl
+import com.panamatrip.app.data.repository.UpdateRepositoryImpl
 import com.panamatrip.app.domain.repository.BadgeRepository
 import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
@@ -26,6 +29,7 @@ import com.panamatrip.app.domain.repository.GuideRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import com.panamatrip.app.domain.repository.RoutePlanRepository
 import com.panamatrip.app.domain.repository.TrackRepository
+import com.panamatrip.app.domain.repository.UpdateRepository
 import com.panamatrip.app.features.trackrecorder.data.ServiceTrackRecorderController
 import com.panamatrip.app.features.trackrecorder.data.TrackRecorderController
 import kotlinx.coroutines.CoroutineScope
@@ -109,6 +113,17 @@ class AppContainer(context: Context) {
 
     val trackRepository: TrackRepository by lazy {
         TrackRepositoryImpl(database = database)
+    }
+
+    /** Versión instalada, única fuente para splash largo y bloque Actualizar. */
+    val appVersion: String get() = BuildConfig.VERSION_NAME
+
+    val updateRepository: UpdateRepository by lazy {
+        UpdateRepositoryImpl(
+            preferencesStore = preferencesStore,
+            dataSource = GitHubReleaseDataSource(ioDispatcher = Dispatchers.IO),
+            currentVersion = appVersion,
+        )
     }
 
     val photoInspector: PhotoInspector by lazy { PhotoInspector(appContext) }

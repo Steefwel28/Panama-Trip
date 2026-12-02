@@ -11,22 +11,22 @@
    Do instead: `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"` antes de `.\gradlew.bat testDebugUnitTest assembleDebug --console=plain`.
 2. **[2026-12-02] Room valida los `DEFAULT` de columnas tras migrar: el ALTER debe declararlos idénticos al schema JSON**
    Do instead: cada columna de un `Migration` copia el `DEFAULT` exacto de `N.json` (p. ej. `ADD COLUMN comment TEXT DEFAULT NULL`); probar la migración en JVM con `org.xerial:sqlite-jdbc` montando el esquema del JSON.
-3. **[2026-12-02] MapLibre Android 11: clase `org.maplibre.android.maps.MapLibreMap` (no MapboxMap)**
-   Do instead: geojson vive en artefacto `android-sdk-geojson` (`org.maplibre.geojson`); verificar nombres reales listando el AAR en `~\.gradle\caches\modules-2` antes de escribir código.
-4. **[2026-12-02] Renombrar APK en AGP 9: `androidComponents { onVariants { it.outputs.forEach { o -> o.outputFileName.set(...) } } }`**
+3. **[2026-12-02] `Flow.combine` anidado no permite destructuring de Triple en el lambda**
+   Do instead: `{ bundle, location -> val (a,b,c) = bundle }` dentro del cuerpo, o acceder `bundle.first/second/third`; jamás `{ (a,b,c), x -> ... }` en la firma.
+4. **[2026-12-02] `HttpURLConnection` vive en `java.net`, no en `java.io`**
+   Do instead: `import java.net.HttpURLConnection`; parsear JSON de red con `org.json` (embarcado) + `withContext(ioDispatcher)`.
+5. **[2026-12-02] `stringPreferencesKey` no acepta valores null en `edit`**
+   Do instead: campo opcional → `if (v == null) prefs.remove(KEY) else prefs[KEY] = v`.
+6. **[2026-12-02] Renombrar APK en AGP 9: `androidComponents { onVariants { it.outputs.forEach { o -> o.outputFileName.set(...) } } }`**
    Do instead: `archivesName` no existe en el DSL KTS de AGP 9 y `const val` está prohibido en `.kts`; usar `val APP_VERSION` + la API de variantes.
-5. **[2026-12-02] Arte PNG grande: nunca `imageResource` en pantalla de arranque**
+7. **[2026-12-02] Arte PNG grande: nunca `imageResource` en pantalla de arranque**
    Do instead: `rememberArtworkBitmap` (`core/designsystem/component/Artwork.kt`) decodifica en `Dispatchers.IO` con `inSampleSize` y devuelve null mientras tanto; Splash y vitrina dibujan la geometría pura.
-6. **[2026-11-25] 154 tests unitarios; `ExploreViewModelTest` usa `MainDispatcherRule` en `core/testing`**
+8. **[2026-12-02] Versión runtime de la app: `buildConfig = true` en `buildFeatures` + `BuildConfig.VERSION_NAME`**
+   Do instead: exponerla una vez como `AppContainer.appVersion` (splash largo y bloque Actualizar la consumen).
+9. **[2026-12-02] 181 tests unitarios; `ExploreViewModelTest` usa `MainDispatcherRule` en `core/testing`**
    Do instead: fakes en memoria por repositorio + `backgroundScope.launch(UnconfinedTestDispatcher(testScheduler))` para activar `stateIn(WhileSubscribed)`.
-7. **[2026-12-02] Cambiar la firma de una pantalla rompe `core/preview/ScreenPreviews.kt`**
-   Do instead: al agregar callbacks a pantallas (`onWhatsApp`, picker, hojas), actualizar los previews en el mismo cambio o `compileDebugKotlin` falla ahí primero.
-7. **[2026-11-24] Room sin migraciones destructivas**
-   Do instead: toda subida de `version` en `PanamaTripDatabase` exige `Migration` explícito; solo `fallbackToDestructiveMigrationOnDowngrade()`.
-8. **[2026-12-02] `toPx()` solo existe dentro de `DrawScope`**
-   Do instead: crear `Stroke` dentro del lambda `Canvas { }`, no en el cuerpo del composable.
-5. **[2026-11-25] Iconos Material extendidos ya están en el catálogo**
-   Do instead: usar `libs.androidx.compose.material.icons.extended` para `Icons.AutoMirrored.Rounded.DirectionsWalk`, `Home` o `Person`; no dibujar vectores nuevos en `PanamaIcons`.
+10. **[2026-12-02] Cambiar la firma de una pantalla rompe `core/preview/ScreenPreviews.kt`**
+   Do instead: al agregar callbacks a pantallas (`onOpenAllGuides`, pickers, hojas), actualizar previews y `PreviewFixtures` en el mismo cambio o `compileDebugKotlin` falla ahí primero.
 
 ## Shell & Command Reliability
 1. **[2026-11-24] Salida de Gradle en PowerShell marca "NativeCommandError" aunque compile**
@@ -39,9 +39,11 @@
    Do instead: leer `LocalSnackbarHostState.current` en cada Route; nunca montar `SnackbarHost` en pantallas hijas ni pasar el estado por parámetro.
 2. **[2026-11-24] El feed no debe reordenarse al dar like**
    Do instead: `ExploreViewModel` congela `frozenFeedOrder` en `toggleLike`; suéltalo en tab, filtros, `retry` y si aparece un ID nuevo (`rankedPosts.all { it.id in order }`), nunca con `Int.MAX_VALUE`.
-3. **[2026-11-24] Room sin migraciones destructivas**
-   Do instead: toda subida de `version` en `PanamaTripDatabase` exige `Migration` explícita; solo `fallbackToDestructiveMigrationOnDowngrade()`.
-4. **[2026-11-24] `@ColumnInfo(defaultValue)` necesita literal SQL**
+3. **[2026-12-02] Un check de updates fallido nunca borra el caché exitoso**
+   Do instead: `recordFailedUpdateCheck` solo refresca marca `checkedAt` + flag; `recordUpdateCheck` completo únicamente con release real. Sin señal se muestra «última verificación», jamás «(Actualizado)» falso.
+4. **[2026-12-02] Splash largo solo la primera vez por versión instalada**
+   Do instead: `SharedPreferences("splash_cache").last_splash_version` comparado contra `AppContainer.appVersion`; arranques repetidos usan un acto corto.
+5. **[2026-11-24] `@ColumnInfo(defaultValue)` necesita literal SQL**
    Do instead: textos entre comillas (`"'COMPLETED'"`), enteros sin comillas (`"0"`); luego confirmar en el schema JSON que `createSql` incluye `DEFAULT`.
 5. **[2026-11-25] Escrituras de track: un solo escritor y secuencia al capturar**
    Do instead: un único consumidor de `Channel<PersistenceCommand>` en `persistenceScope` (orden cabecera→lotes→cierre); `TrackRecorderEngine` fija `TrackPoint.sequence = points.size`; jamás `countPoints()` al insertar.

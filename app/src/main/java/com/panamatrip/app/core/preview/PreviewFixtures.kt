@@ -20,8 +20,6 @@ import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.ranking.RatingCalculator
 import com.panamatrip.app.domain.ranking.VehicleTrafficLight
 import com.panamatrip.app.features.destinationdetail.ui.DestinationDetailUiState
-import com.panamatrip.app.features.explore.ui.DirectoryEntryUi
-import com.panamatrip.app.features.explore.ui.ExploreTab
 import com.panamatrip.app.features.explore.ui.ExploreUiState
 import com.panamatrip.app.features.explore.ui.FeedPostUi
 import com.panamatrip.app.features.guides.ui.GuideDestinationFilterUi
@@ -138,21 +136,9 @@ object PreviewFixtures {
         )
     }
 
-    fun exploreState(tab: ExploreTab): ExploreUiState.Content {
-        val origin = GeoPoint(8.9824, -79.5199)
+    fun exploreState(): ExploreUiState.Content {
         return ExploreUiState.Content(
-            tab = tab,
             posts = posts.map { FeedPostUi(post = it, affinity = 0.35f, distanceMeters = 42_000) },
-            directory = destinations.map { destination ->
-                val distance = GeoCalculator.distanceMeters(origin, destination.parking)
-                DirectoryEntryUi(
-                    destination = destination,
-                    distanceMeters = distance,
-                    driveMinutes = GeoCalculator.estimatedDriveMinutes(distance),
-                    affinity = 0.35f,
-                )
-            }.sortedBy { it.distanceMeters },
-            filters = com.panamatrip.app.domain.ranking.DirectoryFilters(),
             guestMode = true,
         )
     }

@@ -60,7 +60,8 @@ sealed interface RoutePlanUiState {
         val originMode: OriginMode,
         val isLocatingOrigin: Boolean = false,
         val query: String,
-        val radiusKm: Int,
+        /** `null` = «Sin límite»: sin recorte por distancia, solo orden por cercanía. */
+        val radiusKm: Int?,
         val picks: List<RoutePick>,
     ) : RoutePlanUiState
 

@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -58,11 +60,11 @@ class RoutePlanViewModel(
     private val fuelOverride = MutableStateFlow<FuelType?>(null)
     private val surchargeOverride = MutableStateFlow<Boolean?>(null)
     private val departureWindow = MutableStateFlow(DepartureWindow.DAWN)
-    private val originMode = MutableStateFlow(OriginMode.CUSTOM)
+    private val originMode = MutableStateFlow(OriginMode.CURRENT_LOCATION)
     private val gpsLocation = MutableStateFlow<GeoPoint?>(null)
     private val locatingOrigin = MutableStateFlow(false)
     private val pickerQuery = MutableStateFlow("")
-    private val pickerRadiusKm = MutableStateFlow(RoutePicker.DEFAULT_RADIUS_KM)
+    private val pickerRadiusKm = MutableStateFlow<Int?>(RoutePicker.DEFAULT_RADIUS_KM)
     private var locationJob: Job? = null
     private var locationRequest = 0
     private var lastDestinationId: String? = null
@@ -95,6 +97,16 @@ class RoutePlanViewModel(
 
     init {
         requestedDestinationId?.let(::persistRoute)
+        // Al entrar al picker sin destino, «Mi ubicación» se consulta sola y en
+        // silencio: mientras llega el fix la lista usa el origen guardado y el
+        // re-orden al llegar es silencioso (pickerFlow ya lo hace). Sin permiso
+        // GPS simplemente queda el origen guardado, sin avisos molestos.
+        viewModelScope.launch {
+            state.filterIsInstance<RoutePlanUiState.PickDestination>().first()
+            if (originMode.value == OriginMode.CURRENT_LOCATION && gpsLocation.value == null) {
+                refreshLocation(silent = true)
+            }
+        }
         viewModelScope.launch {
             combine(
                 destinationRepository.observeDestinations(),
@@ -127,7 +139,8 @@ class RoutePlanViewModel(
         refreshLocation()
     }
 
-    fun refreshLocation() {
+    /** `silent` (arranque del picker) no emite el aviso de permiso denegado. */
+    fun refreshLocation(silent: Boolean = false) {
         val request = ++locationRequest
         locationJob?.cancel()
         locatingOrigin.value = true
@@ -141,7 +154,7 @@ class RoutePlanViewModel(
             if (point == null) {
                 originMode.value = OriginMode.CUSTOM
                 locatingOrigin.value = false
-                noticeChannel.tryEmit(UiNotice.LOCATION_DENIED)
+                if (!silent) noticeChannel.tryEmit(UiNotice.LOCATION_DENIED)
             } else {
                 gpsLocation.value = point
                 locatingOrigin.value = false
@@ -188,9 +201,12 @@ class RoutePlanViewModel(
         pickerQuery.value = query
     }
 
-    /** Radio de recomendación en kilómetros (5–150). */
-    fun updatePickerRadius(radiusKm: Int) {
-        pickerRadiusKm.value = radiusKm.coerceIn(RoutePicker.MIN_RADIUS_KM, RoutePicker.MAX_RADIUS_KM)
+    /**
+     * Radio de recomendación en kilómetros (5–150). `null` = «Sin límite»:
+     * la lista muestra todos los destinos ordenados por cercanía.
+     */
+    fun updatePickerRadius(radiusKm: Int?) {
+        pickerRadiusKm.value = radiusKm?.coerceIn(RoutePicker.MIN_RADIUS_KM, RoutePicker.MAX_RADIUS_KM)
     }
 
     /** Elige el destino del picker: persiste y dispara el cálculo logístico. */

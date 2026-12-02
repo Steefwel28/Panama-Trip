@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +95,7 @@ fun DestinationDetailRoute(
     container: AppContainer,
     onBack: () -> Unit,
     onPlanRoute: (String) -> Unit,
+    onOpenGuides: () -> Unit,
 ) {
     val viewModel: DestinationDetailViewModel = viewModel(
         factory = DestinationDetailViewModel.factory(container),
@@ -120,6 +122,7 @@ fun DestinationDetailRoute(
             viewModel.rememberRoute(destination)
             onPlanRoute(destination.id)
         },
+        onOpenAllGuides = onOpenGuides,
         onWhatsApp = { guide ->
             val message = context.getString(
                 R.string.guides_whatsapp_message,
@@ -154,6 +157,7 @@ fun DestinationDetailScreen(
     onPlanRoute: (Destination) -> Unit,
     onSubmitSiteReport: (VehicleType?, String?, SignalLevel?, SignalLevel?) -> Unit,
     onWhatsApp: (LocalGuide) -> Unit,
+    onOpenAllGuides: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberPanamaHaptics()
@@ -193,6 +197,7 @@ fun DestinationDetailScreen(
                     onGoogleMaps = onGoogleMaps,
                     onPlanRoute = onPlanRoute,
                     onWhatsApp = onWhatsApp,
+                    onOpenAllGuides = onOpenAllGuides,
                     onOpenAccessGuide = {
                         haptics.toggle(on = true)
                         showAccessGuide = true
@@ -250,6 +255,7 @@ private fun DetailContent(
     onGoogleMaps: (Destination) -> Unit,
     onPlanRoute: (Destination) -> Unit,
     onWhatsApp: (LocalGuide) -> Unit,
+    onOpenAllGuides: () -> Unit,
     onOpenAccessGuide: () -> Unit,
     onOpenReportSheet: () -> Unit,
 ) {
@@ -403,6 +409,9 @@ private fun DetailContent(
                                 guide = guide,
                                 onWhatsApp = { onWhatsApp(guide) },
                             )
+                        }
+                        TextButton(onClick = onOpenAllGuides) {
+                            Text(stringResource(R.string.detail_guides_view_all))
                         }
                     }
                 }

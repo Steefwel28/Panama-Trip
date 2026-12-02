@@ -18,7 +18,8 @@ data class RoutePick(
  * Filtro puro del picker estilo Marketplace: sin búsqueda muestra los
  * destinos dentro del radio ordenados por distancia real; con búsqueda,
  * el match de nombre o provincia gana al radio (la coincidencia se
- * muestra y se marca «fuera del radio»).
+ * muestra y se marca «fuera del radio»). `radiusKm == null` significa
+ * «Sin límite»: no se recorta por distancia, solo ordena por cercanía.
  */
 object RoutePicker {
     const val MIN_RADIUS_KM = 5
@@ -29,9 +30,11 @@ object RoutePicker {
         destinations: List<Destination>,
         origin: GeoPoint,
         query: String,
-        radiusKm: Int,
+        radiusKm: Int?,
     ): List<RoutePick> {
-        val radiusMeters = radiusKm.coerceIn(MIN_RADIUS_KM, MAX_RADIUS_KM) * 1_000
+        val radiusMeters = radiusKm
+            ?.coerceIn(MIN_RADIUS_KM, MAX_RADIUS_KM)
+            ?.times(1_000)
         val normalizedQuery = query.trim().lowercase()
         return destinations.asSequence()
             .map { destination ->
@@ -39,7 +42,7 @@ object RoutePicker {
                 RoutePick(
                     destination = destination,
                     distanceMeters = distance,
-                    withinRadius = distance <= radiusMeters,
+                    withinRadius = radiusMeters == null || distance <= radiusMeters,
                 )
             }
             .filter { pick ->

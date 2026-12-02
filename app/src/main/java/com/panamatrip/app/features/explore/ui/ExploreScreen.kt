@@ -21,9 +21,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,9 +64,7 @@ import com.panamatrip.app.core.ui.CollectionPickerSheet
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.Destination
-import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.TerrainStatus
-import com.panamatrip.app.domain.model.VehicleType
 
 @Composable
 fun ExploreRoute(
@@ -101,11 +96,6 @@ fun ExploreRoute(
 
     ExploreScreen(
         state = state,
-        onSelectTab = viewModel::selectTab,
-        onToggleVehicle = viewModel::toggleVehicleFilter,
-        onToggleEcosystem = viewModel::toggleEcosystemFilter,
-        onToggleDistance = viewModel::toggleDistanceFilter,
-        onClearFilters = viewModel::clearFilters,
         onRetry = viewModel::retry,
         onOpenDestination = onOpenDestination,
         onOpenRecorder = onOpenRecorder,
@@ -128,11 +118,6 @@ fun ExploreRoute(
 @Composable
 fun ExploreScreen(
     state: ExploreUiState,
-    onSelectTab: (ExploreTab) -> Unit,
-    onToggleVehicle: (VehicleType) -> Unit,
-    onToggleEcosystem: (Ecosystem) -> Unit,
-    onToggleDistance: (Int) -> Unit,
-    onClearFilters: () -> Unit,
     onRetry: () -> Unit,
     onOpenDestination: (String) -> Unit,
     onOpenRecorder: () -> Unit,
@@ -184,17 +169,6 @@ fun ExploreScreen(
                     onNewPost = onNewPost,
                     modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
                 )
-                if (state is ExploreUiState.Content) {
-                    ExploreSegmentedControl(
-                        selectedTab = state.tab,
-                        onSelectTab = onSelectTab,
-                        modifier = Modifier.padding(
-                            start = Dimens.cardPadding,
-                            end = Dimens.cardPadding,
-                            bottom = Dimens.itemGap,
-                        ),
-                    )
-                }
             }
         }
 
@@ -207,32 +181,17 @@ fun ExploreScreen(
                 onRetry = onRetry,
                 modifier = Modifier.padding(top = Dimens.sectionGap),
             )
-            is ExploreUiState.Empty -> EmptyExplore(
-                tab = state.tab,
-                onSelectTab = onSelectTab,
-            )
+            is ExploreUiState.Empty -> EmptyExplore(onOpenRecorder = onOpenRecorder)
             is ExploreUiState.Content -> {
-                when (state.tab) {
-                    ExploreTab.COMMUNITY -> CommunityFeed(
-                        posts = state.posts,
-                        onLike = onLike,
-                        onOpenComments = onOpenComments,
-                        onOpenSaveSheet = onOpenSaveSheet,
-                        onPlanRoute = onPlanRoute,
-                        onOpenDestination = onOpenDestination,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ExploreTab.DIRECTORY -> DirectoryContent(
-                        entries = state.directory,
-                        filters = state.filters,
-                        onToggleVehicle = onToggleVehicle,
-                        onToggleEcosystem = onToggleEcosystem,
-                        onToggleDistance = onToggleDistance,
-                        onClearFilters = onClearFilters,
-                        onOpenDestination = onOpenDestination,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                CommunityFeed(
+                    posts = state.posts,
+                    onLike = onLike,
+                    onOpenComments = onOpenComments,
+                    onOpenSaveSheet = onOpenSaveSheet,
+                    onPlanRoute = onPlanRoute,
+                    onOpenDestination = onOpenDestination,
+                    modifier = Modifier.weight(1f),
+                )
 
                 state.commentSheet?.let { sheet ->
                     CommentsSheet(
@@ -327,55 +286,19 @@ private fun ExploreHeader(
 
 @Composable
 private fun EmptyExplore(
-    tab: ExploreTab,
-    onSelectTab: (ExploreTab) -> Unit,
+    onOpenRecorder: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
     ) {
-        ExploreSegmentedControl(
-            selectedTab = tab,
-            onSelectTab = onSelectTab,
-            modifier = Modifier.padding(horizontal = Dimens.cardPadding),
-        )
         EmptyState(
             title = stringResource(R.string.explore_empty_title),
             body = stringResource(R.string.explore_empty_body),
             actionLabel = stringResource(R.string.explore_empty_action),
-            onAction = {
-                onSelectTab(
-                    if (tab == ExploreTab.COMMUNITY) ExploreTab.DIRECTORY else ExploreTab.COMMUNITY,
-                )
-            },
+            onAction = onOpenRecorder,
             modifier = Modifier.padding(top = Dimens.sectionGap),
         )
-    }
-}
-
-@Composable
-private fun ExploreSegmentedControl(
-    selectedTab: ExploreTab,
-    onSelectTab: (ExploreTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val options = ExploreTab.entries
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, tab ->
-            SegmentedButton(
-                selected = selectedTab == tab,
-                onClick = { onSelectTab(tab) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                label = {
-                    Text(
-                        text = when (tab) {
-                            ExploreTab.COMMUNITY -> stringResource(R.string.explore_tab_community)
-                            ExploreTab.DIRECTORY -> stringResource(R.string.explore_tab_directory)
-                        },
-                    )
-                },
-            )
-        }
     }
 }
 

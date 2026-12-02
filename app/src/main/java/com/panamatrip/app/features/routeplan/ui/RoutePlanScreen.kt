@@ -143,7 +143,7 @@ fun RoutePlanScreen(
     onSavePlan: () -> Unit,
     onOpenRecorder: (String?) -> Unit,
     onPickerQueryChange: (String) -> Unit,
-    onPickerRadiusChange: (Int) -> Unit,
+    onPickerRadiusChange: (Int?) -> Unit,
     onSelectPick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {

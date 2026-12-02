@@ -5,7 +5,7 @@ plugins {
 }
 
 /** Versión única de la app: build.gradle, APK y etiqueta siempre alineados. */
-val APP_VERSION = "0.6.0-alpha"
+val APP_VERSION = "0.7.0-alpha"
 
 android {
     namespace = "com.panamatrip.app"
@@ -15,7 +15,7 @@ android {
         applicationId = "com.panamatrip.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
+        versionCode = 7
         versionName = APP_VERSION
     }
 
@@ -36,6 +36,8 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig.VERSION_NAME alimenta el splash largo y el bloque Actualizar.
+        buildConfig = true
     }
 }
 

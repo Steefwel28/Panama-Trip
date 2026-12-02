@@ -1,4 +1,4 @@
-package com.panamatrip.app.features.explore.ui
+package com.panamatrip.app.features.directory.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState

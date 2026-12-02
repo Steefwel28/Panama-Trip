@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.panamatrip.app.domain.affinity.AffinityCodec
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
@@ -17,6 +18,27 @@ import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.UserGender
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+
+/**
+ * Modo de tema persistido en DataStore y aplicado en `MainActivity`.
+ */
+enum class ThemeMode { LIGHT, NIGHT, SYSTEM }
+
+/**
+ * Última verificación de actualizaciones cacheada: sobrevive sin señal y
+ * alimenta el bloque «Actualizar» de Configuración y el modal de novedades.
+ */
+data class UpdateInfo(
+    val latestVersion: String,
+    val notes: String?,
+    val htmlUrl: String,
+    val checkedAtEpochMillis: Long,
+    val checkSucceeded: Boolean,
+) {
+    companion object {
+        const val RELEASES_URL = "https://github.com/Steefwel28/Panama-Trip/releases"
+    }
+}
 
 /**
  * Estado local del invitado: origen, filtro preferido, ruta activa, afinidad y
@@ -42,6 +64,11 @@ data class UserPreferences(
     val heightCm: Int? = null,
     val weightKg: Int? = null,
     val bloodType: BloodType? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** Última verificación de versiones; nulo = nunca se ha comprobado. */
+    val updateInfo: UpdateInfo? = null,
+    /** Versión del modal «Más tarde»: no vuelve a molestar para esa versión. */
+    val dismissedUpdateVersion: String? = null,
 ) {
     companion object {
         val DEFAULT_ORIGIN = GeoPoint(latitude = 8.9824, longitude = -79.5199)
@@ -82,6 +109,11 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             weightKg = prefs[KEY_WEIGHT_KG]?.takeIf { it > 0 },
             bloodType = prefs[KEY_BLOOD_TYPE]
                 ?.let { runCatching { BloodType.valueOf(it) }.getOrNull() },
+            themeMode = prefs[KEY_THEME_MODE]
+                ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.SYSTEM,
+            updateInfo = readUpdateInfo(prefs),
+            dismissedUpdateVersion = prefs[KEY_DISMISSED_UPDATE],
         )
     }
 
@@ -139,6 +171,8 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
     /**
      * Perfil ampliado en una sola escritura atómica: identidad visible +
      * datos sensibles de la ficha de emergencia. `null` borra el campo.
+     * Guardar una identidad válida cierra el modo invitado: el teléfono
+     * queda «con sesión iniciada» frente a ese perfil local.
      */
     suspend fun updateIdentity(
         name: String,
@@ -157,6 +191,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             if (heightCm == null) prefs.remove(KEY_HEIGHT_CM) else prefs[KEY_HEIGHT_CM] = heightCm
             if (weightKg == null) prefs.remove(KEY_WEIGHT_KG) else prefs[KEY_WEIGHT_KG] = weightKg
             if (bloodType == null) prefs.remove(KEY_BLOOD_TYPE) else prefs[KEY_BLOOD_TYPE] = bloodType.name
+            if (handle.isNotBlank()) prefs[KEY_GUEST_MODE] = false
         }
     }
 
@@ -235,12 +270,58 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs -> prefs.clear() }
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs -> prefs[KEY_THEME_MODE] = mode.name }
+    }
+
+    /** Cachea el resultado de la última verificación de actualizaciones. */
+    suspend fun recordUpdateCheck(info: UpdateInfo) {
+        dataStore.edit { prefs ->
+            prefs[KEY_UPDATE_LATEST] = info.latestVersion
+            if (info.notes == null) {
+                prefs.remove(KEY_UPDATE_NOTES)
+            } else {
+                prefs[KEY_UPDATE_NOTES] = info.notes
+            }
+            prefs[KEY_UPDATE_URL] = info.htmlUrl
+            prefs[KEY_UPDATE_CHECKED_AT] = info.checkedAtEpochMillis
+            prefs[KEY_UPDATE_SUCCEEDED] = info.checkSucceeded
+        }
+    }
+
+    /** «Más tarde»: el modal no vuelve a aparecer para esa versión. */
+    suspend fun dismissUpdate(version: String) {
+        dataStore.edit { prefs -> prefs[KEY_DISMISSED_UPDATE] = version }
+    }
+
     private fun readOrigin(prefs: Preferences): GeoPoint {
         val latitude = prefs[KEY_ORIGIN_LATITUDE]?.toDoubleOrNull()
             ?: return UserPreferences.DEFAULT_ORIGIN
         val longitude = prefs[KEY_ORIGIN_LONGITUDE]?.toDoubleOrNull()
             ?: return UserPreferences.DEFAULT_ORIGIN
         return GeoPoint(latitude, longitude)
+    }
+
+    private fun readUpdateInfo(prefs: Preferences): UpdateInfo? {
+        val latest = prefs[KEY_UPDATE_LATEST] ?: return null
+        return UpdateInfo(
+            latestVersion = latest,
+            notes = prefs[KEY_UPDATE_NOTES],
+            htmlUrl = prefs[KEY_UPDATE_URL] ?: UpdateInfo.RELEASES_URL,
+            checkedAtEpochMillis = prefs[KEY_UPDATE_CHECKED_AT] ?: 0L,
+            checkSucceeded = prefs[KEY_UPDATE_SUCCEEDED] ?: false,
+        )
+    }
+
+    /**
+     * Fallo de red: conserva el último resultado útil y solo refresca la
+     * marca. Nada de fingir «(Actualizado)» sin señal.
+     */
+    suspend fun recordFailedUpdateCheck(checkedAtEpochMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[KEY_UPDATE_CHECKED_AT] = checkedAtEpochMillis
+            prefs[KEY_UPDATE_SUCCEEDED] = false
+        }
     }
 
     private companion object {
@@ -264,5 +345,12 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_HEIGHT_CM = intPreferencesKey("height_cm")
         val KEY_WEIGHT_KG = intPreferencesKey("weight_kg")
         val KEY_BLOOD_TYPE = stringPreferencesKey("blood_type")
+        val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_UPDATE_LATEST = stringPreferencesKey("update_latest_version")
+        val KEY_UPDATE_NOTES = stringPreferencesKey("update_notes")
+        val KEY_UPDATE_URL = stringPreferencesKey("update_url")
+        val KEY_UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
+        val KEY_UPDATE_SUCCEEDED = booleanPreferencesKey("update_check_succeeded")
+        val KEY_DISMISSED_UPDATE = stringPreferencesKey("dismissed_update_version")
     }
 }

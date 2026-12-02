@@ -6,17 +6,14 @@
     <string name="nav_explore">Inicio</string>
     <string name="nav_route">Mi Ruta</string>
     <string name="nav_saved">Guardados</string>
-    <string name="nav_guides">Guías</string>
 
     <string name="nav_profile">Perfil</string>
 
     <!-- Explorar -->
     <string name="explore_guest_mode">Modo invitado</string>
-    <string name="explore_tab_community">Comunidad</string>
-    <string name="explore_tab_directory">Directorio</string>
     <string name="explore_empty_title">Aún no hay expediciones</string>
-    <string name="explore_empty_body">La base editorial se está preparando. Cambia de pestaña mientras cargamos los destinos verificados.</string>
-    <string name="explore_empty_action">Ver la otra pestaña</string>
+    <string name="explore_empty_body">La base editorial se está preparando. Mientras tanto, graba tu propia expedición o busca destinos verificados.</string>
+    <string name="explore_empty_action">Grabar una expedición</string>
 
     <!-- Feed comunitario -->
     <string name="feed_empty_title">El feed está en silencio</string>
@@ -498,7 +495,6 @@
     <string name="profile_stats_following">Seguidos</string>
     <string name="profile_cloud_coming_soon">Red social en la nube disponible próximamente</string>
     <string name="profile_guest_badge">Modo invitado</string>
-    <string name="profile_edit_banner">Cambiar portada</string>
     <string name="profile_edit_avatar">Cambiar foto de perfil</string>
     <string name="profile_open_settings">Abrir ajustes</string>
     <string name="profile_capsule_odometer">Odómetro a pie</string>
@@ -633,4 +629,58 @@
     <string name="route_picker_empty_radius_body">No hay destinos dentro de este radio. Ámpialo para ver más opciones cercanas.</string>
     <string name="route_picker_empty_search_body">Ningún destino coincide con la búsqueda. Prueba con otro nombre o provincia.</string>
     <string name="route_picker_empty_action">Ampliar radio</string>
+
+    <!-- v0.7: Navegación (tabs sin Guías, Buscar nueva, Directorio y Configuración) -->
+    <string name="nav_search">Buscar</string>
+    <string name="directory_title">Directorio de destinos</string>
+    <string name="back_action">Volver</string>
+    <string name="menu_saved">Guardados</string>
+
+    <!-- v0.7: Perfil social, modo invitado y edición de identidad -->
+    <string name="profile_guest_body">Estás explorando sin una cuenta guardada en este teléfono.</string>
+    <string name="profile_guest_manage_account">Iniciar sesión o gestionar cuenta</string>
+
+    <!-- v0.7: Detalle de destino, sección de guías -->
+    <string name="detail_guides_view_all">Ver todos los guías certificados</string>
+
+    <!-- v0.7: Mi Ruta, radio «Sin límite» -->
+    <string name="route_picker_radius_no_limit">Sin límite</string>
+
+    <!-- v0.7: Pestaña Buscar -->
+    <string name="search_hint">Buscar destinos, personas o publicaciones</string>
+    <string name="search_clear">Limpiar búsqueda</string>
+    <string name="search_idle_title">Busca en toda la app</string>
+    <string name="search_idle_body">Destinos por nombre o provincia, publicaciones de la comunidad, #hashtags y personas que han compartido rutas.</string>
+    <string name="search_no_matches_title">Sin resultados</string>
+    <string name="search_no_matches_body">Prueba con otro nombre, provincia o #hashtag.</string>
+    <string name="search_section_destinations">Destinos</string>
+    <string name="search_section_people">Personas</string>
+    <string name="search_section_posts">Publicaciones</string>
+    <string name="search_post_destination">En %1$s</string>
+
+    <!-- v0.7: Configuración (tema y bloque Actualizar) -->
+    <string name="settings_theme_title">Tema de la app</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_night">Noche</string>
+    <string name="settings_theme_system">Según sistema</string>
+    <string name="settings_wipe_done">Datos borrados: la app quedó como recién instalada.</string>
+    <string name="settings_wipe_failed">No se pudieron borrar todos los datos. Intenta de nuevo.</string>
+    <string name="settings_update_title">Actualizar</string>
+    <string name="settings_update_current_version">Versión instalada: v%1$s</string>
+    <string name="settings_update_up_to_date">La versión más reciente</string>
+    <string name="settings_update_never_checked">Sin conexión aún: no se ha podido verificar.</string>
+    <string name="settings_update_last_check">Última verificación: hace %1$s</string>
+    <string name="settings_update_last_check_now">Última verificación: hace un momento</string>
+    <string name="settings_update_last_check_minutes">menos de 1 h</string>
+    <string name="settings_update_last_check_hours">%1$d h</string>
+    <string name="settings_update_last_check_days">%1$d días</string>
+    <string name="settings_update_available">Hay una versión más reciente: v%1$s</string>
+    <string name="settings_update_check_action">Buscar actualizaciones</string>
+
+    <!-- v0.7: Modal de actualización -->
+    <string name="update_available_title">Nueva versión disponible</string>
+    <string name="update_available_version">Panama-Trip v%1$s trae lo nuevo:</string>
+    <string name="update_available_notes">Novedades</string>
+    <string name="update_dismiss">Más tarde</string>
+    <string name="update_install">Actualizar</string>
 </resources>

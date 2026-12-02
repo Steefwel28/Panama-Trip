@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -56,7 +57,7 @@ fun RouteDestinationPicker(
     state: RoutePlanUiState.PickDestination,
     onSelectOrigin: (OriginMode) -> Unit,
     onQueryChange: (String) -> Unit,
-    onRadiusChange: (Int) -> Unit,
+    onRadiusChange: (Int?) -> Unit,
     onSelectPick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -140,18 +141,38 @@ fun RouteDestinationPicker(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = stringResource(R.string.route_picker_radius_km, state.radiusKm),
+                text = state.radiusKm?.let { kilometers ->
+                    stringResource(R.string.route_picker_radius_km, kilometers)
+                } ?: stringResource(R.string.route_picker_radius_no_limit),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.tertiary,
             )
         }
-        Slider(
-            value = state.radiusKm.toFloat(),
-            onValueChange = { value -> onRadiusChange(value.roundToInt()) },
-            onValueChangeFinished = { haptics.confirm() },
-            valueRange = RoutePicker.MIN_RADIUS_KM.toFloat()..RoutePicker.MAX_RADIUS_KM.toFloat(),
+        Row(
             modifier = Modifier.fillMaxWidth(),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            Slider(
+                value = (state.radiusKm ?: RoutePicker.DEFAULT_RADIUS_KM).toFloat(),
+                onValueChange = { value -> onRadiusChange(value.roundToInt()) },
+                onValueChangeFinished = { haptics.confirm() },
+                valueRange = RoutePicker.MIN_RADIUS_KM.toFloat()..RoutePicker.MAX_RADIUS_KM.toFloat(),
+                // «Sin límite» congela el slider: solo el chip lo reactiva.
+                enabled = state.radiusKm != null,
+                modifier = Modifier.weight(1f),
+            )
+            FilterChip(
+                selected = state.radiusKm == null,
+                onClick = {
+                    haptics.toggle(state.radiusKm != null)
+                    onRadiusChange(
+                        if (state.radiusKm == null) RoutePicker.DEFAULT_RADIUS_KM else null,
+                    )
+                },
+                label = { Text(stringResource(R.string.route_picker_radius_no_limit)) },
+            )
+        }
 
         Spacer(modifier = Modifier.height(Dimens.tightGap))
 

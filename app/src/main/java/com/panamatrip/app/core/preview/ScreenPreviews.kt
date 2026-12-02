@@ -10,7 +10,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.panamatrip.app.core.designsystem.theme.PanamaTripTheme
 import com.panamatrip.app.features.destinationdetail.ui.DestinationDetailScreen
 import com.panamatrip.app.features.explore.ui.ExploreScreen
-import com.panamatrip.app.features.explore.ui.ExploreTab
 import com.panamatrip.app.features.guides.ui.GuidesScreen
 import com.panamatrip.app.features.postcomposer.ui.PostComposerScreen
 import com.panamatrip.app.features.routeplan.ui.RoutePlanScreen
@@ -33,14 +32,9 @@ private fun PreviewFrame(
 }
 
 @Composable
-private fun ExplorePreview(tab: ExploreTab) {
+private fun ExplorePreview() {
     ExploreScreen(
-        state = PreviewFixtures.exploreState(tab),
-        onSelectTab = {},
-        onToggleVehicle = {},
-        onToggleEcosystem = {},
-        onToggleDistance = {},
-        onClearFilters = {},
+        state = PreviewFixtures.exploreState(),
         onRetry = {},
         onOpenDestination = {},
         onOpenRecorder = {},
@@ -60,7 +54,7 @@ private fun ExplorePreview(tab: ExploreTab) {
 @Preview(name = "Comunidad · claro", showBackground = true, widthDp = 412, heightDp = 892)
 @Composable
 private fun ExploreCommunityLightPreview() {
-    PreviewFrame(darkTheme = false) { ExplorePreview(ExploreTab.COMMUNITY) }
+    PreviewFrame(darkTheme = false) { ExplorePreview() }
 }
 
 @Preview(
@@ -72,25 +66,7 @@ private fun ExploreCommunityLightPreview() {
 )
 @Composable
 private fun ExploreCommunityDarkPreview() {
-    PreviewFrame(darkTheme = true) { ExplorePreview(ExploreTab.COMMUNITY) }
-}
-
-@Preview(name = "Directorio · claro", showBackground = true, widthDp = 412, heightDp = 892)
-@Composable
-private fun ExploreDirectoryLightPreview() {
-    PreviewFrame(darkTheme = false) { ExplorePreview(ExploreTab.DIRECTORY) }
-}
-
-@Preview(
-    name = "Directorio · oscuro",
-    showBackground = true,
-    widthDp = 412,
-    heightDp = 892,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-)
-@Composable
-private fun ExploreDirectoryDarkPreview() {
-    PreviewFrame(darkTheme = true) { ExplorePreview(ExploreTab.DIRECTORY) }
+    PreviewFrame(darkTheme = true) { ExplorePreview() }
 }
 
 @Composable
@@ -104,6 +80,7 @@ private fun DetailPreview() {
         onPlanRoute = {},
         onSubmitSiteReport = { _, _, _, _ -> },
         onWhatsApp = {},
+        onOpenAllGuides = {},
     )
 }
 

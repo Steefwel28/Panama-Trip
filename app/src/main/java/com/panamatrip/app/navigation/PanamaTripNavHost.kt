@@ -1,19 +1,31 @@
 package com.panamatrip.app.navigation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -22,10 +34,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -36,24 +55,36 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navOptions
 import com.panamatrip.app.R
-import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
+import com.panamatrip.app.core.designsystem.icons.PanamaIcons
+import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.features.destinationdetail.ui.DestinationDetailRoute
+import com.panamatrip.app.features.directory.ui.DirectoryRoute
 import com.panamatrip.app.features.explore.ui.ExploreRoute
 import com.panamatrip.app.features.guides.ui.GuidesRoute
 import com.panamatrip.app.features.postcomposer.ui.PostComposerRoute
 import com.panamatrip.app.features.profile.ui.ProfileRoute
 import com.panamatrip.app.features.routeplan.ui.RoutePlanRoute
 import com.panamatrip.app.features.saved.ui.SavedRoute
+import com.panamatrip.app.features.search.ui.SearchRoute
+import com.panamatrip.app.features.settings.ui.SettingsRoute
 import com.panamatrip.app.features.trackrecorder.ui.TrackRecorderRoute
+import com.panamatrip.app.features.update.ui.UpdateGateState
+import com.panamatrip.app.features.update.ui.UpdateGateOverlay
+import com.panamatrip.app.features.update.ui.UpdateViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 object Routes {
     const val EXPLORE = "explore"
     const val SAVED = "saved"
     const val GUIDES = "guides"
+    const val SEARCH = "search"
+    const val DIRECTORY = "directory"
+    const val SETTINGS = "settings"
     const val PROFILE = "profile"
     const val ROUTE = "route?destinationId={destinationId}"
     const val ROUTE_BASE = "route"
@@ -87,24 +118,14 @@ private data class BottomTab(
     val route: String,
     val labelRes: Int,
     val icon: ImageVector,
-    val selectedIcon: ImageVector,
 )
 
+/** Destinos principales de la barra: Inicio, Mi Ruta, Buscar y Perfil. */
 private val bottomTabs = listOf(
-    BottomTab(Routes.EXPLORE, R.string.nav_explore, Icons.Rounded.Home, Icons.Rounded.Home),
-    BottomTab(Routes.ROUTE_BASE, R.string.nav_route, PanamaIcons.Route, PanamaIcons.Route),
-    BottomTab(
-        Routes.GUIDES,
-        R.string.nav_guides,
-        PanamaIcons.Verified,
-        PanamaIcons.Verified,
-    ),
-    BottomTab(
-        Routes.PROFILE,
-        R.string.nav_profile,
-        Icons.Rounded.Person,
-        Icons.Rounded.Person,
-    ),
+    BottomTab(Routes.EXPLORE, R.string.nav_explore, Icons.Rounded.Home),
+    BottomTab(Routes.ROUTE_BASE, R.string.nav_route, PanamaIcons.Route),
+    BottomTab(Routes.SEARCH, R.string.nav_search, Icons.Rounded.Search),
+    BottomTab(Routes.PROFILE, R.string.nav_profile, Icons.Rounded.Person),
 )
 
 @Composable
@@ -115,163 +136,288 @@ fun PanamaTripApp(container: AppContainer) {
     val isTopLevel = currentRoute != null && isTopLevelRoute(currentRoute)
     val snackbarHostState = remember { SnackbarHostState() }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            if (isTopLevel) {
-                PanamaBottomBar(
-                    currentRoute = currentRoute,
-                    onNavigate = { route -> navController.navigateToTab(route) },
-                )
-            }
-        },
-    ) { innerPadding ->
-        CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
-            NavHost(
-                navController = navController,
-                startDestination = Routes.EXPLORE,
-                modifier = Modifier.padding(innerPadding),
-                enterTransition = {
-                    slideInHorizontally(
-                        animationSpec = PanamaMotion.spatial<IntOffset>(),
-                        initialOffsetX = { it / 10 },
-                    ) + fadeIn(animationSpec = tween(FADE_MILLIS))
+    // La verificación de updates corre una vez por apertura de app; el estado
+    // vive en DataStore para compartirlo con Configuración.
+    val updateViewModel: UpdateViewModel = viewModel(factory = UpdateViewModel.factory(container))
+    val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+    val updateGateVisible = updateState is UpdateGateState.Visible &&
+        (updateState as UpdateGateState.Visible).showGate
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Desenfoque nativo solo sobre el contenido subyacente (API 31+);
+        // en API 26–30 el blur es no-op y el scrim del modal hace el trabajo.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (updateGateVisible) Modifier.blur(BACKGROUND_BLUR) else Modifier),
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                bottomBar = {
+                    if (isTopLevel) {
+                        PanamaBottomBar(
+                            currentRoute = currentRoute,
+                            onNavigate = { route -> navController.navigateToTab(route) },
+                        )
+                    }
                 },
-                exitTransition = { fadeOut(animationSpec = tween(FADE_EXIT_MILLIS)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(FADE_MILLIS)) },
-                popExitTransition = {
-                    slideOutHorizontally(
-                        animationSpec = PanamaMotion.spatial<IntOffset>(),
-                        targetOffsetX = { it / 10 },
-                    ) + fadeOut(animationSpec = tween(FADE_EXIT_MILLIS))
-                },
-            ) {
-            composable(Routes.EXPLORE) {
-                ExploreRoute(
-                    container = container,
-                    onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
-                    onPlanRoute = { id -> navController.navigateToRoute(id) },
-                    onOpenRecorder = { navController.navigate(Routes.trackRecorder()) },
-                    onNewPost = { navController.navigate(Routes.POST_COMPOSER) },
-                )
+            ) { innerPadding ->
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = Routes.EXPLORE,
+                        modifier = Modifier.padding(innerPadding),
+                        enterTransition = {
+                            slideInHorizontally(
+                                animationSpec = PanamaMotion.spatial<IntOffset>(),
+                                initialOffsetX = { it / 10 },
+                            ) + fadeIn(animationSpec = tween(FADE_MILLIS))
+                        },
+                        exitTransition = { fadeOut(animationSpec = tween(FADE_EXIT_MILLIS)) },
+                        popEnterTransition = { fadeIn(animationSpec = tween(FADE_MILLIS)) },
+                        popExitTransition = {
+                            slideOutHorizontally(
+                                animationSpec = PanamaMotion.spatial<IntOffset>(),
+                                targetOffsetX = { it / 10 },
+                            ) + fadeOut(animationSpec = tween(FADE_EXIT_MILLIS))
+                        },
+                    ) {
+                        composable(Routes.EXPLORE) {
+                            ExploreRoute(
+                                container = container,
+                                onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                                onPlanRoute = { id -> navController.navigateToRoute(id) },
+                                onOpenRecorder = { navController.navigate(Routes.trackRecorder()) },
+                                onNewPost = { navController.navigate(Routes.POST_COMPOSER) },
+                            )
+                        }
+                        composable(Routes.SEARCH) {
+                            SearchRoute(
+                                container = container,
+                                onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                            )
+                        }
+                        composable(
+                            route = Routes.DESTINATION_DETAIL,
+                            arguments = listOf(
+                                navArgument(Routes.ARG_DESTINATION_ID) { type = NavType.StringType },
+                            ),
+                        ) {
+                            DestinationDetailRoute(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onPlanRoute = { id -> navController.navigateToRoute(id) },
+                                onOpenGuides = { navController.navigate(Routes.GUIDES) },
+                            )
+                        }
+                        composable(
+                            route = Routes.ROUTE,
+                            arguments = listOf(
+                                navArgument(Routes.ARG_DESTINATION_ID) {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
+                            ),
+                        ) {
+                            RoutePlanRoute(
+                                container = container,
+                                onExplore = { navController.navigateToTab(Routes.EXPLORE) },
+                                onOpenRecorder = { destinationId ->
+                                    navController.navigate(Routes.trackRecorder(destinationId))
+                                },
+                            )
+                        }
+                        composable(Routes.SAVED) {
+                            SavedRoute(
+                                container = container,
+                                onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                                onExplore = { navController.navigateToTab(Routes.EXPLORE) },
+                            )
+                        }
+                        composable(Routes.GUIDES) {
+                            GuidesRoute(container = container)
+                        }
+                        composable(Routes.DIRECTORY) {
+                            DirectoryRoute(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                            )
+                        }
+                        composable(Routes.SETTINGS) {
+                            SettingsRoute(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(Routes.PROFILE) {
+                            ProfileRoute(
+                                container = container,
+                                onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                                onExplore = { navController.navigateToTab(Routes.EXPLORE) },
+                                onOpenGuides = { navController.navigate(Routes.GUIDES) },
+                                onOpenDirectory = { navController.navigate(Routes.DIRECTORY) },
+                                onOpenSaved = { navController.navigate(Routes.SAVED) },
+                                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                            )
+                        }
+                        composable(
+                            route = Routes.TRACK_RECORDER,
+                            arguments = listOf(
+                                navArgument(Routes.ARG_DESTINATION_ID) {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
+                            ),
+                        ) {
+                            TrackRecorderRoute(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                                onTrackSaved = { trackId ->
+                                    navController.navigate(Routes.postComposer(trackId))
+                                },
+                            )
+                        }
+                        composable(
+                            route = Routes.POST_COMPOSER_PATTERN,
+                            arguments = listOf(
+                                navArgument(Routes.ARG_TRACK_ID) {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
+                            ),
+                        ) { entry ->
+                            PostComposerRoute(
+                                container = container,
+                                initialTrackId = entry.arguments?.getString(Routes.ARG_TRACK_ID),
+                                onBack = { navController.popBackStack() },
+                                onPublished = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                }
             }
-            composable(
-                route = Routes.DESTINATION_DETAIL,
-                arguments = listOf(
-                    navArgument(Routes.ARG_DESTINATION_ID) { type = NavType.StringType },
-                ),
-            ) {
-                DestinationDetailRoute(
-                    container = container,
-                    onBack = { navController.popBackStack() },
-                    onPlanRoute = { id -> navController.navigateToRoute(id) },
-                )
-            }
-            composable(
-                route = Routes.ROUTE,
-                arguments = listOf(
-                    navArgument(Routes.ARG_DESTINATION_ID) {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    },
-                ),
-            ) {
-                RoutePlanRoute(
-                    container = container,
-                    onExplore = { navController.navigateToTab(Routes.EXPLORE) },
-                    onOpenRecorder = { destinationId ->
-                        navController.navigate(Routes.trackRecorder(destinationId))
-                    },
-                )
-            }
-            composable(Routes.SAVED) {
-                SavedRoute(
-                    container = container,
-                    onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
-                    onExplore = { navController.navigateToTab(Routes.EXPLORE) },
-                )
-            }
-            composable(Routes.GUIDES) {
-                GuidesRoute(container = container)
-            }
-            composable(Routes.PROFILE) {
-                ProfileRoute(
-                    container = container,
-                    onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
-                    onExplore = { navController.navigateToTab(Routes.EXPLORE) },
-                    onOpenGuides = { navController.navigateToTab(Routes.GUIDES) },
-                )
-            }
-            composable(
-                route = Routes.TRACK_RECORDER,
-                arguments = listOf(
-                    navArgument(Routes.ARG_DESTINATION_ID) {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    },
-                ),
-            ) {
-                TrackRecorderRoute(
-                    container = container,
-                    onBack = { navController.popBackStack() },
-                    onTrackSaved = { trackId ->
-                        navController.navigate(Routes.postComposer(trackId))
-                    },
-                )
-            }
-            composable(
-                route = Routes.POST_COMPOSER_PATTERN,
-                arguments = listOf(
-                    navArgument(Routes.ARG_TRACK_ID) {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    },
-                ),
-            ) { entry ->
-                PostComposerRoute(
-                    container = container,
-                    initialTrackId = entry.arguments?.getString(Routes.ARG_TRACK_ID),
-                    onBack = { navController.popBackStack() },
-                    onPublished = { navController.popBackStack() },
-                )
-            }
-            }
+        }
+
+        if (updateGateVisible) {
+            UpdateGateOverlay(
+                state = updateState,
+                onDismiss = updateViewModel::dismissUpdate,
+            )
         }
     }
 }
 
+/**
+ * Barra inferior estilo «05 Pill Highlight»: detrás del ícono activo respira
+ * una cápsula destacada (secondaryContainer) con etiqueta limpia debajo.
+ * Superficies sólidas, sin transparencias.
+ */
 @Composable
 private fun PanamaBottomBar(
     currentRoute: String?,
     onNavigate: (String) -> Unit,
 ) {
     val haptics = rememberPanamaHaptics()
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        bottomTabs.forEach { tab ->
-            val selected = when (tab.route) {
-                Routes.ROUTE_BASE -> currentRoute?.startsWith(Routes.ROUTE_BASE) == true
-                else -> currentRoute == tab.route
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            bottomTabs.forEach { tab ->
+                val selected = when (tab.route) {
+                    Routes.ROUTE_BASE -> currentRoute?.startsWith(Routes.ROUTE_BASE) == true
+                    else -> currentRoute == tab.route
+                }
+                BottomPillItem(
+                    selected = selected,
+                    label = stringResource(tab.labelRes),
+                    icon = tab.icon,
+                    onClick = {
+                        haptics.segment()
+                        onNavigate(tab.route)
+                    },
+                )
             }
-            NavigationBarItem(
-                selected = selected,
-                onClick = {
-                    haptics.segment()
-                    onNavigate(tab.route)
-                },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.icon,
-                        contentDescription = null,
-                    )
-                },
-                label = { Text(text = stringResource(tab.labelRes)) },
+        }
+    }
+}
+
+@Composable
+private fun BottomPillItem(
+    selected: Boolean,
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    val pillColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            Color.Transparent
+        },
+        animationSpec = PanamaMotion.spatial(),
+        label = "bottomPillColor",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = PanamaMotion.spatial(),
+        label = "bottomPillIconTint",
+    )
+    val pillScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.92f,
+        animationSpec = PanamaMotion.bouncy(),
+        label = "bottomPillScale",
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(Dimens.cardCorner))
+            .clickable(onClick = onClick)
+            .padding(horizontal = Dimens.itemGap),
+    ) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = pillScale
+                    scaleY = pillScale
+                }
+                .background(color = pillColor, shape = RoundedCornerShape(50))
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.padding(2.dp),
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
@@ -303,8 +449,11 @@ private fun NavHostController.navigateToRoute(destinationId: String) {
 private fun isTopLevelRoute(route: String): Boolean =
     route == Routes.EXPLORE ||
         route == Routes.PROFILE ||
-        route == Routes.GUIDES ||
+        route == Routes.SEARCH ||
         route.startsWith(Routes.ROUTE_BASE)
 
 private const val FADE_MILLIS = 180
 private const val FADE_EXIT_MILLIS = 120
+
+/** Desenfoque del contenedor de fondo tras el modal: única excepción permitida. */
+private val BACKGROUND_BLUR = 16.dp

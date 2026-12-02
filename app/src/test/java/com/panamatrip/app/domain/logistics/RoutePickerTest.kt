@@ -76,6 +76,33 @@ class RoutePickerTest {
         assertEquals(1, picks.size)
     }
 
+    @Test
+    fun `radio sin limite muestra todos ordenados por cercania`() {
+        val picks = RoutePicker.select(
+            destinations = listOf(farDestination(), nearDestination(), boqueteDestination()),
+            origin = origin,
+            query = "",
+            radiusKm = null,
+        )
+
+        assertEquals(3, picks.size)
+        assertTrue(picks.all { it.withinRadius })
+        assertTrue(picks[0].distanceMeters <= picks[1].distanceMeters)
+        assertTrue(picks[1].distanceMeters <= picks[2].distanceMeters)
+    }
+
+    @Test
+    fun `radio sin limite con busqueda sigue encontrando fuera del area`() {
+        val picks = RoutePicker.select(
+            destinations = listOf(boqueteDestination()),
+            origin = origin,
+            query = "boquete",
+            radiusKm = null,
+        )
+
+        assertEquals(listOf("boquete"), picks.map { it.destination.id })
+    }
+
     private fun nearDestination(): Destination = destination(
         id = "near",
         name = "Cerro Picacho",
