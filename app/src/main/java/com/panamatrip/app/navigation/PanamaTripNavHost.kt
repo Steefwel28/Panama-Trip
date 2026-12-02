@@ -1,9 +1,13 @@
 package com.panamatrip.app.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
@@ -64,6 +68,7 @@ import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.features.destinationdetail.ui.DestinationDetailRoute
 import com.panamatrip.app.features.directory.ui.DirectoryRoute
 import com.panamatrip.app.features.explore.ui.ExploreRoute
+import com.panamatrip.app.features.explore.ui.PostDetailRoute
 import com.panamatrip.app.features.guides.ui.GuidesRoute
 import com.panamatrip.app.features.postcomposer.ui.PostComposerRoute
 import com.panamatrip.app.features.profile.ui.ProfileRoute
@@ -89,6 +94,8 @@ object Routes {
     const val ROUTE = "route?destinationId={destinationId}"
     const val ROUTE_BASE = "route"
     const val DESTINATION_DETAIL = "destination/{destinationId}"
+    const val POST_DETAIL = "post/{postId}"
+    const val ARG_POST_ID = "postId"
     const val TRACK_RECORDER = "recorder?destinationId={destinationId}"
     const val TRACK_RECORDER_BASE = "recorder"
     const val POST_COMPOSER = "composer"
@@ -106,6 +113,8 @@ object Routes {
     const val ARG_DESTINATION_ID = "destinationId"
 
     fun destination(destinationId: String): String = "destination/$destinationId"
+
+    fun post(postId: String): String = "post/$postId"
 
     fun route(destinationId: String): String = "$ROUTE_BASE?$ARG_DESTINATION_ID=$destinationId"
 
@@ -184,16 +193,29 @@ fun PanamaTripApp(container: AppContainer) {
                             ) + fadeOut(animationSpec = tween(FADE_EXIT_MILLIS))
                         },
                     ) {
-                        composable(Routes.EXPLORE) {
+                        composable(
+                            route = Routes.EXPLORE,
+                            enterTransition = { TabEnter },
+                            exitTransition = { TabExit },
+                            popEnterTransition = { TabEnter },
+                            popExitTransition = { TabExit },
+                        ) {
                             ExploreRoute(
                                 container = container,
                                 onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                                onOpenPost = { id -> navController.navigate(Routes.post(id)) },
                                 onPlanRoute = { id -> navController.navigateToRoute(id) },
                                 onOpenRecorder = { navController.navigate(Routes.trackRecorder()) },
                                 onNewPost = { navController.navigate(Routes.POST_COMPOSER) },
                             )
                         }
-                        composable(Routes.SEARCH) {
+                        composable(
+                            route = Routes.SEARCH,
+                            enterTransition = { TabEnter },
+                            exitTransition = { TabExit },
+                            popEnterTransition = { TabEnter },
+                            popExitTransition = { TabExit },
+                        ) {
                             SearchRoute(
                                 container = container,
                                 onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
@@ -213,7 +235,25 @@ fun PanamaTripApp(container: AppContainer) {
                             )
                         }
                         composable(
+                            route = Routes.POST_DETAIL,
+                            arguments = listOf(
+                                navArgument(Routes.ARG_POST_ID) { type = NavType.StringType },
+                            ),
+                        ) {
+                            PostDetailRoute(
+                                container = container,
+                                postId = it.arguments?.getString(Routes.ARG_POST_ID).orEmpty(),
+                                onBack = { navController.popBackStack() },
+                                onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                                onPlanRoute = { id -> navController.navigateToRoute(id) },
+                            )
+                        }
+                        composable(
                             route = Routes.ROUTE,
+                            enterTransition = { TabEnter },
+                            exitTransition = { TabExit },
+                            popEnterTransition = { TabEnter },
+                            popExitTransition = { TabExit },
                             arguments = listOf(
                                 navArgument(Routes.ARG_DESTINATION_ID) {
                                     type = NavType.StringType
@@ -253,7 +293,13 @@ fun PanamaTripApp(container: AppContainer) {
                                 onBack = { navController.popBackStack() },
                             )
                         }
-                        composable(Routes.PROFILE) {
+                        composable(
+                            route = Routes.PROFILE,
+                            enterTransition = { TabEnter },
+                            exitTransition = { TabExit },
+                            popEnterTransition = { TabEnter },
+                            popExitTransition = { TabExit },
+                        ) {
                             ProfileRoute(
                                 container = container,
                                 onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
@@ -454,6 +500,21 @@ private fun isTopLevelRoute(route: String): Boolean =
 
 private const val FADE_MILLIS = 180
 private const val FADE_EXIT_MILLIS = 120
+
+// Microinteracción de pestañas (ui-moments «Leaf Tabs»): el cambio entre
+// Inicio, Mi Ruta, Buscar y Perfil escala y desvanece con muelle suave;
+// el slide lateral queda reservado a la pila de detalle (destinos, posts).
+private val TabEnter: EnterTransition = scaleIn(
+    animationSpec = PanamaMotion.spatial(),
+    initialScale = TAB_SCALE,
+) + fadeIn(animationSpec = tween(FADE_MILLIS))
+
+private val TabExit: ExitTransition = scaleOut(
+    animationSpec = PanamaMotion.spatial(),
+    targetScale = TAB_SCALE,
+) + fadeOut(animationSpec = tween(FADE_EXIT_MILLIS))
+
+private const val TAB_SCALE = 0.96f
 
 /** Desenfoque del contenedor de fondo tras el modal: única excepción permitida. */
 private val BACKGROUND_BLUR = 16.dp

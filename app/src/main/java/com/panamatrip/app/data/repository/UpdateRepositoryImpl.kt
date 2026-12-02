@@ -4,12 +4,12 @@ import com.panamatrip.app.core.datastore.PreferencesStore
 import com.panamatrip.app.core.datastore.UpdateInfo
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.data.update.ReleaseDataSource
-import com.panamatrip.app.domain.update.RemoteRelease
+import com.panamatrip.app.data.update.ReleaseFetchResult
 import com.panamatrip.app.domain.update.VersionComparator
+import com.panamatrip.app.domain.repository.UpdateCheckOutcome
 import com.panamatrip.app.domain.repository.UpdateRepository
 import com.panamatrip.app.domain.repository.UpdateStatus
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
@@ -29,27 +29,38 @@ class UpdateRepositoryImpl(
     }
 
     /**
-     * Consulta GitHub y cachea el resultado. Un fallo de red NO borra el
-     * caché anterior: solo refresca la marca de tiempo para que Configuración
-     * pueda mostrar «última verificación: hace X» con el dato más fresco
-     * que haya sobrevivido.
+     * Consulta GitHub y cachea el resultado:
+     * - Con respuesta: refresca el caché completo.
+     * - Con red pero fallo (403/429, 404 o error): solo refresca la marca
+     *   de tiempo para mostrar «última verificación» honesta.
+     * - Sin red: no toca nada; el estado previo sobrevive intacto.
      */
-    override suspend fun checkForUpdates(): UpdateStatus {
-        val release: RemoteRelease? = dataSource.fetchLatest()
-        if (release == null) {
-            preferencesStore.recordFailedUpdateCheck(clock())
-        } else {
-            preferencesStore.recordUpdateCheck(
-                UpdateInfo(
-                    latestVersion = release.tag,
-                    notes = release.notes,
-                    htmlUrl = release.htmlUrl,
-                    checkedAtEpochMillis = clock(),
-                    checkSucceeded = true,
-                ),
-            )
+    override suspend fun checkForUpdates(): UpdateCheckOutcome {
+        return when (val result = dataSource.fetchLatest()) {
+            is ReleaseFetchResult.Success -> {
+                preferencesStore.recordUpdateCheck(
+                    UpdateInfo(
+                        latestVersion = result.release.tag,
+                        notes = result.release.notes,
+                        htmlUrl = result.release.htmlUrl,
+                        checkedAtEpochMillis = clock(),
+                        checkSucceeded = true,
+                    ),
+                )
+                UpdateCheckOutcome.CHECK_COMPLETED
+            }
+            ReleaseFetchResult.NoNetwork -> UpdateCheckOutcome.NO_NETWORK
+            ReleaseFetchResult.RateLimited -> {
+                preferencesStore.recordFailedUpdateCheck(clock())
+                UpdateCheckOutcome.RATE_LIMITED
+            }
+            ReleaseFetchResult.NotFound,
+            ReleaseFetchResult.Error,
+            -> {
+                preferencesStore.recordFailedUpdateCheck(clock())
+                UpdateCheckOutcome.CHECK_FAILED
+            }
         }
-        return preferencesStore.preferences.first().toStatus()
     }
 
     override suspend fun dismissUpdate(version: String) {

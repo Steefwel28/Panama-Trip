@@ -1,7 +1,10 @@
 package com.panamatrip.app.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -16,15 +19,24 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Acción principal de pantalla: una sola por vista. */
 @Composable
@@ -105,19 +117,63 @@ fun SocialAction(
         animationSpec = PanamaMotion.bouncy(),
         label = "socialActionScale",
     )
+    // Like Burst: al marcar, partículas radiales + un pop elástico único.
+    var hasBurst by remember { mutableStateOf(false) }
+    val burst = remember { Animatable(initialValue = BURST_DONE) }
+    LaunchedEffect(selected) {
+        if (selected && hasBurst) {
+            burst.snapTo(0f)
+            burst.animateTo(
+                targetValue = BURST_DONE,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+        hasBurst = true
+    }
+    val pop = if (burst.value < BURST_DONE) {
+        1f + (sin(PI * burst.value) * BURST_POP).toFloat()
+    } else {
+        1f
+    }
+
     Row(
         modifier = modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClick) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.drawBehind {
+                if (burst.value < BURST_DONE) {
+                    val progress = burst.value
+                    val radius = size.minDimension / 2f * (1f + progress * BURST_SPREAD)
+                    val alpha = (1f - progress).coerceIn(0f, 1f)
+                    val dot = with(density) { BURST_DOT_RADIUS_DP.dp.toPx() } * (1f - progress / 2f)
+                    repeat(BURST_DOTS) { index ->
+                        val angle = (2.0 * PI / BURST_DOTS) * index
+                        drawCircle(
+                            color = tint,
+                            radius = dot,
+                            alpha = alpha,
+                            center = center + Offset(
+                                x = (cos(angle) * radius).toFloat(),
+                                y = (sin(angle) * radius).toFloat(),
+                            ),
+                        )
+                    }
+                }
+            },
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 modifier = Modifier
                     .size(24.dp)
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        scaleX = scale * pop
+                        scaleY = scale * pop
                     },
                 tint = tint,
             )
@@ -133,3 +189,9 @@ fun SocialAction(
         }
     }
 }
+
+private const val BURST_DONE = 1f
+private const val BURST_DOTS = 8
+private const val BURST_POP = 0.35f
+private const val BURST_SPREAD = 0.9f
+private const val BURST_DOT_RADIUS_DP = 2.5f

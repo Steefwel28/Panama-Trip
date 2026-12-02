@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.map
  */
 enum class ThemeMode { LIGHT, NIGHT, SYSTEM }
 
+/** Estilo de emojis del sistema de diseño: el nativo del teléfono o Noto 3D. */
+enum class EmojiStyle { SYSTEM, NOTO_3D }
+
 /**
  * Última verificación de actualizaciones cacheada: sobrevive sin señal y
  * alimenta el bloque «Actualizar» de Configuración y el modal de novedades.
@@ -65,6 +68,8 @@ data class UserPreferences(
     val weightKg: Int? = null,
     val bloodType: BloodType? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** Estilo de emojis; Noto 3D se descarga bajo demanda con respaldo nativo. */
+    val emojiStyle: EmojiStyle = EmojiStyle.SYSTEM,
     /** Última verificación de versiones; nulo = nunca se ha comprobado. */
     val updateInfo: UpdateInfo? = null,
     /** Versión del modal «Más tarde»: no vuelve a molestar para esa versión. */
@@ -112,6 +117,9 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             themeMode = prefs[KEY_THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
+            emojiStyle = prefs[KEY_EMOJI_STYLE]
+                ?.let { runCatching { EmojiStyle.valueOf(it) }.getOrNull() }
+                ?: EmojiStyle.SYSTEM,
             updateInfo = readUpdateInfo(prefs),
             dismissedUpdateVersion = prefs[KEY_DISMISSED_UPDATE],
         )
@@ -274,6 +282,10 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs -> prefs[KEY_THEME_MODE] = mode.name }
     }
 
+    suspend fun setEmojiStyle(style: EmojiStyle) {
+        dataStore.edit { prefs -> prefs[KEY_EMOJI_STYLE] = style.name }
+    }
+
     /** Cachea el resultado de la última verificación de actualizaciones. */
     suspend fun recordUpdateCheck(info: UpdateInfo) {
         dataStore.edit { prefs ->
@@ -346,6 +358,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_WEIGHT_KG = intPreferencesKey("weight_kg")
         val KEY_BLOOD_TYPE = stringPreferencesKey("blood_type")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_EMOJI_STYLE = stringPreferencesKey("emoji_style")
         val KEY_UPDATE_LATEST = stringPreferencesKey("update_latest_version")
         val KEY_UPDATE_NOTES = stringPreferencesKey("update_notes")
         val KEY_UPDATE_URL = stringPreferencesKey("update_url")

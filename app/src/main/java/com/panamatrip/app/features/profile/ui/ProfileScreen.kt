@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -136,15 +137,16 @@ fun ProfileRoute(
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
     val editState by viewModel.editState.collectAsStateWithLifecycle()
+    val cropRequest by viewModel.cropRequest.collectAsStateWithLifecycle()
     val snackbarHost = com.panamatrip.app.core.ui.LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri: Uri? -> uri?.let(viewModel::setAvatar) }
+    ) { uri: Uri? -> uri?.let(viewModel::beginAvatarCrop) }
     val bannerPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri: Uri? -> uri?.let(viewModel::setBanner) }
+    ) { uri: Uri? -> uri?.let(viewModel::beginBannerCrop) }
 
     ProfileScreen(
         state = state,
@@ -192,6 +194,16 @@ fun ProfileRoute(
             )
         },
     )
+
+    // Encuadre a pantalla completa tras elegir avatar o fondo.
+    cropRequest?.let { request ->
+        ImageCropSheet(
+            request = request,
+            decoder = { uri -> container.imageCropper.decodePreview(uri) },
+            onConfirm = viewModel::confirmCrop,
+            onCancel = viewModel::cancelCrop,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -246,10 +258,6 @@ fun ProfileScreen(
         ProfileHeader(
             content = content,
             onOpenMenu = { showMenu = true },
-            onEditProfile = {
-                haptics.toggle(on = true)
-                showEditProfile = true
-            },
             onPickBanner = onPickBanner,
         )
 
@@ -265,6 +273,10 @@ fun ProfileScreen(
             is ProfileUiState.Content -> {
                 IdentityBlock(
                     content = state,
+                    onPickAvatar = {
+                        haptics.toggle(on = true)
+                        onPickAvatar()
+                    },
                     onEditProfile = {
                         haptics.toggle(on = true)
                         showEditProfile = true
@@ -316,7 +328,16 @@ fun ProfileScreen(
                                     animationSpec = PanamaMotion.spatial<IntOffset>(),
                                     initialOffsetX = { it / 12 },
                                 )
-                            ).togetherWith(fadeOut(animationSpec = tween(FADE_EXIT_MILLIS)))
+                            ).togetherWith(
+                                fadeOut(animationSpec = tween(FADE_EXIT_MILLIS)) +
+                                    // El contenido saliente también se desliza:
+                                    // sin este slide la pestaña vieja se desvanecía
+                                    // clavada en su sitio («se quedaba pegada»).
+                                    slideOutHorizontally(
+                                        animationSpec = PanamaMotion.spatial<IntOffset>(),
+                                        targetOffsetX = { it / 12 },
+                                    )
+                            )
                     },
                     label = "profile-tabs",
                 ) { tab ->
@@ -360,6 +381,11 @@ fun ProfileScreen(
     }
     if (showMenu) {
         MenuSheet(
+            onEditProfile = {
+                showMenu = false
+                haptics.toggle(on = true)
+                showEditProfile = true
+            },
             onOpenDirectory = {
                 showMenu = false
                 onOpenDirectory()
@@ -416,15 +442,15 @@ fun ProfileScreen(
 }
 
 /**
- * Banner superior a sangre con degradado oscuro sutil: lápiz a la izquierda
- * (editar perfil) y menú ☰ arriba a la derecha. El @handle ya no vive aquí:
- * se muestra debajo del nombre en el bloque de identidad.
+ * Banner superior a sangre con degradado oscuro sutil: el lápiz a la
+ * izquierda cambia ÚNICAMENTE el fondo (abre el picker y el encuadre) y el
+ * menú ☰ vive arriba a la derecha. El @handle no vive aquí: se muestra
+ * debajo del nombre en el bloque de identidad.
  */
 @Composable
 private fun ProfileHeader(
     content: ProfileUiState.Content?,
     onOpenMenu: () -> Unit,
-    onEditProfile: () -> Unit,
     onPickBanner: () -> Unit,
 ) {
     Box(
@@ -455,7 +481,7 @@ private fun ProfileHeader(
                 ),
         )
         IconButton(
-            onClick = onEditProfile,
+            onClick = onPickBanner,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
@@ -463,7 +489,7 @@ private fun ProfileHeader(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Edit,
-                contentDescription = stringResource(R.string.profile_edit_identity),
+                contentDescription = stringResource(R.string.profile_banner_edit),
                 tint = Color.White,
             )
         }
@@ -484,13 +510,15 @@ private fun ProfileHeader(
 }
 
 /**
- * Bloque de identidad estilo Instagram: avatar con lápiz de edición, nombre,
- * @handle debajo a la izquierda y bio. En modo invitado, una cápsula clara
- * con la opción de iniciar sesión o gestionar la cuenta local.
+ * Bloque de identidad estilo Instagram: avatar con lápiz que cambia
+ * ÚNICAMENTE la foto de perfil (picker + encuadre), nombre, @handle debajo
+ * a la izquierda y bio. En modo invitado, una cápsula clara con la opción
+ * de iniciar sesión o gestionar la cuenta local.
  */
 @Composable
 private fun IdentityBlock(
     content: ProfileUiState.Content,
+    onPickAvatar: () -> Unit,
     onEditProfile: () -> Unit,
     onSocialHint: () -> Unit,
 ) {
@@ -517,12 +545,12 @@ private fun IdentityBlock(
                         .clip(CircleShape),
                 )
                 FilledIconButton(
-                    onClick = onEditProfile,
+                    onClick = onPickAvatar,
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.profile_edit_identity),
+                        contentDescription = stringResource(R.string.profile_avatar_edit),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1520,6 +1548,7 @@ private fun OdometerSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MenuSheet(
+    onEditProfile: () -> Unit,
     onOpenDirectory: () -> Unit,
     onOpenGuides: () -> Unit,
     onOpenSaved: () -> Unit,
@@ -1548,6 +1577,18 @@ private fun MenuSheet(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            OutlinedButton(
+                onClick = onEditProfile,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.profile_edit_title))
+            }
             OutlinedButton(
                 onClick = onOpenDirectory,
                 modifier = Modifier.fillMaxWidth(),

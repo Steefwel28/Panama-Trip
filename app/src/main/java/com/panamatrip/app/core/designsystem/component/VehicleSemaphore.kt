@@ -1,5 +1,8 @@
 package com.panamatrip.app.core.designsystem.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,13 +13,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -28,6 +38,7 @@ import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.VehicleAccessSummary
 import com.panamatrip.app.domain.model.VehicleType
+import kotlinx.coroutines.delay
 
 @Composable
 fun accessStatusColor(status: AccessStatus): Color = when (status) {
@@ -146,7 +157,66 @@ fun StarRating(
     }
 }
 
+/**
+ * Entrada táctil de estrellas (1 a 5) con pop elástico escalonado, estilo
+ * «Pebble Rating»: cada estrella salta en cascada al fijar la calificación.
+ */
+@Composable
+fun RatingInput(
+    rating: Int?,
+    onRate: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(RATING_INPUT_GAP),
+    ) {
+        repeat(MAX_RATING) { index ->
+            val starValue = index + 1
+            val selected = rating != null && starValue <= rating
+            val pop = remember { Animatable(initialValue = 1f) }
+            LaunchedEffect(rating) {
+                if (selected) {
+                    pop.snapTo(0.4f)
+                    delay(index * RATING_STAGGER_MILLIS)
+                    pop.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    )
+                }
+            }
+            IconButton(
+                onClick = { onRate(starValue) },
+                modifier = Modifier.size(RATING_INPUT_TOUCH_TARGET.dp),
+            ) {
+                Icon(
+                    imageVector = if (selected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = null,
+                    tint = if (selected) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    modifier = Modifier
+                        .size(RATING_INPUT_STAR_SIZE)
+                        .graphicsLayer {
+                            scaleX = pop.value
+                            scaleY = pop.value
+                        },
+                )
+            }
+        }
+    }
+}
+
 private const val MAX_RATING = 5
+private val RATING_INPUT_GAP = 2.dp
+private val RATING_INPUT_STAR_SIZE = 28.dp
+private const val RATING_INPUT_TOUCH_TARGET = 44
+private const val RATING_STAGGER_MILLIS = 50L
 
 @Composable
 fun VehicleAccessDots(

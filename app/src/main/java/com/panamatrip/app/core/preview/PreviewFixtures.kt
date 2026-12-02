@@ -14,6 +14,7 @@ import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.GuideLanguage
 import com.panamatrip.app.domain.model.LocalGuide
+import com.panamatrip.app.domain.model.PostComment
 import com.panamatrip.app.domain.model.SavedCollection
 import com.panamatrip.app.domain.model.VehicleAccessSummary
 import com.panamatrip.app.domain.model.VehicleType
@@ -22,6 +23,7 @@ import com.panamatrip.app.domain.ranking.VehicleTrafficLight
 import com.panamatrip.app.features.destinationdetail.ui.DestinationDetailUiState
 import com.panamatrip.app.features.explore.ui.ExploreUiState
 import com.panamatrip.app.features.explore.ui.FeedPostUi
+import com.panamatrip.app.features.explore.ui.PostDetailViewModel
 import com.panamatrip.app.features.guides.ui.GuideDestinationFilterUi
 import com.panamatrip.app.features.guides.ui.GuidesUiState
 import com.panamatrip.app.features.routeplan.ui.DepartureWindow
@@ -149,6 +151,25 @@ object PreviewFixtures {
             SeedCatalog.reviews.first { seed -> seed.id == it.id }.destinationId == destinations.first().id
         },
     )
+
+    fun postDetailState(): PostDetailViewModel.UiState.Content {
+        val post = posts.first()
+        return PostDetailViewModel.UiState.Content(
+            post = post,
+            comments = SeedCatalog.comments
+                .filter { it.postId == post.id }
+                .map { seed ->
+                    PostComment(
+                        id = seed.id,
+                        authorName = seed.authorName,
+                        body = seed.body,
+                        terrainStatus = seed.terrainStatus,
+                        createdAt = System.currentTimeMillis() - seed.daysAgo * DAY_MILLIS,
+                    )
+                },
+            myRating = 4,
+        )
+    }
 
     fun savedState(): SavedUiState.Content = SavedUiState.Content(
         collections = collections.map { collection ->

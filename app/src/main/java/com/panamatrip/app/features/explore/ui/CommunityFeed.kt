@@ -67,7 +67,7 @@ fun CommunityFeed(
     onOpenComments: (String) -> Unit,
     onOpenSaveSheet: (String) -> Unit,
     onPlanRoute: (Destination) -> Unit,
-    onOpenDestination: (String) -> Unit,
+    onOpenPost: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (posts.isEmpty()) {
@@ -92,7 +92,7 @@ fun CommunityFeed(
                 onOpenComments = onOpenComments,
                 onOpenSaveSheet = onOpenSaveSheet,
                 onPlanRoute = onPlanRoute,
-                onOpenDestination = onOpenDestination,
+                onOpenPost = onOpenPost,
             )
         }
     }
@@ -105,11 +105,11 @@ private fun CommunityPostCard(
     onOpenComments: (String) -> Unit,
     onOpenSaveSheet: (String) -> Unit,
     onPlanRoute: (Destination) -> Unit,
-    onOpenDestination: (String) -> Unit,
+    onOpenPost: (String) -> Unit,
 ) {
     val post = item.post
     val destination = post.destination
-    val openDetailLabel = stringResource(R.string.action_open_detail)
+    val openDetailLabel = stringResource(R.string.action_open_post)
     val haptics = rememberPanamaHaptics()
 
     Column(
@@ -121,7 +121,10 @@ private fun CommunityPostCard(
             post = post,
             contentDescription = stringResource(R.string.photo_of, destination.name),
             onClickLabel = openDetailLabel,
-            onOpenDetail = { onOpenDestination(destination.id) },
+            onOpenDetail = {
+                haptics.segment()
+                onOpenPost(post.id)
+            },
         ) {
             Row(
                 modifier = Modifier
@@ -340,7 +343,7 @@ private fun PostMediaHero(
 }
 
 @Composable
-private fun AuthorBadge(initials: String) {
+fun AuthorBadge(initials: String) {
     Box(
         modifier = Modifier
             .size(36.dp)

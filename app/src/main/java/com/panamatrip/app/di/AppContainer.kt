@@ -15,6 +15,7 @@ import com.panamatrip.app.data.repository.CommunityRepositoryImpl
 import com.panamatrip.app.data.repository.DestinationRepositoryImpl
 import com.panamatrip.app.data.repository.GuideRepositoryImpl
 import com.panamatrip.app.data.repository.RoomLocalDataWiper
+import com.panamatrip.app.data.photo.ImageCropper
 import com.panamatrip.app.data.photo.PhotoInspector
 import com.panamatrip.app.data.photo.RecentMediaScanner
 import com.panamatrip.app.data.repository.PreferencesRepositoryImpl
@@ -54,6 +55,7 @@ class AppContainer(context: Context) {
 
     val destinationRepository: DestinationRepository by lazy {
         DestinationRepositoryImpl(
+            database = database,
             destinationDao = database.destinationDao(),
             vehicleReportDao = database.vehicleReportDao(),
             signalReportDao = database.signalReportDao(),
@@ -127,8 +129,13 @@ class AppContainer(context: Context) {
     }
 
     val photoInspector: PhotoInspector by lazy { PhotoInspector(appContext) }
+    val imageCropper: ImageCropper by lazy { ImageCropper(appContext) }
 
     val recentMediaScanner: RecentMediaScanner by lazy { RecentMediaScanner(appContext) }
+
+    val emojiFontStore: com.panamatrip.app.data.emoji.NotoEmojiFontStore by lazy {
+        com.panamatrip.app.data.emoji.NotoEmojiFontStore(appContext)
+    }
 
     val locationProvider: DeviceLocationProvider by lazy { DeviceLocationProvider(appContext) }
 

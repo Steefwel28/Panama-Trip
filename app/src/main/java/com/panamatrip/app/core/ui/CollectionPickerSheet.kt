@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.panamatrip.app.R
+import com.panamatrip.app.core.designsystem.component.EmojiText
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.theme.Dimens
@@ -108,7 +109,7 @@ fun CollectionPickerSheet(
                         modifier = Modifier.padding(Dimens.itemGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(text = choice.symbol, style = MaterialTheme.typography.titleLarge)
+                        EmojiText(text = choice.symbol, style = MaterialTheme.typography.titleLarge)
                         Spacer(modifier = Modifier.width(Dimens.tightGap))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

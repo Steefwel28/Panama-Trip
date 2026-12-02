@@ -15,6 +15,7 @@ import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.ranking.VehicleReportFreshness
 import com.panamatrip.app.domain.ranking.VehicleTrafficLight
 import com.panamatrip.app.domain.repository.DestinationRepository
+import androidx.room.withTransaction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -22,10 +23,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 
 class DestinationRepositoryImpl(
+    private val database: com.panamatrip.app.core.database.PanamaTripDatabase,
     private val destinationDao: DestinationDao,
     private val vehicleReportDao: VehicleReportDao,
     private val signalReportDao: SignalReportDao,
     private val reviewDao: ReviewDao,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : DestinationRepository {
 
     override fun observeDestinations(): Flow<List<Destination>> = combine(
@@ -78,6 +81,40 @@ class DestinationRepositoryImpl(
     override fun observeReviews(destinationId: String): Flow<List<DestinationReview>> =
         reviewDao.observeForDestination(destinationId).map { reviews -> reviews.map { it.toDomain() } }
 
+    override suspend fun rateDestination(
+        destinationId: String,
+        rating: Int,
+        authorName: String,
+        authorRole: String,
+    ) {
+        require(rating in MIN_RATING..MAX_RATING) { "La calificación debe ir de 1 a 5 estrellas" }
+        // Escritura atómica: validar destino + buscar reseña previa + reemplazar.
+        database.withTransaction {
+            val destination = destinationDao.getById(destinationId) ?: return@withTransaction
+            val existing = reviewDao.findForAuthor(destinationId, authorName)
+            val now = clock()
+            val visitDate = java.time.Instant.ofEpochMilli(now)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+            reviewDao.insert(
+                com.panamatrip.app.core.database.entity.ReviewEntity(
+                    id = existing?.id ?: "review-${java.util.UUID.randomUUID()}",
+                    destinationId = destination.id,
+                    authorName = authorName,
+                    authorRole = authorRole,
+                    rating = rating,
+                    body = existing?.body.orEmpty(),
+                    visitLabel = existing?.visitLabel
+                        ?: com.panamatrip.app.core.designsystem.labels.monthYearLabel(
+                            visitDate.monthValue,
+                            visitDate.year,
+                        ),
+                    createdAt = now,
+                ),
+            )
+        }
+    }
+
     /**
      * Emite cada minuto para que la caducidad de 48 h sea en vivo: un reporte
      * deja de pesar en el semáforo sin reiniciar la app.
@@ -91,5 +128,7 @@ class DestinationRepositoryImpl(
 
     private companion object {
         const val EXPIRY_TICK_MILLIS = 60_000L
+        const val MIN_RATING = 1
+        const val MAX_RATING = 5
     }
 }

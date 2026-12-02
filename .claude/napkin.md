@@ -27,6 +27,10 @@
    Do instead: fakes en memoria por repositorio + `backgroundScope.launch(UnconfinedTestDispatcher(testScheduler))` para activar `stateIn(WhileSubscribed)`.
 10. **[2026-12-02] Cambiar la firma de una pantalla rompe `core/preview/ScreenPreviews.kt`**
    Do instead: al agregar callbacks a pantallas (`onOpenAllGuides`, pickers, hojas), actualizar previews y `PreviewFixtures` en el mismo cambio o `compileDebugKotlin` falla ahí primero.
+11. **[2026-12-02] Iconos Material = propiedades de extensión: importar `androidx.compose.material.icons.rounded.Star`**
+    Do instead: referencia `Icons.Rounded.Star` tras el import; jamás FQN inline.
+12. **[2026-12-02] MutableStateFlow privado + StateFlow público con el MISMO nombre no compila (ambigüedad)**
+    Do instead: renombrar el privado (`pendingX`) y exponer `val x: StateFlow<...> = pendingX`.
 
 ## Shell & Command Reliability
 1. **[2026-11-24] Salida de Gradle en PowerShell marca "NativeCommandError" aunque compile**
@@ -55,6 +59,12 @@
    Do instead: al cerrar la grabación navega a `composer?trackId=...` (solo IDs en la ruta); `PostComposerViewModel` escanea MediaStore entre `startedAtEpochMillis` y `finishedAtEpochMillis` con `RecentMediaScanner` y enlaza la ruta.
 9. **[2026-11-26] Room v6 añade `movilSignal`/`tigoSignal` a `destinations`**
    Do instead: columnas `TEXT NOT NULL DEFAULT 'MEDIUM'` en `MIGRATION_5_6`; la cobertura se pinta en cápsulas separadas +Móvil/Tigo y los reportes de acceso caducan a las 48 h con ticker de 60 s.
+10. **[2026-12-02] El peaje Arraijan-La Chorrera ya no existe (2019): solo Colon es peaje real del istmo**
+    Do instead: `TollCatalog.segmentsFor` devuelve caseta solo para "Colon"; toda ruta a Panama Oeste/interior va sin peaje. No reintroducir el segmento sin verificar casetas activas.
+11. **[2026-12-02] Las estrellas del detalle de post son un upsert de `reviews` por autor**
+    Do instead: `DestinationRepository.rateDestination` dentro de `withTransaction` reemplaza la reseña previa del autor (mismo id); el promedio del destino se recalcula reactivo.
+12. **[2026-12-02] Check de updates clasifica su fallo con `ReleaseFetchResult` (NoNetwork/RateLimited/NotFound/Error)**
+    Do instead: sin red NO escribir nada en DataStore; 403/429 y 404 solo refrescan `recordFailedUpdateCheck`. El 403 de la API anonima (60 req/h) es el falso fallo tipico con conexion.
 
 ## User Directives
 1. **[2026-11-24] Material 3 Expressive puro**

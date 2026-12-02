@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.panamatrip.app.core.datastore.EmojiStyle
 import com.panamatrip.app.core.datastore.ThemeMode
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.di.AppContainer
@@ -12,6 +13,7 @@ import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.LocalDataWiper
 import com.panamatrip.app.domain.repository.PreferencesRepository
+import com.panamatrip.app.domain.repository.UpdateCheckOutcome
 import com.panamatrip.app.domain.repository.UpdateRepository
 import com.panamatrip.app.domain.repository.UpdateStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val loading: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val emojiStyle: EmojiStyle = EmojiStyle.SYSTEM,
     val preferredVehicle: VehicleType? = null,
     val preferredFuelType: FuelType? = null,
     val cashAlertsEnabled: Boolean = true,
@@ -44,6 +47,10 @@ class SettingsViewModel(
 
     private val wipeResult = MutableStateFlow<Boolean?>(null)
 
+    /** Aviso del resultado de la última verificación manual; null = sin aviso. */
+    private val pendingUpdateNotice = MutableStateFlow<UpdateCheckOutcome?>(null)
+    val updateNotice: StateFlow<UpdateCheckOutcome?> = pendingUpdateNotice
+
     val state: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
         updateRepository.status,
@@ -52,6 +59,7 @@ class SettingsViewModel(
         SettingsUiState(
             loading = false,
             themeMode = preferences.themeMode,
+            emojiStyle = preferences.emojiStyle,
             preferredVehicle = preferences.preferredVehicle,
             preferredFuelType = preferences.preferredFuelType,
             cashAlertsEnabled = preferences.cashAlertsEnabled,
@@ -68,6 +76,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     }
 
+    fun setEmojiStyle(style: EmojiStyle) {
+        viewModelScope.launch { preferencesRepository.setEmojiStyle(style) }
+    }
+
     fun setPreferredVehicle(vehicle: VehicleType) {
         viewModelScope.launch { preferencesRepository.setPreferredVehicle(vehicle) }
     }
@@ -80,9 +92,18 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setCashAlertsEnabled(enabled) }
     }
 
-    /** Verificación manual desde el bloque Actualizar. */
+    /** Verificación manual desde el bloque Actualizar; avisa si no fue limpia. */
     fun checkForUpdates() {
-        viewModelScope.launch { updateRepository.checkForUpdates() }
+        viewModelScope.launch {
+            val outcome = updateRepository.checkForUpdates()
+            if (outcome != UpdateCheckOutcome.CHECK_COMPLETED) {
+                pendingUpdateNotice.value = outcome
+            }
+        }
+    }
+
+    fun consumeUpdateNotice() {
+        pendingUpdateNotice.value = null
     }
 
     fun dismissUpdate(version: String) {

@@ -6,9 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -16,8 +18,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.panamatrip.app.core.datastore.EmojiStyle
 import com.panamatrip.app.core.datastore.ThemeMode
+import com.panamatrip.app.core.designsystem.component.LocalEmojiFontFamily
 import com.panamatrip.app.core.designsystem.theme.PanamaTripTheme
 import com.panamatrip.app.features.onboarding.ui.OnboardingRoute
 import com.panamatrip.app.features.onboarding.ui.PanamaSplash
@@ -45,38 +51,59 @@ class MainActivity : ComponentActivity() {
                 // Sin datos aún (o «Según sistema»): el SO manda.
                 else -> isSystemInDarkTheme()
             }
-            PanamaTripTheme(darkTheme = darkTheme) {
-                // rememberSaveable: rotar o volver de un diálogo de permisos no
-                // repite el splash; solo un arranque nuevo de Activity lo ve.
-                var showSplash by rememberSaveable { mutableStateOf(true) }
-                LaunchedEffect(Unit) {
-                    if (showSplash) {
-                        // Red de seguridad, no cronómetro: la coreografía completa
-                        // (~4.5 s) o el acto corto (~1.6 s) corren íntegras y solo
-                        // el toque del usuario las salta.
-                        delay(if (fullSplash) SPLASH_WATCHDOG_MILLIS else SHORT_SPLASH_WATCHDOG_MILLIS)
-                        showSplash = false
-                    }
-                }
 
-                when {
-                    showSplash -> PanamaSplash(
-                        onFinished = {
+            // Fuente de emojis Noto 3D bajo demanda: se descarga una sola vez
+            // a filesDir/fonts; sin red o si falla, la familia queda null y
+            // todos los emojis caen al sistema sin cambios visibles.
+            val emojiStyle = preferences?.emojiStyle
+            val emojiFontFile by produceState<java.io.File?>(
+                initialValue = null,
+                key1 = emojiStyle,
+            ) {
+                value = if (emojiStyle == EmojiStyle.NOTO_3D) {
+                    runCatching { container.emojiFontStore.ensureDownloaded() }.getOrNull()
+                } else {
+                    null
+                }
+            }
+            val emojiFamily = remember(emojiFontFile) {
+                emojiFontFile?.let { file -> FontFamily(Font(file)) }
+            }
+
+            PanamaTripTheme(darkTheme = darkTheme) {
+                CompositionLocalProvider(LocalEmojiFontFamily provides emojiFamily) {
+                    // rememberSaveable: rotar o volver de un diálogo de permisos no
+                    // repite el splash; solo un arranque nuevo de Activity lo ve.
+                    var showSplash by rememberSaveable { mutableStateOf(true) }
+                    LaunchedEffect(Unit) {
+                        if (showSplash) {
+                            // Red de seguridad, no cronómetro: la coreografía completa
+                            // (~4.5 s) o el acto corto (~1.6 s) corren íntegras y solo
+                            // el toque del usuario las salta.
+                            delay(if (fullSplash) SPLASH_WATCHDOG_MILLIS else SHORT_SPLASH_WATCHDOG_MILLIS)
                             showSplash = false
-                            // El estreno de esta versión ya se vio: los próximos
-                            // arranques usan el acto corto. `apply()` escribe en
-                            // segundo plano sin bloquear el hilo principal.
-                            splashCache.edit().putString(KEY_LAST_SPLASH_VERSION, container.appVersion).apply()
-                        },
-                        full = fullSplash,
-                    )
-                    // DataStore aún carga: superficie sólida, sin repetir splash.
-                    preferences == null -> Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.surface,
-                    ) {}
-                    preferences?.hasCompletedOnboarding == true -> PanamaTripApp(container)
-                    else -> OnboardingRoute(container)
+                        }
+                    }
+
+                    when {
+                        showSplash -> PanamaSplash(
+                            onFinished = {
+                                showSplash = false
+                                // El estreno de esta versión ya se vio: los próximos
+                                // arranques usan el acto corto. `apply()` escribe en
+                                // segundo plano sin bloquear el hilo principal.
+                                splashCache.edit().putString(KEY_LAST_SPLASH_VERSION, container.appVersion).apply()
+                            },
+                            full = fullSplash,
+                        )
+                        // DataStore aún carga: superficie sólida, sin repetir splash.
+                        preferences == null -> Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.surface,
+                        ) {}
+                        preferences?.hasCompletedOnboarding == true -> PanamaTripApp(container)
+                        else -> OnboardingRoute(container)
+                    }
                 }
             }
         }

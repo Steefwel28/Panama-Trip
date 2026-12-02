@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.panamatrip.app.core.ui.UiError
-import com.panamatrip.app.data.photo.PreparedPhoto
+import com.panamatrip.app.data.photo.ImageCropper
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.CommunityPost
@@ -49,8 +49,8 @@ class ProfileViewModel(
     private val destinationRepository: DestinationRepository,
     private val badgeRepository: BadgeRepository,
     private val localDataWiper: com.panamatrip.app.domain.repository.LocalDataWiper,
-    /** Comprime la imagen elegida a almacenamiento interno; inyectable para tests. */
-    private val photoPreparer: suspend (Uri) -> PreparedPhoto,
+    /** Recorta la imagen elegida a almacenamiento interno; inyectable para tests. */
+    private val imageCropper: suspend (Uri, ImageCropper.Target, ImageCropper.CropWindow) -> String,
     private val guestAuthorName: String,
 ) : ViewModel() {
 
@@ -58,6 +58,10 @@ class ProfileViewModel(
     private val retryTrigger = MutableStateFlow(0)
     /** Borrador de la edición de perfil; se siembra una sola vez desde DataStore. */
     private val editDraft = MutableStateFlow<ProfileEditUiState.Content?>(null)
+
+    /** Encuadre en curso: uri elegida + destino (avatar o fondo). Null = sin recorte. */
+    private val pendingCrop = MutableStateFlow<ImageCropRequest?>(null)
+    val cropRequest: StateFlow<ImageCropRequest?> = pendingCrop
 
     init {
         // Re-siembra idempotente: el conteo de insignias siempre refleja el historial real.
@@ -208,22 +212,40 @@ class ProfileViewModel(
         }
     }
 
-    /** Copia la imagen al almacenamiento interno y la fija como avatar. */
-    fun setAvatar(uri: Uri) {
-        viewModelScope.launch {
-            runCatching {
-                val prepared = photoPreparer(uri)
-                preferencesRepository.setAvatarPath(prepared.fileUri)
-            }
-        }
+    /** Abre el encuadre de la foto de perfil tras elegirla del picker. */
+    fun beginAvatarCrop(uri: Uri) {
+        pendingCrop.value = ImageCropRequest(uri, ImageCropper.Target.AVATAR)
     }
 
-    /** Copia la imagen al almacenamiento interno y la fija como portada. */
-    fun setBanner(uri: Uri) {
+    /** Abre el encuadre del fondo tras elegirlo del picker. */
+    fun beginBannerCrop(uri: Uri) {
+        pendingCrop.value = ImageCropRequest(uri, ImageCropper.Target.BANNER)
+    }
+
+    /** Descarta el encuadre sin tocar la imagen vigente. */
+    fun cancelCrop() {
+        pendingCrop.value = null
+    }
+
+    /**
+     * Aplica el encuadre capturado: recorta a almacenamiento interno y fija
+     * la ruta según el destino; la imagen previa solo se reemplaza si el
+     * recorte sale bien.
+     */
+    fun confirmCrop(window: ImageCropper.CropWindow) {
+        val request = pendingCrop.value ?: return
         viewModelScope.launch {
             runCatching {
-                val prepared = photoPreparer(uri)
-                preferencesRepository.setBannerPath(prepared.fileUri)
+                imageCropper(request.uri, request.target, window)
+            }.onSuccess { path ->
+                if (request.target == ImageCropper.Target.AVATAR) {
+                    preferencesRepository.setAvatarPath(path)
+                } else {
+                    preferencesRepository.setBannerPath(path)
+                }
+                pendingCrop.value = null
+            }.onFailure {
+                pendingCrop.value = null
             }
         }
     }
@@ -310,12 +332,21 @@ class ProfileViewModel(
     private fun com.panamatrip.app.core.datastore.UserPreferences.toEditDraft():
         ProfileEditUiState.Content = ProfileEditUiState.Content(
         name = userName,
-        handle = userHandle,
+        // DataStore persiste el handle con «@»; el campo lo muestra con el
+        // prefijo visual del TextField, así que el borrador viaja sin él
+        // para no duplicar «@@» al reabrir la hoja.
+        handle = userHandle.removePrefix("@"),
         bio = userBio,
         gender = gender,
         heightInput = heightCm?.toString().orEmpty(),
         weightInput = weightKg?.toString().orEmpty(),
         bloodType = bloodType,
+    )
+
+    /** Petición de encuadre activa sobre la imagen elegida del picker. */
+    data class ImageCropRequest(
+        val uri: Uri,
+        val target: ImageCropper.Target,
     )
 
     /** Reparte la afinidad por ecosistema en porciones que suman 1.0. */
@@ -358,7 +389,9 @@ class ProfileViewModel(
                     destinationRepository = container.destinationRepository,
                     badgeRepository = container.badgeRepository,
                     localDataWiper = container.localDataWiper,
-                    photoPreparer = { uri -> container.photoInspector.preparePhoto(uri) },
+                    imageCropper = { uri, target, window ->
+                        container.imageCropper.crop(uri, target, window)
+                    },
                     guestAuthorName = container.guestAuthorName,
                 )
             }

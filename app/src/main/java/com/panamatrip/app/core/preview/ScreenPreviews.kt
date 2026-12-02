@@ -10,6 +10,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.panamatrip.app.core.designsystem.theme.PanamaTripTheme
 import com.panamatrip.app.features.destinationdetail.ui.DestinationDetailScreen
 import com.panamatrip.app.features.explore.ui.ExploreScreen
+import com.panamatrip.app.features.explore.ui.PostDetailScreen
 import com.panamatrip.app.features.guides.ui.GuidesScreen
 import com.panamatrip.app.features.postcomposer.ui.PostComposerScreen
 import com.panamatrip.app.features.routeplan.ui.RoutePlanScreen
@@ -37,6 +38,7 @@ private fun ExplorePreview() {
         state = PreviewFixtures.exploreState(),
         onRetry = {},
         onOpenDestination = {},
+        onOpenPost = {},
         onOpenRecorder = {},
         onNewPost = {},
         onLike = {},
@@ -49,6 +51,37 @@ private fun ExplorePreview() {
         onCreateCollection = { _, _ -> },
         onPlanRoute = {},
     )
+}
+
+@Composable
+private fun PostDetailPreview() {
+    PostDetailScreen(
+        state = PreviewFixtures.postDetailState(),
+        onBack = {},
+        onOpenDestination = {},
+        onPlanRoute = {},
+        onToggleLike = {},
+        onSubmitComment = { _, _ -> },
+        onRate = { _, _ -> },
+    )
+}
+
+@Preview(name = "Detalle de publicación · claro", showBackground = true, widthDp = 412, heightDp = 892)
+@Composable
+private fun PostDetailLightPreview() {
+    PreviewFrame(darkTheme = false) { PostDetailPreview() }
+}
+
+@Preview(
+    name = "Detalle de publicación · oscuro",
+    showBackground = true,
+    widthDp = 412,
+    heightDp = 892,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun PostDetailDarkPreview() {
+    PreviewFrame(darkTheme = true) { PostDetailPreview() }
 }
 
 @Preview(name = "Comunidad · claro", showBackground = true, widthDp = 412, heightDp = 892)

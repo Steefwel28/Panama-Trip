@@ -23,6 +23,7 @@
     <string name="action_save">Guardar</string>
     <string name="action_plan_route">Planificar ruta</string>
     <string name="action_open_detail">Ver ficha del destino</string>
+    <string name="action_open_post">Ver publicación</string>
     <string name="action_back">Volver</string>
     <string name="action_close">Cerrar</string>
     <string name="action_cancel">Cancelar</string>
@@ -395,6 +396,10 @@
     <string name="post_author_role">Expedición comunitaria</string>
     <string name="guest_author_initials">IN</string>
     <string name="post_verified_on_site">Foto verificada en sitio</string>
+    <string name="post_rating_title">Califica tu visita a %1$s</string>
+    <string name="post_rating_hint">Tus estrellas crean la reseña del destino y afinan su promedio.</string>
+    <string name="post_missing_title">Esta publicación ya no está disponible</string>
+    <string name="post_missing_body">Puede que el autor la haya retirado o el destino haya salido del catálogo.</string>
     <string name="post_no_gps_verification">Sin verificación GPS</string>
     <string name="post_outside_radius">Foto fuera del destino</string>
 
@@ -596,6 +601,13 @@
     <string name="profile_edit_title">Editar perfil</string>
     <string name="profile_edit_identity">Editar perfil</string>
     <string name="profile_edit_change_photo">Cambiar foto de perfil</string>
+    <string name="profile_banner_edit">Cambiar fondo</string>
+    <string name="profile_avatar_edit">Cambiar foto de perfil</string>
+    <string name="crop_title_avatar">Encuadra tu foto de perfil</string>
+    <string name="crop_title_banner">Encuadra tu fondo</string>
+    <string name="crop_hint">Mueve y acerca la imagen para encuadrarla antes de guardar.</string>
+    <string name="crop_confirm">Confirmar</string>
+    <string name="crop_cancel">Cancelar</string>
     <string name="profile_edit_name">Nombre</string>
     <string name="profile_edit_handle">Usuario</string>
     <string name="profile_edit_bio">Biografía</string>
@@ -663,6 +675,10 @@
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_night">Noche</string>
     <string name="settings_theme_system">Según sistema</string>
+    <string name="settings_emoji_title">Estilo de emojis</string>
+    <string name="settings_emoji_system">Sistema</string>
+    <string name="settings_emoji_noto">Noto 3D</string>
+    <string name="settings_emoji_body">Noto 3D se descarga una sola vez (~25 MB) bajo demanda y queda en el teléfono; sin red se usa el emoji del sistema.</string>
     <string name="settings_wipe_done">Datos borrados: la app quedó como recién instalada.</string>
     <string name="settings_wipe_failed">No se pudieron borrar todos los datos. Intenta de nuevo.</string>
     <string name="settings_update_title">Actualizar</string>
@@ -676,6 +692,10 @@
     <string name="settings_update_last_check_days">%1$d días</string>
     <string name="settings_update_available">Hay una versión más reciente: v%1$s</string>
     <string name="settings_update_check_action">Buscar actualizaciones</string>
+    <string name="settings_update_notice_completed">Verificación completada.</string>
+    <string name="settings_update_notice_no_network">Sin conexión: se mantiene la última verificación.</string>
+    <string name="settings_update_notice_rate_limited">GitHub limitó las peticiones; espera unos minutos e intenta de nuevo.</string>
+    <string name="settings_update_notice_failed">No se pudo completar la verificación; intenta más tarde.</string>
 
     <!-- v0.7: Modal de actualización -->
     <string name="update_available_title">Nueva versión disponible</string>

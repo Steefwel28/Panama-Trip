@@ -32,21 +32,17 @@ object TollCatalog {
         oneWayCents = 250,
     )
 
-    private val ARRAIJAN_LA_CHORRERA = TollSegment(
-        id = "arraijan-la-chorrera",
-        name = "Autopista Arraiján–La Chorrera",
-        payment = TollPayment.PANAPASS,
-        oneWayCents = 135,
-    )
-
     /**
      * Corredores que conectan la Ciudad de Panamá con cada provincia del
      * catálogo. Si la provincia no exige peaje, la lista queda vacía.
+     *
+     * El peaje de la autopista Arraiján–La Chorrera fue eliminado en 2019
+     * (casetas desmanteladas), por lo que ningún tramo hacia Panamá Oeste
+     * o el interior debe reportar peaje: la única caseta activa del istmo
+     * es la de la Autopista Panamá–Colón, que solo acepta efectivo.
      */
     fun segmentsFor(province: String): List<TollSegment> = when (province) {
         "Colón" -> listOf(PANAMA_COLON)
-        "Panamá Oeste", "Coclé", "Veraguas", "Chiriquí", "Herrera", "Los Santos" ->
-            listOf(ARRAIJAN_LA_CHORRERA)
         else -> emptyList()
     }
 

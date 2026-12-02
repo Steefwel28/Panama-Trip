@@ -104,7 +104,7 @@ class ProfileViewModelTest {
         destinationRepository = FakeDestinationRepository(),
         badgeRepository = badges,
         localDataWiper = wiper,
-        photoPreparer = { error("No se usa en esta prueba") },
+        imageCropper = { _, _, _ -> error("No se usa en esta prueba") },
         guestAuthorName = "Invitado",
     )
 

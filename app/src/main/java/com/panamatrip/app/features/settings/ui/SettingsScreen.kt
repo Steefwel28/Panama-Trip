@@ -35,25 +35,30 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
+import com.panamatrip.app.core.datastore.EmojiStyle
 import com.panamatrip.app.core.datastore.ThemeMode
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.shortLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.repository.UpdateCheckOutcome
 import com.panamatrip.app.domain.repository.UpdateStatus
 import java.util.concurrent.TimeUnit
 
@@ -70,12 +75,25 @@ fun SettingsRoute(
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val updateNotice by viewModel.updateNotice.collectAsStateWithLifecycle()
+    val snackbarHost = LocalSnackbarHostState.current
+    val context = LocalContext.current
+
+    // Aviso honesto del resultado de la verificación manual: sin red no se
+    // fakea nada, se explica que el estado previo sigue vigente.
+    LaunchedEffect(updateNotice) {
+        updateNotice?.let { outcome ->
+            snackbarHost.showSnackbar(context.getString(updateOutcomeTextRes(outcome)))
+            viewModel.consumeUpdateNotice()
+        }
+    }
 
     SettingsScreen(
         state = state,
         appVersion = container.appVersion,
         onBack = onBack,
         onSelectTheme = viewModel::setThemeMode,
+        onSelectEmoji = viewModel::setEmojiStyle,
         onSetPreferredVehicle = viewModel::setPreferredVehicle,
         onSetPreferredFuel = viewModel::setPreferredFuelType,
         onSetCashAlerts = viewModel::setCashAlerts,
@@ -92,6 +110,7 @@ fun SettingsScreen(
     appVersion: String,
     onBack: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
+    onSelectEmoji: (EmojiStyle) -> Unit,
     onSetPreferredVehicle: (VehicleType) -> Unit,
     onSetPreferredFuel: (FuelType) -> Unit,
     onSetCashAlerts: (Boolean) -> Unit,
@@ -165,6 +184,39 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            // ── Estilo de emojis ─────────────────────────────────────────
+            Text(
+                text = stringResource(R.string.settings_emoji_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val emojiStyles = listOf(EmojiStyle.SYSTEM, EmojiStyle.NOTO_3D)
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                emojiStyles.forEachIndexed { index, styleOption ->
+                    SegmentedButton(
+                        selected = state.emojiStyle == styleOption,
+                        onClick = {
+                            haptics.segment()
+                            onSelectEmoji(styleOption)
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, emojiStyles.size),
+                        label = {
+                            Text(
+                                text = when (styleOption) {
+                                    EmojiStyle.SYSTEM -> stringResource(R.string.settings_emoji_system)
+                                    EmojiStyle.NOTO_3D -> stringResource(R.string.settings_emoji_noto)
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_emoji_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             // ── Ruta y combustible ────────────────────────────────────────
             Text(
@@ -504,3 +556,11 @@ private const val LEGAL_PRIVACY = "privacy"
 private const val LEGAL_TERMS = "terms"
 private const val LEGAL_LICENSES = "licenses"
 private const val CONFIRM_WORD = "ELIMINAR"
+
+/** Texto honesto del aviso según el resultado de la verificación manual. */
+private fun updateOutcomeTextRes(outcome: UpdateCheckOutcome): Int = when (outcome) {
+    UpdateCheckOutcome.NO_NETWORK -> R.string.settings_update_notice_no_network
+    UpdateCheckOutcome.RATE_LIMITED -> R.string.settings_update_notice_rate_limited
+    UpdateCheckOutcome.CHECK_FAILED -> R.string.settings_update_notice_failed
+    UpdateCheckOutcome.CHECK_COMPLETED -> R.string.settings_update_notice_completed
+}

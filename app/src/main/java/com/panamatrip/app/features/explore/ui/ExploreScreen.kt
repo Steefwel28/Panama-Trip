@@ -70,6 +70,7 @@ import com.panamatrip.app.domain.model.TerrainStatus
 fun ExploreRoute(
     container: AppContainer,
     onOpenDestination: (String) -> Unit,
+    onOpenPost: (String) -> Unit,
     onPlanRoute: (String) -> Unit,
     onOpenRecorder: () -> Unit,
     onNewPost: () -> Unit,
@@ -98,6 +99,7 @@ fun ExploreRoute(
         state = state,
         onRetry = viewModel::retry,
         onOpenDestination = onOpenDestination,
+        onOpenPost = onOpenPost,
         onOpenRecorder = onOpenRecorder,
         onNewPost = onNewPost,
         onLike = viewModel::toggleLike,
@@ -120,6 +122,7 @@ fun ExploreScreen(
     state: ExploreUiState,
     onRetry: () -> Unit,
     onOpenDestination: (String) -> Unit,
+    onOpenPost: (String) -> Unit,
     onOpenRecorder: () -> Unit,
     onNewPost: () -> Unit,
     onLike: (CommunityPost) -> Unit,
@@ -189,7 +192,7 @@ fun ExploreScreen(
                     onOpenComments = onOpenComments,
                     onOpenSaveSheet = onOpenSaveSheet,
                     onPlanRoute = onPlanRoute,
-                    onOpenDestination = onOpenDestination,
+                    onOpenPost = onOpenPost,
                     modifier = Modifier.weight(1f),
                 )
 

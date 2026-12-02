@@ -133,7 +133,7 @@ fun CommentsSheet(
 }
 
 @Composable
-private fun CommentList(comments: List<PostComment>) {
+fun CommentList(comments: List<PostComment>) {
     if (comments.isEmpty()) {
         Text(
             text = stringResource(R.string.comments_sheet_empty),

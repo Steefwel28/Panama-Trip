@@ -30,12 +30,13 @@ class LogisticsEngineTest {
     }
 
     @Test
-    fun `western destinations use panapass and need no cash`() {
+    fun `western destinations cross no toll booths`() {
         val destination = destinationOf("laguna-san-carlos")
         val plan = LogisticsEngine.plan(input(destination, fuelType = FuelType.GASOLINE_91))
 
-        assertEquals(270, plan.tollRoundTripCents)
+        assertEquals(0, plan.tollRoundTripCents)
         assertEquals(0, plan.cashOnlyRoundTripCents)
+        assertTrue(plan.tollSegments.isEmpty())
         assertTrue(plan.cashOnlyTollSegments.isEmpty())
     }
 

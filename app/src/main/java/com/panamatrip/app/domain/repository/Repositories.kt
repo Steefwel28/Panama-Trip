@@ -26,11 +26,27 @@ interface DestinationRepository {
     fun observeDestinations(): Flow<List<Destination>>
     fun observeDestination(id: String): Flow<Destination?>
     fun observeReviews(destinationId: String): Flow<List<DestinationReview>>
+
+    /**
+     * Califica el destino con 1..5 estrellas creando o actualizando la
+     * reseña del autor; ignora destinos que no existen en el catálogo.
+     */
+    suspend fun rateDestination(
+        destinationId: String,
+        rating: Int,
+        authorName: String,
+        authorRole: String,
+    ) = Unit
 }
 
 interface CommunityRepository {
     fun observePosts(): Flow<List<CommunityPost>>
     fun observeComments(postId: String): Flow<List<PostComment>>
+
+    /** Publicación vigente por id; null si no existe o su destino fue retirado. */
+    fun observePost(postId: String): Flow<CommunityPost?> =
+        observePosts().map { posts -> posts.firstOrNull { it.id == postId } }
+
     suspend fun toggleLike(postId: String)
     suspend fun addComment(
         postId: String,
@@ -95,11 +111,29 @@ sealed interface UpdateStatus {
 interface UpdateRepository {
     val status: Flow<UpdateStatus>
 
-    /** Consulta GitHub y cachea el resultado; nunca lanza: sin señal queda el caché. */
-    suspend fun checkForUpdates(): UpdateStatus
+    /**
+     * Consulta GitHub y cachea el resultado; nunca lanza. Sin señal NO se
+     * toca el caché previo y el resultado lo refleja para avisos honestos.
+     */
+    suspend fun checkForUpdates(): UpdateCheckOutcome
 
     /** «Más tarde» del modal: silencia esa versión concreta. */
     suspend fun dismissUpdate(version: String)
+}
+
+/** Resultado de una verificación manual, para avisos de la UI. */
+enum class UpdateCheckOutcome {
+    /** Hubo respuesta de GitHub y el caché se refrescó. */
+    CHECK_COMPLETED,
+
+    /** Sin red: el estado previo queda intacto, sin marca nueva. */
+    NO_NETWORK,
+
+    /** GitHub API limitó las peticiones anónimas; el caché solo anota el intento. */
+    RATE_LIMITED,
+
+    /** Sin respuesta útil (repo sin releases o error del servidor). */
+    CHECK_FAILED,
 }
 
 interface PreferencesRepository {
@@ -111,6 +145,9 @@ interface PreferencesRepository {
     suspend fun setActiveRoute(destinationId: String?)
     suspend fun setCashAlertsEnabled(enabled: Boolean) = Unit
     suspend fun setThemeMode(mode: com.panamatrip.app.core.datastore.ThemeMode) = Unit
+
+    /** Estilo de emojis del sistema de diseño (Sistema vs. Noto 3D). */
+    suspend fun setEmojiStyle(style: com.panamatrip.app.core.datastore.EmojiStyle) = Unit
 
     /** Cierra onboarding de forma atómica; cancelar nunca marca el flag. */
     suspend fun completeOnboarding(name: String, handle: String, bio: String, guest: Boolean) = Unit

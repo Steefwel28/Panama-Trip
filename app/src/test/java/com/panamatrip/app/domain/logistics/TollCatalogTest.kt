@@ -20,13 +20,20 @@ class TollCatalogTest {
     }
 
     @Test
-    fun `western highway accepts panapass and requires no cash`() {
-        val segments = TollCatalog.segmentsFor("Panamá Oeste")
+    fun `western and interior provinces cross no toll booths`() {
+        val provinces = listOf(
+            "Panamá Oeste",
+            "Coclé",
+            "Veraguas",
+            "Chiriquí",
+            "Herrera",
+            "Los Santos",
+        )
 
-        assertEquals(1, segments.size)
-        assertEquals(TollPayment.PANAPASS, segments.single().payment)
-        assertEquals(270, TollCatalog.roundTripCents(segments))
-        assertEquals(0, TollCatalog.cashOnlyRoundTripCents(segments))
+        provinces.forEach { province ->
+            assertTrue("$province no debe tener peaje", TollCatalog.segmentsFor(province).isEmpty())
+        }
+        assertEquals(0, TollCatalog.roundTripCents(emptyList()))
     }
 
     @Test

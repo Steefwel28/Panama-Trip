@@ -241,8 +241,18 @@ interface ReviewDao {
     @Query("SELECT * FROM reviews WHERE destinationId = :destinationId ORDER BY createdAt DESC")
     fun observeForDestination(destinationId: String): Flow<List<ReviewEntity>>
 
+    /** Reseña vigente del autor en ese destino; sustituir evita duplicados. */
+    @Query(
+        "SELECT * FROM reviews WHERE destinationId = :destinationId " +
+            "AND authorName = :authorName LIMIT 1",
+    )
+    suspend fun findForAuthor(destinationId: String, authorName: String): ReviewEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<ReviewEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(review: ReviewEntity)
 
     @Query("SELECT COUNT(*) FROM reviews")
     suspend fun count(): Int
