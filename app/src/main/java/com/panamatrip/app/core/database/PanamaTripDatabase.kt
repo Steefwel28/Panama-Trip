@@ -269,34 +269,36 @@ abstract class PanamaTripDatabase : RoomDatabase() {
          * v6 → v7: conteo acumulado de insignias (xN) y votos de cobertura móvil
          * en sitio. Los reportes vehiculares ganan un comentario opcional.
          * Tablas y columnas nuevas: ningún dato del usuario se toca.
+         *
+         * `comment` nace con DEFAULT NULL tal como lo declara la entidad y el
+         * schema 7.json: un ALTER sin DEFAULT hacía que Room reventara la
+         * validación post-migración (crash + Loading infinito al actualizar
+         * desde v6). Las sentencias viven aparte y planas para poder probarlas
+         * contra SQLite real en JVM.
          */
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `badge_achievements` (" +
-                        "`badgeId` TEXT NOT NULL, `count` INTEGER NOT NULL, " +
-                        "`lastEarnedEpochMillis` INTEGER NOT NULL, " +
-                        "`isNew` INTEGER NOT NULL DEFAULT 0, " +
-                        "PRIMARY KEY(`badgeId`))",
-                )
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `signal_reports` (" +
-                        "`id` TEXT NOT NULL, `destinationId` TEXT NOT NULL, " +
-                        "`carrier` TEXT NOT NULL, `level` TEXT NOT NULL, " +
-                        "`authorName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
-                        "PRIMARY KEY(`id`))",
-                )
-                db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_signal_reports_destinationId` " +
-                        "ON `signal_reports` (`destinationId`)",
-                )
-                db.execSQL("ALTER TABLE `vehicle_reports` ADD COLUMN `comment` TEXT")
-                db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS `index_destinations_province` " +
-                        "ON `destinations` (`province`)",
-                )
+                MIGRATION_6_7_STATEMENTS.forEach(db::execSQL)
             }
         }
+
+        val MIGRATION_6_7_STATEMENTS = listOf(
+            "CREATE TABLE IF NOT EXISTS `badge_achievements` (" +
+                "`badgeId` TEXT NOT NULL, `count` INTEGER NOT NULL, " +
+                "`lastEarnedEpochMillis` INTEGER NOT NULL, " +
+                "`isNew` INTEGER NOT NULL DEFAULT 0, " +
+                "PRIMARY KEY(`badgeId`))",
+            "CREATE TABLE IF NOT EXISTS `signal_reports` (" +
+                "`id` TEXT NOT NULL, `destinationId` TEXT NOT NULL, " +
+                "`carrier` TEXT NOT NULL, `level` TEXT NOT NULL, " +
+                "`authorName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_signal_reports_destinationId` " +
+                "ON `signal_reports` (`destinationId`)",
+            "ALTER TABLE `vehicle_reports` ADD COLUMN `comment` TEXT DEFAULT NULL",
+            "CREATE INDEX IF NOT EXISTS `index_destinations_province` " +
+                "ON `destinations` (`province`)",
+        )
 
         fun build(context: Context): PanamaTripDatabase =
             Room.databaseBuilder(
@@ -312,7 +314,7 @@ abstract class PanamaTripDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                 )
-                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+                .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
     }
 }

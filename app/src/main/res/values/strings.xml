@@ -104,9 +104,8 @@
     <string name="comments_sheet_empty">Sé el primero en reportar el estado de la vía.</string>
 
     <!-- Mi Ruta -->
-    <string name="route_eyebrow">LOGÍSTICA · v0.3</string>
+    <string name="route_eyebrow">LOGÍSTICA</string>
     <string name="route_title">Mi Ruta</string>
-    <string name="route_version_tag">v0.3</string>
     <string name="route_parking_label">Estacionamiento</string>
     <string name="route_header_summary">%1$s · %2$s</string>
     <string name="route_notice_v02">Cálculos referenciales de combustible, peajes y clima por temporada. Confirma tarifas al pasar la caseta.</string>
@@ -170,7 +169,7 @@
     <string name="route_saved_cash">Efectivo %1$s</string>
 
     <!-- Guías locales -->
-    <string name="guides_eyebrow">RED CERTIFICADA · v0.3</string>
+    <string name="guides_eyebrow">RED CERTIFICADA</string>
     <string name="guides_title">Guías locales</string>
     <string name="guides_subtitle">Guías certificados por destino, con tarifa referencial y contacto directo por WhatsApp.</string>
     <string name="guides_filter_all">Todos</string>
@@ -317,7 +316,7 @@
     <string name="route_recorder_action">Abrir grabador</string>
 
     <!-- Compositor de publicaciones -->
-    <string name="composer_eyebrow">COMUNIDAD · v0.3</string>
+    <string name="composer_eyebrow">COMUNIDAD</string>
     <string name="composer_title">Nueva publicación</string>
     <string name="composer_intro">Elige una foto original de tu galería. Leemos su GPS y fecha EXIF para verificar la visita sin bloquear las pruebas desde el emulador.</string>
     <string name="composer_destination_label">Destino visitado</string>

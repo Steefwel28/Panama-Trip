@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+/** Versión única de la app: build.gradle, APK y etiqueta siempre alineados. */
+val APP_VERSION = "0.5.1-alpha"
+
 android {
     namespace = "com.panamatrip.app"
     compileSdk = 37
@@ -12,8 +15,8 @@ android {
         applicationId = "com.panamatrip.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.5.0-alpha"
+        versionCode = 5
+        versionName = APP_VERSION
     }
 
     buildTypes {
@@ -45,6 +48,15 @@ kotlin {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.generateKotlin", "true")
+}
+
+// Renombrado automático del artefacto: PanamaTrip-v<version>-debug.apk.
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("PanamaTrip-v$APP_VERSION-${variant.name}.apk")
+        }
+    }
 }
 
 dependencies {
@@ -81,4 +93,5 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.sqlite.jdbc)
 }

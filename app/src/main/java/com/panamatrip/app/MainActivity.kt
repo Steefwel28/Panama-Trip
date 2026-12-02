@@ -31,9 +31,10 @@ class MainActivity : ComponentActivity() {
                 // repite el splash; solo un arranque nuevo de Activity lo ve.
                 var showSplash by rememberSaveable { mutableStateOf(true) }
                 LaunchedEffect(Unit) {
-                    // Red de seguridad: si la animación no reporta, el splash muere solo.
                     if (showSplash) {
-                        delay(SPLASH_MILLIS)
+                        // Red de seguridad, no cronómetro: la coreografía (~3.1 s)
+                        // se reproduce íntegra y solo el toque del usuario la salta.
+                        delay(SPLASH_WATCHDOG_MILLIS)
                         showSplash = false
                     }
                 }
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** Margen sobre los ~3.1 s del splash; el toque del usuario manda. */
-        const val SPLASH_MILLIS = 3_600L
+        /** Margen amplio sobre los ~3.1 s reales del splash; el toque manda. */
+        const val SPLASH_WATCHDOG_MILLIS = 8_000L
     }
 }

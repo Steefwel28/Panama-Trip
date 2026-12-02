@@ -128,6 +128,9 @@ class AppContainer(context: Context) {
     val guestAuthorInitials: String get() = appContext.getString(R.string.guest_author_initials)
 
     fun warmUp() {
+        // Nada de esto puede tumbar ni bloquear el arranque: el sembrado de
+        // insignias corre aislado en Dispatchers.IO y cualquier fallo queda
+        // registrado en silencio; la app sigue usable sin vitrina.
         applicationScope.launch {
             runCatching { DatabaseSeeder(database).seedIfEmpty() }
             // Siembra idempotente del conteo de insignias (xN) desde el historial real.

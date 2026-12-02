@@ -9,15 +9,19 @@
 ## Execution & Validation (Highest Priority)
 1. **[2026-12-02] Gradle en Windows exige JAVA_HOME de Android Studio**
    Do instead: `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"` antes de `.\gradlew.bat testDebugUnitTest assembleDebug --console=plain`.
-2. **[2026-12-02] MapLibre Android 11: clase `org.maplibre.android.maps.MapLibreMap` (no MapboxMap)**
+2. **[2026-12-02] Room valida los `DEFAULT` de columnas tras migrar: el ALTER debe declararlos idénticos al schema JSON**
+   Do instead: cada columna de un `Migration` copia el `DEFAULT` exacto de `N.json` (p. ej. `ADD COLUMN comment TEXT DEFAULT NULL`); probar la migración en JVM con `org.xerial:sqlite-jdbc` montando el esquema del JSON.
+3. **[2026-12-02] MapLibre Android 11: clase `org.maplibre.android.maps.MapLibreMap` (no MapboxMap)**
    Do instead: geojson vive en artefacto `android-sdk-geojson` (`org.maplibre.geojson`); verificar nombres reales listando el AAR en `~\.gradle\caches\modules-2` antes de escribir código.
-3. **[2026-12-02] Borrado total: nunca stopService a ciegas**
-   Do instead: `LocationTrackingService.discard(context)` → esperar `LocationTrackingService.session.first { it is RecorderSession.Idle }` (companion StateFlow) → `stopService` → `clearAllTables` → `seedIfEmpty`.
-4. **[2026-11-25] 152 tests unitarios; `ExploreViewModelTest` usa `MainDispatcherRule` en `core/testing`**
+4. **[2026-12-02] Renombrar APK en AGP 9: `androidComponents { onVariants { it.outputs.forEach { o -> o.outputFileName.set(...) } } }`**
+   Do instead: `archivesName` no existe en el DSL KTS de AGP 9 y `const val` está prohibido en `.kts`; usar `val APP_VERSION` + la API de variantes.
+5. **[2026-12-02] Arte PNG grande: nunca `imageResource` en pantalla de arranque**
+   Do instead: `rememberArtworkBitmap` (`core/designsystem/component/Artwork.kt`) decodifica en `Dispatchers.IO` con `inSampleSize` y devuelve null mientras tanto; Splash y vitrina dibujan la geometría pura.
+6. **[2026-11-25] 154 tests unitarios; `ExploreViewModelTest` usa `MainDispatcherRule` en `core/testing`**
    Do instead: fakes en memoria por repositorio + `backgroundScope.launch(UnconfinedTestDispatcher(testScheduler))` para activar `stateIn(WhileSubscribed)`.
-5. **[2026-11-24] Room sin migraciones destructivas**
-   Do instead: toda subida de `version` en `PanamaTripDatabase` exige `Migration` explícito; solo `fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)`.
-6. **[2026-12-02] `toPx()` solo existe dentro de `DrawScope`**
+7. **[2026-11-24] Room sin migraciones destructivas**
+   Do instead: toda subida de `version` en `PanamaTripDatabase` exige `Migration` explícito; solo `fallbackToDestructiveMigrationOnDowngrade()`.
+8. **[2026-12-02] `toPx()` solo existe dentro de `DrawScope`**
    Do instead: crear `Stroke` dentro del lambda `Canvas { }`, no en el cuerpo del composable.
 5. **[2026-11-25] Iconos Material extendidos ya están en el catálogo**
    Do instead: usar `libs.androidx.compose.material.icons.extended` para `Icons.AutoMirrored.Rounded.DirectionsWalk`, `Home` o `Person`; no dibujar vectores nuevos en `PanamaIcons`.

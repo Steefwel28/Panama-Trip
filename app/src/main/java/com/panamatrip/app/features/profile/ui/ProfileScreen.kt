@@ -79,14 +79,17 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -98,6 +101,7 @@ import com.panamatrip.app.core.designsystem.component.ScreenLoading
 import com.panamatrip.app.core.designsystem.component.TonalImage
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
+import com.panamatrip.app.core.designsystem.component.rememberArtworkBitmap
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.dateLabel
@@ -118,6 +122,7 @@ import com.panamatrip.app.domain.passport.PassportCatalog
 import com.panamatrip.app.domain.profile.OdometerTier
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
@@ -840,7 +845,7 @@ private fun VitrinaSectionTitle(text: String) {
     )
 }
 
-/** Celda de la vitrina: nombre, conteo xN, fecha y novedad. */
+/** Celda de la vitrina: nombre, conteo xN, fecha, novedad y arte oficial. */
 private data class MedalCell(
     val id: String,
     val name: String,
@@ -848,7 +853,20 @@ private data class MedalCell(
     val count: Int,
     val lastEarnedEpochMillis: Long?,
     val isNew: Boolean,
+    /** Arte oficial de la insignia (puente, águila o volcán); nulo = geometría pura. */
+    val artworkRes: Int? = null,
 )
+
+/** Insignias principales con arte propio; el resto usa la geometría Pixel. */
+private fun PassportBadge.artworkRes(): Int? = when (this) {
+    // El ave nacional abre la colección.
+    PassportBadge.FIRST_STEP -> R.drawable.badge_aguila_harpia
+    // El puente que une los dos litorales.
+    PassportBadge.DOS_OCEANOS -> R.drawable.badge_puente_americas
+    // La cumbre dorada de la meta de 1 000 km.
+    PassportBadge.A_PURO_PULMON -> R.drawable.badge_volcan_baru
+    else -> null
+}
 
 @Composable
 private fun BadgeAchievement.toVitrinaCell(): MedalCell {
@@ -861,6 +879,7 @@ private fun BadgeAchievement.toVitrinaCell(): MedalCell {
         count = count,
         lastEarnedEpochMillis = if (count > 0) lastEarnedEpochMillis else null,
         isNew = isNew,
+        artworkRes = badge?.artworkRes(),
     )
 }
 
@@ -890,6 +909,7 @@ private fun PassportBadge.toVitrinaCell(
         count = earned?.count ?: 0,
         lastEarnedEpochMillis = earned?.takeIf { (it.count) > 0 }?.lastEarnedEpochMillis,
         isNew = earned?.isNew == true,
+        artworkRes = artworkRes(),
     )
 }
 
@@ -936,10 +956,13 @@ private fun MedalCellView(
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Arte oficial enmarcado en la geometría; el resto queda en Pixel puro.
+        val artwork = cell.artworkRes?.let { rememberArtworkBitmap(it).value }
         Box {
             PixelMedal(
                 geometry = cell.geometry,
                 unlocked = cell.count > 0,
+                artwork = artwork,
                 modifier = Modifier.size(MEDAL_SIZE),
             )
             if (cell.isNew && cell.count > 0) {
@@ -988,11 +1011,12 @@ private fun MedalCellView(
     }
 }
 
-/** Medalla Pixel con borde en relieve; gris apagado cuando está pendiente. */
+/** Medalla Pixel con arte oficial enmarcado y borde en relieve; gris si pendiente. */
 @Composable
 private fun PixelMedal(
     geometry: PixelMedalGeometry,
     unlocked: Boolean,
+    artwork: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val fill = if (unlocked) {
@@ -1052,6 +1076,26 @@ private fun PixelMedal(
             }
         }
         drawPath(path, fill)
+        // Arte oficial recortado por la geometría: apagado si sigue pendiente.
+        if (artwork != null && artwork.width > 0 && artwork.height > 0) {
+            clipPath(path) {
+                val scale = min(size.width / artwork.width, size.height / artwork.height) *
+                    MEDAL_ARTWORK_BLEED
+                val dstWidth = artwork.width * scale
+                val dstHeight = artwork.height * scale
+                drawImage(
+                    image = artwork,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(artwork.width, artwork.height),
+                    dstOffset = IntOffset(
+                        ((size.width - dstWidth) / 2f).toInt(),
+                        ((size.height - dstHeight) / 2f).toInt(),
+                    ),
+                    dstSize = IntSize(dstWidth.toInt(), dstHeight.toInt()),
+                    alpha = if (unlocked) 1f else MEDAL_LOCKED_ARTWORK_ALPHA,
+                )
+            }
+        }
         // Borde en relieve: trazo interior claro más contorno sólido.
         drawPath(path, relief.copy(alpha = 0.35f), style = Stroke(width = MEDAL_RELIEF_STROKE))
         drawPath(path, relief, style = Stroke(width = MEDAL_BORDER_STROKE))
@@ -1148,6 +1192,8 @@ private const val VITRINA_COLUMNS = 3
 private const val RECENT_LIMIT = 6
 private const val MEDAL_BORDER_STROKE = 6f
 private const val MEDAL_RELIEF_STROKE = 14f
+private const val MEDAL_ARTWORK_BLEED = 1.12f
+private const val MEDAL_LOCKED_ARTWORK_ALPHA = 0.35f
 private val BACKGROUND_BLUR = 16.dp
 private val BANNER_HEIGHT = 176.dp
 private val MEDAL_SIZE = 72.dp

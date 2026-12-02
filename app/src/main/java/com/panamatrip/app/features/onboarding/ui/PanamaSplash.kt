@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,9 +29,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -42,23 +43,27 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.min
 import com.panamatrip.app.R
+import com.panamatrip.app.core.designsystem.component.rememberArtworkBitmap
 import com.panamatrip.app.core.designsystem.haptic.rememberElasticSplashHaptics
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Los tres actos del splash: puente → águila harpía → volcán Barú. */
+/** Los tres actos del splash: puente â†’ Ã¡guila harpÃ­a â†’ volcÃ¡n BarÃº. */
 private enum class SplashAct { BRIDGE, EAGLE, VOLCANO }
 
 private val acts = SplashAct.entries.toList()
 
 /**
- * Splash Bento mutante: una única ventana central grande rodeada de dos
- * anillos concéntricos finos que muta en tres actos (~950 ms cada uno) con
- * resortes [PanamaMotion.bouncy] y háptica en crescendo. Se ejecuta una sola
+ * Splash Bento mutante: una Ãºnica ventana central grande rodeada de dos
+ * anillos concÃ©ntricos finos que muta en tres actos (~950 ms cada uno) con
+ * resortes [PanamaMotion.bouncy] y hÃ¡ptica en crescendo. Se ejecuta una sola
  * vez por arranque de Activity (lo controla `rememberSaveable` en Main) y un
  * toque en cualquier parte lo salta al instante.
  */
@@ -71,19 +76,23 @@ fun PanamaSplash(
     val scope = rememberCoroutineScope()
     val act = remember { Animatable(0f) }
     val wordmark = remember { Animatable(0f) }
-    var skipped by remember { mutableStateOf(false) }
+    var skipped by rememberSaveable { mutableStateOf(false) }
     val skipHint = stringResource(R.string.splash_skip_hint)
 
     LaunchedEffect(Unit) {
-        if (skipped) return@LaunchedEffect
+        // Rotar a mitad del splash no lo reinicia: si ya se saltÃ³, se cierra al instante.
+        if (skipped) {
+            onFinished()
+            return@LaunchedEffect
+        }
         haptics.play(scope)
-        // Tres actos: cada mutación es un resorte bouncy que asienta en ~950 ms.
+        // Tres actos: cada mutaciÃ³n es un resorte bouncy que asienta en ~950 ms.
         repeat(acts.size) { index ->
             if (skipped) return@LaunchedEffect
             act.animateTo(targetValue = index + 1f, animationSpec = PanamaMotion.bouncy())
             delay(ACT_GAP_MILLIS)
         }
-        // Remate: el wordmark emerge con el THUD final de la coreografía.
+        // Remate: el wordmark emerge con el THUD final de la coreografÃ­a.
         wordmark.animateTo(1f, animationSpec = tween(durationMillis = 360))
         delay(WORDMARK_HOLD_MILLIS)
         if (!skipped) onFinished()
@@ -135,24 +144,32 @@ fun PanamaSplash(
 }
 
 /**
- * Ventana central + dos anillos concéntricos finos. Entre actos la geometría
- * saliente se desvanece mientras la entrante aterriza con un resorte: la
- * mutación es continua, nunca un corte seco.
+ * Ventana central + dos anillos concÃ©ntricos finos. El arte oficial de cada
+ * acto (puente, Ã¡guila, volcÃ¡n) vive enmarcado dentro de la geometrÃ­a Pixel.
+ * Entre actos la geometrÃ­a saliente se desvanece mientras la entrante aterriza
+ * con un resorte: la mutaciÃ³n es continua, nunca un corte seco.
  */
 @Composable
 private fun MorphingSplashWindow(act: Float) {
     val background = MaterialTheme.colorScheme.primaryContainer
-    val ink = MaterialTheme.colorScheme.onPrimaryContainer
-    val accent = MaterialTheme.colorScheme.primary
     val ringColor = MaterialTheme.colorScheme.tertiary
     val ringOutline = MaterialTheme.colorScheme.outlineVariant
+    // Arte oficial decodificado fuera del hilo principal con submuestreo.
+    val bridgeArt = rememberArtworkBitmap(R.drawable.badge_puente_americas)
+    val eagleArt = rememberArtworkBitmap(R.drawable.badge_aguila_harpia)
+    val volcanoArt = rememberArtworkBitmap(R.drawable.badge_volcan_baru)
+    val artwork = mapOf(
+        SplashAct.BRIDGE to bridgeArt.value,
+        SplashAct.EAGLE to eagleArt.value,
+        SplashAct.VOLCANO to volcanoArt.value,
+    )
 
     Canvas(modifier = Modifier.size(SPLASH_WINDOW_SIZE)) {
         val w = size.width
         val h = size.height
         val center = Offset(w / 2f, h / 2f)
 
-        // Dos anillos concéntricos finos que respiran con el progreso del acto.
+        // Dos anillos concÃ©ntricos finos que respiran con el progreso del acto.
         val pulse = 1f + 0.02f * kotlin.math.sin(act * PULSE_WAVES * Math.PI.toFloat())
         val ringStroke = h * 0.008f
         drawCircle(
@@ -178,48 +195,74 @@ private fun MorphingSplashWindow(act: Float) {
             else -> 0f
         }
 
-        // Geometría saliente (acto en curso que aún no termina de mutar).
+        // GeometrÃ­a saliente (acto en curso que aÃºn no termina de mutar).
         drawWindow(
             path = outgoing,
             background = background,
+            artwork = artwork[acts[index]],
             alpha = 1f,
             tiltDegrees = tilt,
-        ) { drawScene(acts[index], ink, accent) }
+        )
 
-        // Mutación elástica hacia el siguiente acto.
+        // MutaciÃ³n elÃ¡stica hacia el siguiente acto.
         if (incoming != null && blend > 0f) {
             drawWindow(
                 path = incoming,
                 background = background,
+                artwork = artwork[acts[index + 1]],
                 alpha = blend,
                 tiltDegrees = 0f,
-            ) { drawScene(acts[index + 1], ink, accent) }
+            )
         }
     }
 }
 
-/** Pinta la ventana sólida y recorta la escena dentro de ella. */
+/** Pinta la ventana sÃ³lida y enmarca el arte del acto recortado dentro de ella. */
 private fun DrawScope.drawWindow(
     path: Path,
     background: Color,
+    artwork: ImageBitmap?,
     alpha: Float,
     tiltDegrees: Float,
-    scene: DrawScope.() -> Unit,
 ) {
     rotate(degrees = tiltDegrees, pivot = Offset(size.width / 2f, size.height / 2f)) {
         clipPath(path) {
             drawRect(color = background.copy(alpha = alpha))
-            scene()
+            if (artwork != null) {
+                drawArtworkInside(artwork, alpha)
+            }
         }
     }
 }
 
-/** Geometría Pixel de la ventana por acto: píldora, trébol y sello festoneado. */
+/** Arte centrado con sangrado leve: llena la ventana sin salirse del marco. */
+private fun DrawScope.drawArtworkInside(artwork: ImageBitmap, alpha: Float) {
+    if (artwork.width <= 0 || artwork.height <= 0) return
+    val scale = min(
+        size.width / artwork.width,
+        size.height / artwork.height,
+    ) * ARTWORK_BLEED
+    val dstWidth = artwork.width * scale
+    val dstHeight = artwork.height * scale
+    drawImage(
+        image = artwork,
+        srcOffset = IntOffset.Zero,
+        srcSize = IntSize(artwork.width, artwork.height),
+        dstOffset = IntOffset(
+            ((size.width - dstWidth) / 2f).toInt(),
+            ((size.height - dstHeight) / 2f).toInt(),
+        ),
+        dstSize = IntSize(dstWidth.toInt(), dstHeight.toInt()),
+        alpha = alpha,
+    )
+}
+
+/** GeometrÃ­a Pixel de la ventana por acto: pÃ­ldora, trÃ©bol y sello festoneado. */
 private fun windowPath(act: SplashAct, size: Size): Path = Path().apply {
     fillType = PathFillType.NonZero
     when (act) {
         SplashAct.BRIDGE -> {
-            // Píldora inclinada Pixel.
+            // PÃ­ldora inclinada Pixel.
             addRoundRect(
                 RoundRect(
                     Rect(
@@ -232,7 +275,7 @@ private fun windowPath(act: SplashAct, size: Size): Path = Path().apply {
         }
 
         SplashAct.EAGLE -> {
-            // Trébol de 4 lóbulos Pixel.
+            // TrÃ©bol de 4 lÃ³bulos Pixel.
             val radius = size.minDimension * 0.27f
             addOval(Rect(center = Offset(size.width * 0.32f, size.height * 0.32f), radius = radius))
             addOval(Rect(center = Offset(size.width * 0.68f, size.height * 0.32f), radius = radius))
@@ -254,191 +297,10 @@ private fun windowPath(act: SplashAct, size: Size): Path = Path().apply {
     }
 }
 
-private fun DrawScope.drawScene(act: SplashAct, ink: Color, accent: Color) {
-    when (act) {
-        SplashAct.BRIDGE -> drawAmericasBridge(ink, accent)
-        SplashAct.EAGLE -> drawHarpyEagle(ink, accent)
-        SplashAct.VOLCANO -> drawBaruVolcano(ink, accent)
-    }
-}
-
-/**
- * Puente de las Américas: trazo fino de dos tonos sobre dos líneas paralelas
- * del Canal. Nada de rellenos pesados.
- */
-private fun DrawScope.drawAmericasBridge(ink: Color, accent: Color) {
-    val w = size.width
-    val h = size.height
-    val thin = h * 0.014f
-
-    // Dos líneas paralelas del Canal.
-    repeat(2) { index ->
-        val y = h * (0.78f + index * 0.08f)
-        drawLine(
-            color = ink.copy(alpha = 0.6f - index * 0.15f),
-            start = Offset(w * 0.08f, y),
-            end = Offset(w * 0.92f, y),
-            strokeWidth = thin,
-            cap = StrokeCap.Round,
-        )
-    }
-
-    // Sol mínimo en dos tonos.
-    drawCircle(
-        color = accent.copy(alpha = 0.9f),
-        radius = w * 0.07f,
-        center = Offset(w * 0.82f, h * 0.2f),
-    )
-
-    // Tablero del puente (trazo continuo).
-    drawLine(
-        color = ink,
-        start = Offset(w * 0.08f, h * 0.6f),
-        end = Offset(w * 0.92f, h * 0.6f),
-        strokeWidth = thin * 1.6f,
-        cap = StrokeCap.Round,
-    )
-
-    // Torres, cables y tirantes en trazo fino de dos tonos.
-    listOf(0.32f, 0.68f).forEach { x ->
-        drawLine(
-            color = ink,
-            start = Offset(w * x, h * 0.6f),
-            end = Offset(w * x, h * 0.24f),
-            strokeWidth = thin,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = accent,
-            start = Offset(w * x, h * 0.24f),
-            end = Offset(w * (x - 0.2f), h * 0.6f),
-            strokeWidth = thin * 0.7f,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = accent,
-            start = Offset(w * x, h * 0.24f),
-            end = Offset(w * (x + 0.2f), h * 0.6f),
-            strokeWidth = thin * 0.7f,
-            cap = StrokeCap.Round,
-        )
-        drawCircle(
-            color = ink,
-            radius = thin * 1.1f,
-            center = Offset(w * x, h * 0.22f),
-        )
-    }
-}
-
-/**
- * Águila Harpía en 3 trazos limpios: cresta, pico ganchudo y ala; sin
- * relleno negro pesado.
- */
-private fun DrawScope.drawHarpyEagle(ink: Color, accent: Color) {
-    val w = size.width
-    val h = size.height
-    val stroke = h * 0.016f
-
-    // Trazo 1: cabeza y cresta de plumas.
-    drawCircle(
-        color = ink,
-        radius = w * 0.11f,
-        center = Offset(w * 0.5f, h * 0.32f),
-        style = Stroke(width = stroke, cap = StrokeCap.Round),
-    )
-    repeat(3) { index ->
-        val baseX = w * (0.42f + index * 0.08f)
-        drawLine(
-            color = ink,
-            start = Offset(baseX, h * 0.26f),
-            end = Offset(baseX + w * 0.02f, h * 0.12f),
-            strokeWidth = stroke * 0.8f,
-            cap = StrokeCap.Round,
-        )
-    }
-
-    // Trazo 2: pico ganchudo.
-    val beak = Path().apply {
-        moveTo(w * 0.6f, h * 0.3f)
-        cubicTo(w * 0.7f, h * 0.3f, w * 0.72f, h * 0.4f, w * 0.62f, h * 0.42f)
-    }
-    drawPath(beak, accent, style = Stroke(width = stroke, cap = StrokeCap.Round))
-
-    // Trazo 3: alas desplegadas.
-    val leftWing = Path().apply {
-        moveTo(w * 0.46f, h * 0.4f)
-        cubicTo(w * 0.26f, h * 0.36f, w * 0.14f, h * 0.5f, w * 0.12f, h * 0.72f)
-        cubicTo(w * 0.3f, h * 0.64f, w * 0.4f, h * 0.66f, w * 0.5f, h * 0.58f)
-    }
-    val rightWing = Path().apply {
-        moveTo(w * 0.54f, h * 0.4f)
-        cubicTo(w * 0.74f, h * 0.36f, w * 0.86f, h * 0.5f, w * 0.88f, h * 0.72f)
-        cubicTo(w * 0.7f, h * 0.64f, w * 0.6f, h * 0.66f, w * 0.5f, h * 0.58f)
-    }
-    drawPath(leftWing, ink, style = Stroke(width = stroke, cap = StrokeCap.Round))
-    drawPath(rightWing, ink, style = Stroke(width = stroke, cap = StrokeCap.Round))
-
-    // Cola en trazo mínimo para cerrar la silueta.
-    drawLine(
-        color = ink.copy(alpha = 0.8f),
-        start = Offset(w * 0.5f, h * 0.58f),
-        end = Offset(w * 0.5f, h * 0.86f),
-        strokeWidth = stroke * 0.8f,
-        cap = StrokeCap.Round,
-    )
-}
-
-/** Volcán Barú: silueta sólida con un sol minimalista detrás de la cumbre. */
-private fun DrawScope.drawBaruVolcano(ink: Color, accent: Color) {
-    val w = size.width
-    val h = size.height
-
-    // Sol detrás de la cumbre.
-    drawCircle(
-        color = accent.copy(alpha = 0.95f),
-        radius = w * 0.09f,
-        center = Offset(w * 0.5f, h * 0.24f),
-    )
-
-    val mountain = Path().apply {
-        moveTo(w * 0.08f, h * 0.88f)
-        lineTo(w * 0.34f, h * 0.44f)
-        lineTo(w * 0.44f, h * 0.32f)
-        lineTo(w * 0.5f, h * 0.4f)
-        lineTo(w * 0.56f, h * 0.32f)
-        lineTo(w * 0.66f, h * 0.44f)
-        lineTo(w * 0.92f, h * 0.88f)
-        close()
-    }
-    drawPath(mountain, ink)
-
-    // Cráter en tono claro.
-    val crater = Path().apply {
-        moveTo(w * 0.44f, h * 0.32f)
-        lineTo(w * 0.5f, h * 0.4f)
-        lineTo(w * 0.56f, h * 0.32f)
-        lineTo(w * 0.52f, h * 0.36f)
-        lineTo(w * 0.48f, h * 0.36f)
-        close()
-    }
-    drawPath(crater, accent.copy(alpha = 0.85f))
-
-    // Fumarola.
-    drawCircle(color = ink.copy(alpha = 0.3f), radius = w * 0.03f, center = Offset(w * 0.5f, h * 0.26f))
-    drawCircle(color = ink.copy(alpha = 0.2f), radius = w * 0.045f, center = Offset(w * 0.46f, h * 0.18f))
-
-    // Base de vegetación.
-    drawLine(
-        color = ink,
-        start = Offset(w * 0.06f, h * 0.9f),
-        end = Offset(w * 0.94f, h * 0.9f),
-        strokeWidth = h * 0.02f,
-        cap = StrokeCap.Round,
-    )
-}
 
 private val SPLASH_WINDOW_SIZE = 260.dp
 private const val ACT_GAP_MILLIS = 60L
 private const val WORDMARK_HOLD_MILLIS = 420L
 private const val PULSE_WAVES = 3f
 private const val PILLED_TILT_DEGREES = -8f
+private const val ARTWORK_BLEED = 1.18f

@@ -201,7 +201,6 @@ private fun RouteHeader(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        TonalTag(text = stringResource(R.string.route_version_tag), tone = Tone.Neutral)
     }
 }
 
