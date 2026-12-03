@@ -128,7 +128,7 @@ fun ExploreScreen(
     onLike: (CommunityPost) -> Unit,
     onOpenComments: (String) -> Unit,
     onCloseComments: () -> Unit,
-    onSubmitComment: (String, String, TerrainStatus?, String) -> Unit,
+    onSubmitComment: (String, String, TerrainStatus?) -> Unit,
     onOpenSaveSheet: (String) -> Unit,
     onCloseSheets: () -> Unit,
     onToggleSave: (String, CommunityPost) -> Unit,
@@ -188,6 +188,7 @@ fun ExploreScreen(
             is ExploreUiState.Content -> {
                 CommunityFeed(
                     posts = state.posts,
+                    guestMode = state.guestMode,
                     onLike = onLike,
                     onOpenComments = onOpenComments,
                     onOpenSaveSheet = onOpenSaveSheet,
@@ -199,6 +200,7 @@ fun ExploreScreen(
                 state.commentSheet?.let { sheet ->
                     CommentsSheet(
                         sheet = sheet,
+                        guestMode = state.guestMode,
                         onDismiss = onCloseComments,
                         onSubmit = onSubmitComment,
                     )

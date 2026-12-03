@@ -316,6 +316,8 @@ private fun PostDetailContent(
                 },
                 label = likesLabel(post.likeCount),
                 selected = post.isLiked,
+                // Invitado = solo lectura: el corazón se ve apagado.
+                enabled = !content.guestMode,
             )
         }
 
@@ -342,50 +344,60 @@ private fun PostDetailContent(
                     .padding(horizontal = Dimens.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
             ) {
-                Text(
-                    text = stringResource(R.string.comments_sheet_quick_chips),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-                    TerrainStatus.entries.forEach { status ->
-                        FilterChip(
-                            selected = terrain == status,
-                            onClick = {
-                                haptics.segment()
-                                terrainName = if (terrain == status) null else status.name
-                            },
-                            label = { Text(status.displayName()) },
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
-                ) {
-                    TextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text(stringResource(R.string.comments_sheet_placeholder)) },
-                        shape = RoundedCornerShape(Dimens.innerCorner),
-                        maxLines = 3,
+                if (content.guestMode) {
+                    // Invitado = solo lectura: sin chips ni composer, un
+                    // aviso sereno debajo de los comentarios existentes.
+                    Text(
+                        text = stringResource(R.string.comments_sheet_signin_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button(
-                        onClick = {
-                            haptics.confirm()
-                            onSubmitComment(draft, terrain)
-                            draft = ""
-                            terrainName = null
-                        },
-                        enabled = draft.isNotBlank() || terrain != null,
-                        modifier = Modifier.heightIn(min = Dimens.minimumTouchTarget),
+                } else {
+                    Text(
+                        text = stringResource(R.string.comments_sheet_quick_chips),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                        TerrainStatus.entries.forEach { status ->
+                            FilterChip(
+                                selected = terrain == status,
+                                onClick = {
+                                    haptics.segment()
+                                    terrainName = if (terrain == status) null else status.name
+                                },
+                                label = { Text(status.displayName()) },
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
                     ) {
-                        Icon(
-                            imageVector = PanamaIcons.Check,
-                            contentDescription = stringResource(R.string.comments_sheet_send),
-                            modifier = Modifier.size(18.dp),
+                        TextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text(stringResource(R.string.comments_sheet_placeholder)) },
+                            shape = RoundedCornerShape(Dimens.innerCorner),
+                            maxLines = 3,
                         )
+                        Button(
+                            onClick = {
+                                haptics.confirm()
+                                onSubmitComment(draft, terrain)
+                                draft = ""
+                                terrainName = null
+                            },
+                            enabled = draft.isNotBlank() || terrain != null,
+                            modifier = Modifier.heightIn(min = Dimens.minimumTouchTarget),
+                        ) {
+                            Icon(
+                                imageVector = PanamaIcons.Check,
+                                contentDescription = stringResource(R.string.comments_sheet_send),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }

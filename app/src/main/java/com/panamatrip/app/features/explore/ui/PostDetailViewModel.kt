@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -39,6 +40,8 @@ class PostDetailViewModel(
             val comments: List<PostComment>,
             /** Calificación vigente del usuario local en el destino del post. */
             val myRating: Int?,
+            /** Invitado = solo lectura: sin composer ni like en el detalle. */
+            val guestMode: Boolean = false,
         ) : UiState
 
         /** La publicación ya no existe o su destino se retiró del catálogo. */
@@ -48,12 +51,22 @@ class PostDetailViewModel(
     private data class PostSnapshot(
         val post: CommunityPost?,
         val comments: List<PostComment>,
+        val authorName: String,
+        val guestMode: Boolean,
     )
 
     val state: StateFlow<UiState> = combine(
         communityRepository.observePost(postId),
         communityRepository.observeComments(postId),
-    ) { post, comments -> PostSnapshot(post, comments) }
+        preferencesRepository.preferences,
+    ) { post, comments, preferences ->
+        PostSnapshot(
+            post = post,
+            comments = comments,
+            authorName = preferences.userName.ifBlank { guestAuthorName },
+            guestMode = preferences.guestMode,
+        )
+    }
         .flatMapLatest { snapshot ->
             val post = snapshot.post
             if (post == null) {
@@ -66,7 +79,8 @@ class PostDetailViewModel(
                     UiState.Content(
                         post = post,
                         comments = snapshot.comments,
-                        myRating = reviews.firstOrNull { it.authorName == guestAuthorName }?.rating,
+                        guestMode = snapshot.guestMode,
+                        myRating = reviews.firstOrNull { it.authorName == snapshot.authorName }?.rating,
                     )
                 }
             }
@@ -92,11 +106,13 @@ class PostDetailViewModel(
         if (trimmed.isEmpty() && terrainStatus == null) return
         viewModelScope.launch {
             runCatching {
+                val author = preferencesRepository.preferences.first()
+                    .userName.ifBlank { guestAuthorName }
                 communityRepository.addComment(
                     postId = postId,
                     body = trimmed,
                     terrainStatus = terrainStatus,
-                    authorName = guestAuthorName,
+                    authorName = author,
                 )
             }
         }
@@ -107,10 +123,12 @@ class PostDetailViewModel(
         if (rating !in MIN_RATING..MAX_RATING) return
         viewModelScope.launch {
             runCatching {
+                val author = preferencesRepository.preferences.first()
+                    .userName.ifBlank { guestAuthorName }
                 destinationRepository.rateDestination(
                     destinationId = post.destination.id,
                     rating = rating,
-                    authorName = guestAuthorName,
+                    authorName = author,
                     authorRole = guestAuthorRole,
                 )
             }

@@ -60,6 +60,11 @@ class PreferencesRepositoryImpl(
 
     override suspend fun setBannerPath(path: String?) = store.setBannerPath(path)
 
+    override suspend fun setBodyUnits(
+        heightUnit: com.panamatrip.app.domain.profile.HeightUnit,
+        weightUnit: com.panamatrip.app.domain.profile.WeightUnit,
+    ) = store.setBodyUnits(heightUnit, weightUnit)
+
     override suspend fun recordLike(destination: Destination) =
         store.recordLike(destination.id, destination.ecosystem)
 

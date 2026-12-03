@@ -14,7 +14,7 @@
   - Tarjetas editoriales edge-to-edge con foto principal, sello temporal (`MM/AAAA`), etiqueta de actividad reciente y cápsula translúcida estilo Strava con datos verificados: vehículo usado (*Sedán*, *SUV*, *4x4*), distancia/tiempo de caminata y trazado visual del recorrido si el usuario lo grabó.
   - Interacciones sociales: **Corazón** (like), **Comentarios** (con chips rápidos de estado de vía como *"Vía despejada"*, *"Mucho lodo"*, *"Río crecido"*) y **Guardar en Colecciones** (*"Para este finde"*, *"Cascadas"*, *"Rutas 4x4"*).
   - **Botón "Planificar ruta" (Replicar Trip):** Carga de un toque ese destino, alertas de peaje y cálculo de combustible en la pestaña **Mi Ruta**.
-- **Motor de Afinidad Silencioso y Modo Invitado:** Cualquier usuario puede explorar, dar likes y guardar posts sin crear cuenta (persistencia local en Room/DataStore). La app pondera intereses según sus guardados e interacciones para priorizar aventuras afines en el feed, migrando todo a su cuenta el día que decida registrarse para publicar.
+- **Motor de Afinidad Silencioso y Modo Invitado:** Cualquier usuario puede explorar y guardar posts sin crear cuenta (persistencia local en Room/DataStore); comentar y dar likes exige sesión local, mientras que el invitado permanece en modo lectura. La app pondera intereses según sus guardados e interacciones para priorizar aventuras afines en el feed, migrando todo a su cuenta el día que decida registrarse para publicar.
 - **Filtro Rápido de Vehículo y Distancia:** Selector directo (*"¿En qué carro vas?"*) y cálculo de distancia/tiempo estimado desde la ubicación actual del usuario.
 
 ## 3. Grabación Opcional de Ruta y Trofeo de Expedición (Estilo Strava)

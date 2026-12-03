@@ -15,7 +15,9 @@ import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.profile.BloodType
+import com.panamatrip.app.domain.profile.HeightUnit
 import com.panamatrip.app.domain.profile.UserGender
+import com.panamatrip.app.domain.profile.WeightUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -67,6 +69,9 @@ data class UserPreferences(
     val heightCm: Int? = null,
     val weightKg: Int? = null,
     val bloodType: BloodType? = null,
+    /** Unidad activa de biometría: el dato canónico sigue siendo cm/kg. */
+    val heightUnit: HeightUnit = HeightUnit.CM,
+    val weightUnit: WeightUnit = WeightUnit.KG,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Estilo de emojis; Noto 3D se descarga bajo demanda con respaldo nativo. */
     val emojiStyle: EmojiStyle = EmojiStyle.SYSTEM,
@@ -114,6 +119,12 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             weightKg = prefs[KEY_WEIGHT_KG]?.takeIf { it > 0 },
             bloodType = prefs[KEY_BLOOD_TYPE]
                 ?.let { runCatching { BloodType.valueOf(it) }.getOrNull() },
+            heightUnit = prefs[KEY_HEIGHT_UNIT]
+                ?.let { runCatching { HeightUnit.valueOf(it) }.getOrNull() }
+                ?: HeightUnit.CM,
+            weightUnit = prefs[KEY_WEIGHT_UNIT]
+                ?.let { runCatching { WeightUnit.valueOf(it) }.getOrNull() }
+                ?: WeightUnit.KG,
             themeMode = prefs[KEY_THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
@@ -179,8 +190,8 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
     /**
      * Perfil ampliado en una sola escritura atómica: identidad visible +
      * datos sensibles de la ficha de emergencia. `null` borra el campo.
-     * Guardar una identidad válida cierra el modo invitado: el teléfono
-     * queda «con sesión iniciada» frente a ese perfil local.
+     * Guardar identidad NO abre sesión: el modo invitado solo se apaga al
+     * registrar/recuperar cuenta (onboarding o `signInLocal`).
      */
     suspend fun updateIdentity(
         name: String,
@@ -199,7 +210,17 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             if (heightCm == null) prefs.remove(KEY_HEIGHT_CM) else prefs[KEY_HEIGHT_CM] = heightCm
             if (weightKg == null) prefs.remove(KEY_WEIGHT_KG) else prefs[KEY_WEIGHT_KG] = weightKg
             if (bloodType == null) prefs.remove(KEY_BLOOD_TYPE) else prefs[KEY_BLOOD_TYPE] = bloodType.name
-            if (handle.isNotBlank()) prefs[KEY_GUEST_MODE] = false
+        }
+    }
+
+    /**
+     * Unidad activa de altura y peso en una escritura atómica: es solo una
+     * preferencia de visualización, el dato canónico nunca se reescribe.
+     */
+    suspend fun setBodyUnits(heightUnit: HeightUnit, weightUnit: WeightUnit) {
+        dataStore.edit { prefs ->
+            prefs[KEY_HEIGHT_UNIT] = heightUnit.name
+            prefs[KEY_WEIGHT_UNIT] = weightUnit.name
         }
     }
 
@@ -357,6 +378,8 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_HEIGHT_CM = intPreferencesKey("height_cm")
         val KEY_WEIGHT_KG = intPreferencesKey("weight_kg")
         val KEY_BLOOD_TYPE = stringPreferencesKey("blood_type")
+        val KEY_HEIGHT_UNIT = stringPreferencesKey("height_unit")
+        val KEY_WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_EMOJI_STYLE = stringPreferencesKey("emoji_style")
         val KEY_UPDATE_LATEST = stringPreferencesKey("update_latest_version")

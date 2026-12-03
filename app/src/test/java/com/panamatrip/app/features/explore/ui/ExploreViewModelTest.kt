@@ -160,6 +160,7 @@ class ExploreViewModelTest {
             communityRepository = communityRepository,
             collectionRepository = FakeCollectionRepository(),
             preferencesRepository = FakePreferencesRepository(),
+            guestAuthorName = "Invitado",
             locationSource = { location },
             clock = { now },
         )

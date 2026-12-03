@@ -174,6 +174,12 @@ interface PreferencesRepository {
     suspend fun setAvatarPath(path: String?) = Unit
     suspend fun setBannerPath(path: String?) = Unit
 
+    /** Unidad activa de altura/peso: preferencia de visualización, no dato. */
+    suspend fun setBodyUnits(
+        heightUnit: com.panamatrip.app.domain.profile.HeightUnit,
+        weightUnit: com.panamatrip.app.domain.profile.WeightUnit,
+    ) = Unit
+
     suspend fun recordLike(destination: com.panamatrip.app.domain.model.Destination)
     suspend fun recordSave(destination: com.panamatrip.app.domain.model.Destination)
     suspend fun recordView(destination: com.panamatrip.app.domain.model.Destination)

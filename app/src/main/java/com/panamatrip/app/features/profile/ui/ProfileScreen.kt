@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -119,6 +118,8 @@ import com.panamatrip.app.domain.passport.PassportCatalog
 import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.OdometerTier
 import com.panamatrip.app.domain.profile.UserGender
+import com.panamatrip.app.domain.profile.HeightUnit
+import com.panamatrip.app.domain.profile.WeightUnit
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.min
@@ -170,6 +171,8 @@ fun ProfileRoute(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
         },
+        onSelectHeightUnit = viewModel::selectHeightUnit,
+        onSelectWeightUnit = viewModel::selectWeightUnit,
         onOpenGuides = onOpenGuides,
         onOpenDirectory = onOpenDirectory,
         onOpenSaved = onOpenSaved,
@@ -218,6 +221,8 @@ fun ProfileScreen(
     onRetry: () -> Unit,
     onPickAvatar: () -> Unit,
     onPickBanner: () -> Unit,
+    onSelectHeightUnit: (HeightUnit) -> Unit,
+    onSelectWeightUnit: (WeightUnit) -> Unit,
     onOpenGuides: () -> Unit,
     onOpenDirectory: () -> Unit,
     onOpenSaved: () -> Unit,
@@ -258,7 +263,6 @@ fun ProfileScreen(
         ProfileHeader(
             content = content,
             onOpenMenu = { showMenu = true },
-            onPickBanner = onPickBanner,
         )
 
         when (state) {
@@ -273,10 +277,6 @@ fun ProfileScreen(
             is ProfileUiState.Content -> {
                 IdentityBlock(
                     content = state,
-                    onPickAvatar = {
-                        haptics.toggle(on = true)
-                        onPickAvatar()
-                    },
                     onEditProfile = {
                         haptics.toggle(on = true)
                         showEditProfile = true
@@ -346,6 +346,7 @@ fun ProfileScreen(
                             posts = state.posts,
                             emptyTitle = stringResource(R.string.profile_posts_empty_title),
                             emptyBody = stringResource(R.string.profile_posts_empty_body),
+                            likesEnabled = !state.guestMode,
                             onToggleLike = onToggleLike,
                             onOpenDestination = onOpenDestination,
                         )
@@ -353,6 +354,7 @@ fun ProfileScreen(
                             posts = state.likes,
                             emptyTitle = stringResource(R.string.profile_likes_empty_title),
                             emptyBody = stringResource(R.string.profile_likes_empty_body),
+                            likesEnabled = !state.guestMode,
                             onToggleLike = onToggleLike,
                             onOpenDestination = onOpenDestination,
                         )
@@ -416,12 +418,15 @@ fun ProfileScreen(
             onDismiss = { showEditProfile = false },
             onSavedConsumed = onSavedConsumed,
             onPickAvatar = onPickAvatar,
+            onPickBanner = onPickBanner,
             onEditName = onEditName,
             onEditHandle = onEditHandle,
             onEditBio = onEditBio,
             onEditGender = onEditGender,
             onEditHeight = onEditHeight,
+            onSelectHeightUnit = onSelectHeightUnit,
             onEditWeight = onEditWeight,
+            onSelectWeightUnit = onSelectWeightUnit,
             onEditBloodType = onEditBloodType,
             onSave = onSaveIdentity,
         )
@@ -431,6 +436,8 @@ fun ProfileScreen(
         EmergencyCardSheet(
             userName = state.userName,
             emergency = state.emergency,
+            heightUnit = state.heightUnit,
+            weightUnit = state.weightUnit,
             onCall911 = { context.launchFirstAvailable(EmergencyIntents.dial911()) },
             onDismiss = { showEmergencyCard = false },
             onEdit = {
@@ -442,16 +449,14 @@ fun ProfileScreen(
 }
 
 /**
- * Banner superior a sangre con degradado oscuro sutil: el lápiz a la
- * izquierda cambia ÚNICAMENTE el fondo (abre el picker y el encuadre) y el
- * menú ☰ vive arriba a la derecha. El @handle no vive aquí: se muestra
- * debajo del nombre en el bloque de identidad.
+ * Banner superior a sangre con degradado oscuro sutil. Sin lápices ni
+ * gestos escondidos: cambiar el fondo vive en «Editar perfil» y el menú ☰
+ * es la única acción de esta cabecera.
  */
 @Composable
 private fun ProfileHeader(
     content: ProfileUiState.Content?,
     onOpenMenu: () -> Unit,
-    onPickBanner: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -462,9 +467,7 @@ private fun ProfileHeader(
             imageUrl = content?.bannerPath,
             contentDescription = stringResource(R.string.profile_banner_description),
             seed = "profile-banner",
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(onClick = onPickBanner),
+            modifier = Modifier.fillMaxSize(),
         )
         // Degradado sólido hacia la superficie: sin tarjetas translúcidas.
         Box(
@@ -480,19 +483,6 @@ private fun ProfileHeader(
                     ),
                 ),
         )
-        IconButton(
-            onClick = onPickBanner,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(start = Dimens.tightGap),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Edit,
-                contentDescription = stringResource(R.string.profile_banner_edit),
-                tint = Color.White,
-            )
-        }
         IconButton(
             onClick = onOpenMenu,
             modifier = Modifier
@@ -510,15 +500,14 @@ private fun ProfileHeader(
 }
 
 /**
- * Bloque de identidad estilo Instagram: avatar con lápiz que cambia
- * ÚNICAMENTE la foto de perfil (picker + encuadre), nombre, @handle debajo
- * a la izquierda y bio. En modo invitado, una cápsula clara con la opción
- * de iniciar sesión o gestionar la cuenta local.
+ * Bloque de identidad estilo Instagram: avatar, nombre, @handle debajo a la
+ * izquierda y bio. Sin lápiz sobre la foto: la edición de foto y fondo vive
+ * en «Editar perfil». En modo invitado, una cápsula clara con la opción de
+ * iniciar sesión o gestionar la cuenta local.
  */
 @Composable
 private fun IdentityBlock(
     content: ProfileUiState.Content,
-    onPickAvatar: () -> Unit,
     onEditProfile: () -> Unit,
     onSocialHint: () -> Unit,
 ) {
@@ -544,16 +533,6 @@ private fun IdentityBlock(
                         .size(88.dp)
                         .clip(CircleShape),
                 )
-                FilledIconButton(
-                    onClick = onPickAvatar,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.profile_avatar_edit),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -1378,6 +1357,7 @@ private fun PostList(
     posts: List<CommunityPost>,
     emptyTitle: String,
     emptyBody: String,
+    likesEnabled: Boolean,
     onToggleLike: (CommunityPost) -> Unit,
     onOpenDestination: (String) -> Unit,
 ) {
@@ -1397,6 +1377,7 @@ private fun PostList(
         items(posts, key = { it.id }) { post ->
             ProfilePostRow(
                 post = post,
+                likesEnabled = likesEnabled,
                 onOpen = { onOpenDestination(post.destination.id) },
                 onToggleLike = { onToggleLike(post) },
             )
@@ -1407,6 +1388,7 @@ private fun PostList(
 @Composable
 private fun ProfilePostRow(
     post: CommunityPost,
+    likesEnabled: Boolean,
     onOpen: () -> Unit,
     onToggleLike: () -> Unit,
 ) {
@@ -1443,11 +1425,14 @@ private fun ProfilePostRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onToggleLike) {
+            IconButton(
+                onClick = onToggleLike,
+                enabled = likesEnabled,
+            ) {
                 Icon(
                     imageVector = if (post.isLiked) PanamaIcons.Heart else PanamaIcons.HeartOutline,
                     contentDescription = stringResource(R.string.action_like),
-                    tint = if (post.isLiked) {
+                    tint = if (post.isLiked && likesEnabled) {
                         MaterialTheme.colorScheme.tertiary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant

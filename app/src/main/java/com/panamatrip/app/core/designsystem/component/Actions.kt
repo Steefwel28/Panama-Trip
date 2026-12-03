@@ -105,19 +105,29 @@ fun SocialAction(
     modifier: Modifier = Modifier,
     label: String? = null,
     selected: Boolean = false,
+    /** `false` en modo invitado: el like se ve pero no responde. */
+    enabled: Boolean = true,
     selectedTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.tertiary,
 ) {
     val tint by animateColorAsState(
-        targetValue = if (selected) selectedTint else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected && enabled) {
+            selectedTint
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
         animationSpec = PanamaMotion.spatial(),
         label = "socialActionTint",
     )
+    // Resorte calmado: la reacción se siente natural y pausada, sin saltos.
     val scale by animateFloatAsState(
         targetValue = if (selected) 1f else 0.9f,
-        animationSpec = PanamaMotion.bouncy(),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
         label = "socialActionScale",
     )
-    // Like Burst: al marcar, partículas radiales + un pop elástico único.
+    // Like Burst: al marcar, un halo breve y discreto; un solo pop suave.
     var hasBurst by remember { mutableStateOf(false) }
     val burst = remember { Animatable(initialValue = BURST_DONE) }
     LaunchedEffect(selected) {
@@ -126,8 +136,8 @@ fun SocialAction(
             burst.animateTo(
                 targetValue = BURST_DONE,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
                 ),
             )
         }
@@ -145,6 +155,7 @@ fun SocialAction(
     ) {
         IconButton(
             onClick = onClick,
+            enabled = enabled,
             modifier = Modifier.drawBehind {
                 if (burst.value < BURST_DONE) {
                     val progress = burst.value
@@ -191,7 +202,7 @@ fun SocialAction(
 }
 
 private const val BURST_DONE = 1f
-private const val BURST_DOTS = 8
-private const val BURST_POP = 0.35f
+private const val BURST_DOTS = 6
+private const val BURST_POP = 0.18f
 private const val BURST_SPREAD = 0.9f
 private const val BURST_DOT_RADIUS_DP = 2.5f

@@ -63,6 +63,7 @@ import com.panamatrip.app.domain.model.PostMediaType
 @Composable
 fun CommunityFeed(
     posts: List<FeedPostUi>,
+    guestMode: Boolean,
     onLike: (CommunityPost) -> Unit,
     onOpenComments: (String) -> Unit,
     onOpenSaveSheet: (String) -> Unit,
@@ -88,6 +89,7 @@ fun CommunityFeed(
         items(items = posts, key = { it.post.id }) { item ->
             CommunityPostCard(
                 item = item,
+                guestMode = guestMode,
                 onLike = onLike,
                 onOpenComments = onOpenComments,
                 onOpenSaveSheet = onOpenSaveSheet,
@@ -101,6 +103,7 @@ fun CommunityFeed(
 @Composable
 private fun CommunityPostCard(
     item: FeedPostUi,
+    guestMode: Boolean,
     onLike: (CommunityPost) -> Unit,
     onOpenComments: (String) -> Unit,
     onOpenSaveSheet: (String) -> Unit,
@@ -221,6 +224,8 @@ private fun CommunityPostCard(
                     },
                     label = likesLabel(post.likeCount),
                     selected = post.isLiked,
+                    // Invitado = solo lectura: el corazón se ve apagado.
+                    enabled = !guestMode,
                 )
                 SocialAction(
                     icon = PanamaIcons.Chat,

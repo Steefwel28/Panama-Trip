@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -45,6 +46,7 @@ class ExploreViewModel(
     private val communityRepository: CommunityRepository,
     private val collectionRepository: CollectionRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val guestAuthorName: String,
     private val locationSource: suspend () -> GeoPoint? = { null },
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
@@ -166,11 +168,16 @@ class ExploreViewModel(
         postId: String,
         body: String,
         terrainStatus: TerrainStatus?,
-        authorName: String,
     ) {
         if (body.isBlank() && terrainStatus == null) return
         viewModelScope.launch {
-            runCatching { communityRepository.addComment(postId, body, terrainStatus, authorName) }
+            runCatching {
+                // El composer está cerrado a invitados: la firma es siempre
+                // el nombre del perfil con sesión (o el respaldo local).
+                val author = preferencesRepository.preferences.first()
+                    .userName.ifBlank { guestAuthorName }
+                communityRepository.addComment(postId, body, terrainStatus, author)
+            }
                 .onSuccess { publishNotice(UiNotice.COMMENT_PUBLISHED) }
                 .onFailure { publishNotice(UiNotice.ACTION_FAILED) }
         }
@@ -291,6 +298,7 @@ class ExploreViewModel(
                     communityRepository = container.communityRepository,
                     collectionRepository = container.collectionRepository,
                     preferencesRepository = container.preferencesRepository,
+                    guestAuthorName = container.guestAuthorName,
                     locationSource = { container.locationProvider.lastKnownLocation() },
                 )
             }

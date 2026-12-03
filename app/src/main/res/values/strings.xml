@@ -590,8 +590,8 @@
     <string name="emergency_card_height">Altura</string>
     <string name="emergency_card_weight">Peso</string>
     <string name="emergency_card_unknown">Sin dato</string>
-    <string name="emergency_card_height_value">%1$d cm</string>
-    <string name="emergency_card_weight_value">%1$d kg</string>
+    <string name="emergency_card_height_value">%1$d %2$s</string>
+    <string name="emergency_card_weight_value">%1$d %2$s</string>
     <string name="emergency_call_911">Llamar al 911</string>
     <string name="emergency_card_edit">Editar mis datos</string>
     <string name="emergency_card_open">Abrir ficha de emergencia</string>
@@ -602,7 +602,6 @@
     <string name="profile_edit_identity">Editar perfil</string>
     <string name="profile_edit_change_photo">Cambiar foto de perfil</string>
     <string name="profile_banner_edit">Cambiar fondo</string>
-    <string name="profile_avatar_edit">Cambiar foto de perfil</string>
     <string name="crop_title_avatar">Encuadra tu foto de perfil</string>
     <string name="crop_title_banner">Encuadra tu fondo</string>
     <string name="crop_hint">Mueve y acerca la imagen para encuadrarla antes de guardar.</string>
@@ -618,8 +617,6 @@
     <string name="profile_gender_unspecified">Sin especificar</string>
     <string name="profile_edit_height">Altura</string>
     <string name="profile_edit_weight">Peso</string>
-    <string name="profile_edit_centimeters">cm</string>
-    <string name="profile_edit_kilograms">kg</string>
     <string name="profile_edit_blood">Tipo de sangre</string>
     <string name="profile_edit_unset">Sin dato</string>
     <string name="profile_edit_save">Guardar cambios</string>
@@ -627,9 +624,12 @@
     <string name="profile_edit_privacy_note">La altura, el peso y el tipo de sangre alimentan tu ficha de emergencia y nunca se publican.</string>
     <string name="profile_edit_error_name">Escribe tu nombre para firmar tus reseñas.</string>
     <string name="profile_edit_error_handle">El usuario debe tener 3–20 caracteres: minúsculas, números, punto o guion bajo.</string>
-    <string name="profile_edit_error_height">Altura inválida: el rango válido es 80–250 cm.</string>
-    <string name="profile_edit_error_weight">Peso inválido: el rango válido es 25–300 kg.</string>
+    <string name="profile_edit_error_height">Altura inválida: el rango válido es %1$s.</string>
+    <string name="profile_edit_error_weight">Peso inválido: el rango válido es %1$s.</string>
     <string name="profile_edit_error_save">No se pudo guardar el perfil; inténtalo de nuevo.</string>
+
+    <!-- v0.9: Comentarios solo con sesión; invitados leen -->
+    <string name="comments_sheet_signin_hint">Solo quien ha iniciado sesión puede comentar y reaccionar; como invitado puedes leer todo.</string>
 
     <!-- v0.6: Picker de destino de Mi Ruta (estilo Marketplace) -->
     <string name="route_picker_search_hint">Buscar por nombre o provincia</string>

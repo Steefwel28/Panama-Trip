@@ -9,7 +9,9 @@ import com.panamatrip.app.domain.passport.PassportBadge
 import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.UserGender
 import com.panamatrip.app.domain.profile.EmergencyProfile
+import com.panamatrip.app.domain.profile.HeightUnit
 import com.panamatrip.app.domain.profile.OdometerTier
+import com.panamatrip.app.domain.profile.WeightUnit
 
 enum class ProfileTab {
     POSTS,
@@ -74,6 +76,9 @@ sealed interface ProfileUiState {
         val bannerPath: String? = null,
         /** Datos privados de la ficha de emergencia; nunca van al feed. */
         val emergency: EmergencyProfile = EmergencyProfile(),
+        /** Unidad activa de biometría: presentación, el dato sigue en cm/kg. */
+        val heightUnit: HeightUnit = HeightUnit.CM,
+        val weightUnit: WeightUnit = WeightUnit.KG,
         val odometerMeters: Int = 0,
         val odometerTier: OdometerTier = OdometerTier.PRIMER_PASO,
         val metersToNextTier: Int = 0,
@@ -112,6 +117,9 @@ sealed interface ProfileEditUiState {
         val gender: UserGender,
         val heightInput: String,
         val weightInput: String,
+        /** Unidad activa: el input viaja en ella y se convierte al guardar. */
+        val heightUnit: HeightUnit = HeightUnit.CM,
+        val weightUnit: WeightUnit = WeightUnit.KG,
         val bloodType: BloodType?,
         val error: ProfileEditError? = null,
         val saved: Boolean = false,

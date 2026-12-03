@@ -47,14 +47,14 @@ import com.panamatrip.app.domain.model.TerrainStatus
 @Composable
 fun CommentsSheet(
     sheet: CommentSheetUi,
+    guestMode: Boolean,
     onDismiss: () -> Unit,
-    onSubmit: (String, String, TerrainStatus?, String) -> Unit,
+    onSubmit: (String, String, TerrainStatus?) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by rememberSaveable { mutableStateOf("") }
     var terrainName by rememberSaveable { mutableStateOf<String?>(null) }
     val terrain = terrainName?.let { runCatching { TerrainStatus.valueOf(it) }.getOrNull() }
-    val guestAuthor = stringResource(R.string.guest_author)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -80,51 +80,61 @@ fun CommentsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Text(
-                text = stringResource(R.string.comments_sheet_quick_chips),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-                TerrainStatus.entries.forEach { status ->
-                    FilterChip(
-                        selected = terrain == status,
-                        onClick = {
-                            terrainName = if (terrain == status) null else status.name
-                        },
-                        label = { Text(status.displayName()) },
-                    )
-                }
-            }
-
+            // Los comentarios existentes siempre arriba, claros y legibles.
             CommentList(comments = sheet.comments)
 
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
-            ) {
-                TextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.comments_sheet_placeholder)) },
-                    shape = RoundedCornerShape(Dimens.innerCorner),
-                    maxLines = 3,
+            if (guestMode) {
+                // Invitado = solo lectura: un aviso sereno, sin composer.
+                Text(
+                    text = stringResource(R.string.comments_sheet_signin_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(
-                    onClick = {
-                        onSubmit(sheet.postId, draft, terrain, guestAuthor)
-                        draft = ""
-                        terrainName = null
-                    },
-                    enabled = draft.isNotBlank() || terrain != null,
-                    modifier = Modifier.heightIn(min = Dimens.minimumTouchTarget),
+            } else {
+                Text(
+                    text = stringResource(R.string.comments_sheet_quick_chips),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                    TerrainStatus.entries.forEach { status ->
+                        FilterChip(
+                            selected = terrain == status,
+                            onClick = {
+                                terrainName = if (terrain == status) null else status.name
+                            },
+                            label = { Text(status.displayName()) },
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
                 ) {
-                    Icon(
-                        imageVector = PanamaIcons.Check,
-                        contentDescription = stringResource(R.string.comments_sheet_send),
-                        modifier = Modifier.size(18.dp),
+                    TextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(stringResource(R.string.comments_sheet_placeholder)) },
+                        shape = RoundedCornerShape(Dimens.innerCorner),
+                        maxLines = 3,
                     )
+                    Button(
+                        onClick = {
+                            onSubmit(sheet.postId, draft, terrain)
+                            draft = ""
+                            terrainName = null
+                        },
+                        enabled = draft.isNotBlank() || terrain != null,
+                        modifier = Modifier.heightIn(min = Dimens.minimumTouchTarget),
+                    ) {
+                        Icon(
+                            imageVector = PanamaIcons.Check,
+                            contentDescription = stringResource(R.string.comments_sheet_send),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.size(Dimens.tightGap))

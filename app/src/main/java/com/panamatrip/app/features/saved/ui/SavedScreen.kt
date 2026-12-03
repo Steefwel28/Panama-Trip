@@ -1,12 +1,15 @@
 package com.panamatrip.app.features.saved.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,9 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -47,7 +53,6 @@ import com.panamatrip.app.core.designsystem.component.ErrorState
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
 import com.panamatrip.app.core.designsystem.component.TonalImage
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
-import com.panamatrip.app.core.designsystem.labels.monthYearLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
@@ -228,17 +233,21 @@ private fun SavedContent(
                 onAction = onExplore,
             )
         } else {
-            LazyColumn(
+            // Cuadrícula vertical tipo red social: miniatura grande arriba y
+            // título corto debajo, para deslizar de un vistazo.
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(SAVED_GRID_COLUMNS),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = Dimens.cardPadding,
                     end = Dimens.cardPadding,
                     bottom = Dimens.sectionGap,
                 ),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
                 verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
             ) {
                 items(items = state.posts, key = { it.id }) { post ->
-                    SavedPostCard(
+                    SavedGridCard(
                         post = post,
                         onOpen = { onOpenDestination(post.destination.id) },
                         onUnsave = {
@@ -248,6 +257,74 @@ private fun SavedContent(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedGridCard(
+    post: CommunityPost,
+    onOpen: () -> Unit,
+    onUnsave: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column {
+            Box {
+                TonalImage(
+                    imageUrl = post.imageUrl,
+                    contentDescription = stringResource(R.string.photo_of, post.destination.name),
+                    seed = post.id,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(SAVED_THUMB_RATIO),
+                )
+                // Cápsula sólida tonal (sin translucidez) para desguardar
+                // sin salir de la miniatura.
+                IconButton(
+                    onClick = onUnsave,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(Dimens.tightGap)
+                        .size(32.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            shape = CircleShape,
+                        ),
+                ) {
+                    Icon(
+                        imageVector = PanamaIcons.Bookmark,
+                        contentDescription = stringResource(R.string.action_remove_saved),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.padding(Dimens.tightGap),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = post.destination.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = post.destination.province,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -302,76 +379,6 @@ private fun CollectionTile(
 }
 
 @Composable
-private fun SavedPostCard(
-    post: CommunityPost,
-    onOpen: () -> Unit,
-    onUnsave: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
-    ) {
-        Row(
-            modifier = Modifier.padding(Dimens.itemGap),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-        ) {
-            TonalImage(
-                imageUrl = post.imageUrl,
-                contentDescription = stringResource(R.string.photo_of, post.destination.name),
-                seed = post.id,
-                corner = Dimens.innerCorner,
-                modifier = Modifier.size(92.dp),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = post.destination.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = post.destination.province,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = post.caption,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.saved_post_meta,
-                        post.authorName,
-                        monthYearLabel(post.visitedMonth, post.visitedYear),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-            IconButton(onClick = onUnsave) {
-                Icon(
-                    imageVector = PanamaIcons.Bookmark,
-                    contentDescription = stringResource(R.string.action_remove_saved),
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CreateCollectionDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -412,3 +419,6 @@ private fun CreateCollectionDialog(
         },
     )
 }
+
+private const val SAVED_GRID_COLUMNS = 2
+private const val SAVED_THUMB_RATIO = 4f / 3f

@@ -21,6 +21,8 @@ import androidx.compose.ui.res.stringResource
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.domain.profile.EmergencyProfile
+import com.panamatrip.app.domain.profile.HeightUnit
+import com.panamatrip.app.domain.profile.WeightUnit
 
 /**
  * Ficha de emergencia: resumen local y privado del perfil (grupo sanguíneo,
@@ -35,6 +37,8 @@ fun EmergencyCardSheet(
     onCall911: () -> Unit,
     onDismiss: () -> Unit,
     onEdit: (() -> Unit)? = null,
+    heightUnit: HeightUnit = HeightUnit.CM,
+    weightUnit: WeightUnit = WeightUnit.KG,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -77,13 +81,23 @@ fun EmergencyCardSheet(
                 emergency.heightCm?.let { centimeters ->
                     EmergencyMetricRow(
                         label = stringResource(R.string.emergency_card_height),
-                        value = stringResource(R.string.emergency_card_height_value, centimeters),
+                        // La ficha respeta la unidad activa; el dato sigue
+                        // siendo canónico en cm y se convierte solo al pintar.
+                        value = stringResource(
+                            R.string.emergency_card_height_value,
+                            heightUnit.fromCanonical(centimeters),
+                            heightUnit.symbol,
+                        ),
                     )
                 }
                 emergency.weightKg?.let { kilograms ->
                     EmergencyMetricRow(
                         label = stringResource(R.string.emergency_card_weight),
-                        value = stringResource(R.string.emergency_card_weight_value, kilograms),
+                        value = stringResource(
+                            R.string.emergency_card_weight_value,
+                            weightUnit.fromCanonical(kilograms),
+                            weightUnit.symbol,
+                        ),
                     )
                 }
             }

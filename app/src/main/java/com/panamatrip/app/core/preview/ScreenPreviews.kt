@@ -44,7 +44,7 @@ private fun ExplorePreview() {
         onLike = {},
         onOpenComments = {},
         onCloseComments = {},
-        onSubmitComment = { _, _, _, _ -> },
+        onSubmitComment = { _, _, _ -> },
         onOpenSaveSheet = {},
         onCloseSheets = {},
         onToggleSave = { _, _ -> },

@@ -6,6 +6,10 @@ import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.passport.BadgeAchievement
+import com.panamatrip.app.domain.profile.BloodType
+import com.panamatrip.app.domain.profile.HeightUnit
+import com.panamatrip.app.domain.profile.UserGender
+import com.panamatrip.app.domain.profile.WeightUnit
 import com.panamatrip.app.domain.repository.BadgeRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
@@ -88,6 +92,61 @@ class ProfileViewModelTest {
         job.cancel()
     }
 
+    @Test
+    fun `cambiar a pulgadas convierte el input y guarda el canonico en cm`() = runTest {
+        val preferences = FakePreferencesRepository(
+            UserPreferences(
+                userName = "Ana",
+                userHandle = "@ana",
+                heightCm = 180,
+                weightKg = 70,
+            ),
+        )
+        val viewModel = createViewModel(preferences = preferences)
+        val stateJob = launchCollecting(viewModel)
+        val editJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.editState.collect {}
+        }
+        advanceUntilIdle()
+
+        viewModel.selectHeightUnit(HeightUnit.IN)
+        advanceUntilIdle()
+
+        var draft = viewModel.editState.value as ProfileEditUiState.Content
+        assertEquals(HeightUnit.IN, draft.heightUnit)
+        assertEquals("71", draft.heightInput)
+
+        // El usuario corrige la altura en pulgadas; el dato guardado sigue en cm.
+        viewModel.updateEditHeightInput("70")
+        viewModel.saveIdentity()
+        advanceUntilIdle()
+
+        assertEquals(178, preferences.savedHeightCm)
+        assertEquals(70, preferences.savedWeightKg)
+        assertEquals(1, preferences.bodyUnitWrites)
+
+        stateJob.cancel()
+        editJob.cancel()
+    }
+
+    @Test
+    fun `guardar identidad no toca el modo invitado del estado`() = runTest {
+        val preferences = FakePreferencesRepository(
+            UserPreferences(guestMode = true, userName = "Ana", userHandle = "@ana"),
+        )
+        val viewModel = createViewModel(preferences = preferences)
+        val stateJob = launchCollecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.saveIdentity()
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as ProfileUiState.Content
+        assertTrue(content.guestMode)
+
+        stateJob.cancel()
+    }
+
     private fun kotlinx.coroutines.test.TestScope.launchCollecting(viewModel: ProfileViewModel) =
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect {}
@@ -160,6 +219,30 @@ class ProfileViewModelTest {
         override suspend fun recordLike(destination: Destination) = Unit
         override suspend fun recordSave(destination: Destination) = Unit
         override suspend fun recordView(destination: Destination) = Unit
+
+        var savedHeightCm: Int? = null
+        var savedWeightKg: Int? = null
+        var bodyUnitWrites = 0
+
+        override suspend fun updateIdentity(
+            name: String,
+            handle: String,
+            bio: String,
+            gender: UserGender,
+            heightCm: Int?,
+            weightKg: Int?,
+            bloodType: BloodType?,
+        ) {
+            savedHeightCm = heightCm
+            savedWeightKg = weightKg
+        }
+
+        override suspend fun setBodyUnits(
+            heightUnit: HeightUnit,
+            weightUnit: WeightUnit,
+        ) {
+            bodyUnitWrites += 1
+        }
     }
 
     private class FakeBadgeRepository(

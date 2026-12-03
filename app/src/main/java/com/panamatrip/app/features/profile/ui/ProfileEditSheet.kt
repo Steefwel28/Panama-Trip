@@ -17,6 +17,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,7 +39,9 @@ import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.domain.profile.BloodType
+import com.panamatrip.app.domain.profile.HeightUnit
 import com.panamatrip.app.domain.profile.UserGender
+import com.panamatrip.app.domain.profile.WeightUnit
 
 /**
  * Edición de perfil ampliado: nombre, @usuario, biografía, género, altura,
@@ -51,12 +56,15 @@ fun ProfileEditSheet(
     onDismiss: () -> Unit,
     onSavedConsumed: () -> Unit,
     onPickAvatar: () -> Unit,
+    onPickBanner: () -> Unit,
     onEditName: (String) -> Unit,
     onEditHandle: (String) -> Unit,
     onEditBio: (String) -> Unit,
     onEditGender: (UserGender) -> Unit,
     onEditHeight: (String) -> Unit,
+    onSelectHeightUnit: (HeightUnit) -> Unit,
     onEditWeight: (String) -> Unit,
+    onSelectWeightUnit: (WeightUnit) -> Unit,
     onEditBloodType: (BloodType?) -> Unit,
     onSave: () -> Unit,
 ) {
@@ -100,6 +108,8 @@ fun ProfileEditSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
+                // Un solo lugar para cambiar foto y fondo: sin lápices
+                // sueltos compitiendo en la cabecera del perfil.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -114,8 +124,13 @@ fun ProfileEditSheet(
                             .size(56.dp)
                             .clip(CircleShape),
                     )
-                    TextButton(onClick = onPickAvatar) {
-                        Text(stringResource(R.string.profile_edit_change_photo))
+                    Column(modifier = Modifier.weight(1f)) {
+                        TextButton(onClick = onPickAvatar) {
+                            Text(stringResource(R.string.profile_edit_change_photo))
+                        }
+                        TextButton(onClick = onPickBanner) {
+                            Text(stringResource(R.string.profile_banner_edit))
+                        }
                     }
                 }
 
@@ -170,25 +185,71 @@ fun ProfileEditSheet(
                     }
                 }
 
-                OutlinedTextField(
-                    value = state.heightInput,
-                    onValueChange = onEditHeight,
-                    label = { Text(stringResource(R.string.profile_edit_height)) },
-                    suffix = { Text(text = stringResource(R.string.profile_edit_centimeters)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                // Altura y peso en la unidad activa: el selector convierte el
+                // número al vuelo y el dato canónico (cm/kg) se escribe al guardar.
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    OutlinedTextField(
+                        value = state.heightInput,
+                        onValueChange = onEditHeight,
+                        label = { Text(stringResource(R.string.profile_edit_height)) },
+                        suffix = { Text(text = state.heightUnit.symbol) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    SingleChoiceSegmentedButtonRow {
+                        HeightUnit.entries.forEachIndexed { index, unit ->
+                            SegmentedButton(
+                                selected = state.heightUnit == unit,
+                                onClick = {
+                                    haptics.segment()
+                                    onSelectHeightUnit(unit)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = HeightUnit.entries.size,
+                                ),
+                                label = { Text(text = unit.symbol) },
+                            )
+                        }
+                    }
+                }
 
-                OutlinedTextField(
-                    value = state.weightInput,
-                    onValueChange = onEditWeight,
-                    label = { Text(stringResource(R.string.profile_edit_weight)) },
-                    suffix = { Text(text = stringResource(R.string.profile_edit_kilograms)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    OutlinedTextField(
+                        value = state.weightInput,
+                        onValueChange = onEditWeight,
+                        label = { Text(stringResource(R.string.profile_edit_weight)) },
+                        suffix = { Text(text = state.weightUnit.symbol) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    SingleChoiceSegmentedButtonRow {
+                        WeightUnit.entries.forEachIndexed { index, unit ->
+                            SegmentedButton(
+                                selected = state.weightUnit == unit,
+                                onClick = {
+                                    haptics.segment()
+                                    onSelectWeightUnit(unit)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = WeightUnit.entries.size,
+                                ),
+                                label = { Text(text = unit.symbol) },
+                            )
+                        }
+                    }
+                }
 
                 Text(
                     text = stringResource(R.string.profile_edit_blood),
@@ -217,8 +278,19 @@ fun ProfileEditSheet(
                 }
 
                 state.error?.let { error ->
+                    val message = when (error) {
+                        ProfileEditError.HEIGHT_INVALID -> stringResource(
+                            R.string.profile_edit_error_height,
+                            rangeLabel(state.heightUnit.validRange, state.heightUnit.symbol),
+                        )
+                        ProfileEditError.WEIGHT_INVALID -> stringResource(
+                            R.string.profile_edit_error_weight,
+                            rangeLabel(state.weightUnit.validRange, state.weightUnit.symbol),
+                        )
+                        else -> stringResource(editErrorLabel(error))
+                    }
                     Text(
-                        text = stringResource(editErrorLabel(error)),
+                        text = message,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -259,3 +331,7 @@ private fun editErrorLabel(error: ProfileEditError): Int = when (error) {
     ProfileEditError.WEIGHT_INVALID -> R.string.profile_edit_error_weight
     ProfileEditError.SAVE_FAILED -> R.string.profile_edit_error_save
 }
+
+/** Rango válido en la unidad activa, listo para el mensaje de error. */
+private fun rangeLabel(range: IntRange, symbol: String): String =
+    "${range.first}–${range.last} $symbol"

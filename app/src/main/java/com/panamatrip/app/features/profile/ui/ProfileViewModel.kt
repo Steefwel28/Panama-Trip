@@ -18,10 +18,12 @@ import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.HikeEvidence
 import com.panamatrip.app.domain.passport.PassportEvaluator
 import com.panamatrip.app.domain.profile.EmergencyProfile
+import com.panamatrip.app.domain.profile.HeightUnit
 import com.panamatrip.app.domain.profile.IdentityValidator
 import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.OdometerComparator
 import com.panamatrip.app.domain.profile.UserGender
+import com.panamatrip.app.domain.profile.WeightUnit
 import com.panamatrip.app.domain.repository.BadgeRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
@@ -156,6 +158,8 @@ class ProfileViewModel(
                     weightKg = preferences.weightKg,
                     bloodType = preferences.bloodType,
                 ),
+                heightUnit = preferences.heightUnit,
+                weightUnit = preferences.weightUnit,
                 odometerMeters = odometerMeters,
                 odometerTier = OdometerComparator.tierFor(odometerKm),
                 metersToNextTier = OdometerComparator.metersToNextTier(odometerKm),
@@ -281,6 +285,49 @@ class ProfileViewModel(
 
     fun updateEditBloodType(bloodType: BloodType?) = mutateEdit { it.copy(bloodType = bloodType) }
 
+    /**
+     * Cambia la unidad de altura: convierte el número en pantalla al
+     * equivalente redondeado y persiste la preferencia al instante; el
+     * dato canónico (cm) no se toca hasta guardar.
+     */
+    fun selectHeightUnit(unit: HeightUnit) {
+        mutateEdit { draft ->
+            val canonical = draft.heightInput.toIntOrNull()?.let(draft.heightUnit::toCanonical)
+            draft.copy(
+                heightUnit = unit,
+                heightInput = canonical
+                    ?.let(unit::fromCanonical)
+                    ?.toString()
+                    ?: draft.heightInput,
+                error = null,
+            )
+        }
+        persistBodyUnits()
+    }
+
+    /** Igual que [selectHeightUnit] para el peso (kg ↔ lb). */
+    fun selectWeightUnit(unit: WeightUnit) {
+        mutateEdit { draft ->
+            val canonical = draft.weightInput.toIntOrNull()?.let(draft.weightUnit::toCanonical)
+            draft.copy(
+                weightUnit = unit,
+                weightInput = canonical
+                    ?.let(unit::fromCanonical)
+                    ?.toString()
+                    ?: draft.weightInput,
+                error = null,
+            )
+        }
+        persistBodyUnits()
+    }
+
+    private fun persistBodyUnits() {
+        val draft = editDraft.value ?: return
+        viewModelScope.launch {
+            runCatching { preferencesRepository.setBodyUnits(draft.heightUnit, draft.weightUnit) }
+        }
+    }
+
     /** Consume el aviso de guardado para que reabrir la hoja no la cierre al instante. */
     fun consumeEditSaved() {
         mutateEdit { it.copy(saved = false) }
@@ -288,14 +335,16 @@ class ProfileViewModel(
 
     /**
      * Guarda el perfil ampliado: valida nombre, @usuario y biometría antes
-     * de tocar DataStore; una sola escritura atómica con la ficha de emergencia.
+     * de tocar DataStore; una sola escritura atómica con la ficha de
+     * emergencia. La altura/peso escrita en la unidad activa se convierte
+     * a cm/kg canónicos antes de validar. Guardar identidad NO abre sesión.
      */
     fun saveIdentity() {
         val draft = editDraft.value ?: return
         val name = draft.name.trim()
         val handle = draft.handle.trim().trimStart('@').lowercase()
-        val heightCm = draft.heightInput.toIntOrNull()
-        val weightKg = draft.weightInput.toIntOrNull()
+        val heightCm = draft.heightInput.toIntOrNull()?.let(draft.heightUnit::toCanonical)
+        val weightKg = draft.weightInput.toIntOrNull()?.let(draft.weightUnit::toCanonical)
         when {
             !IdentityValidator.validName(name) ->
                 mutateEdit { it.copy(error = ProfileEditError.NAME_REQUIRED) }
@@ -338,8 +387,16 @@ class ProfileViewModel(
         handle = userHandle.removePrefix("@"),
         bio = userBio,
         gender = gender,
-        heightInput = heightCm?.toString().orEmpty(),
-        weightInput = weightKg?.toString().orEmpty(),
+        heightInput = heightCm
+            ?.let(heightUnit::fromCanonical)
+            ?.toString()
+            .orEmpty(),
+        weightInput = weightKg
+            ?.let(weightUnit::fromCanonical)
+            ?.toString()
+            .orEmpty(),
+        heightUnit = heightUnit,
+        weightUnit = weightUnit,
         bloodType = bloodType,
     )
 
