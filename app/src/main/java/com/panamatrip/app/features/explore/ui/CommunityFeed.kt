@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
@@ -255,6 +257,93 @@ private fun CommunityPostCard(
 }
 
 /**
+ * Carrusel de media de una publicación: fotos y videos en un HorizontalPager
+ * con contador "n/total". Los videos abren visor por [onVideoOpen]; las fotos
+ * invocan [onPhotoClick] si el llamador navega al detalle.
+ */
+@Composable
+fun PostMediaCarousel(
+    post: CommunityPost,
+    modifier: Modifier = Modifier,
+    seed: String = post.id,
+    aspect: Float? = null,
+    onVideoOpen: (String) -> Unit = {},
+    onPhotoClick: (() -> Unit)? = null,
+) {
+    val media = post.media
+    if (media.isEmpty()) {
+        // Post legacy sin carrusel persistido: la portada heredada vale.
+        TonalImage(
+            imageUrl = post.imageUrl,
+            contentDescription = null,
+            seed = seed,
+            modifier = modifier.aspectRatio(aspect ?: 1f),
+        )
+        return
+    }
+    val pagerState = rememberPagerState(pageCount = { media.size })
+    val current = media[pagerState.currentPage]
+    val resolvedAspect = aspect ?: when {
+        current.type == PostMediaType.VIDEO -> 3f / 4f
+        current.width <= 0 || current.height <= 0 -> 1f
+        current.width >= current.height -> 1f
+        else -> 3f / 4f
+    }
+
+    Box(modifier = modifier.aspectRatio(resolvedAspect)) {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            val item = media[page]
+            if (item.type == PostMediaType.VIDEO) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { onVideoOpen(item.uri) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = PanamaIcons.Play,
+                            contentDescription = stringResource(R.string.video_play),
+                            modifier = Modifier.size(32.dp),
+                            tint = Color.White,
+                        )
+                    }
+                }
+            } else {
+                TonalImage(
+                    imageUrl = item.uri,
+                    contentDescription = null,
+                    seed = "$seed-$page",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (onPhotoClick != null) {
+                                Modifier.clickable { onPhotoClick() }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            }
+        }
+        if (media.size > 1) {
+            OverlayTag(
+                text = "${pagerState.currentPage + 1}/${media.size}",
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+            )
+        }
+    }
+}
+
+/**
  * Portada del post: foto en 1:1 o 3:4 según sus dimensiones reales; video en
  * 3:4 con botón play que abre el visor a pantalla completa.
  */
@@ -267,50 +356,18 @@ private fun PostMediaHero(
     content: @Composable BoxScope.() -> Unit,
 ) {
     var videoUri by remember(post.id) { mutableStateOf<String?>(null) }
-    val cover = post.media.firstOrNull()
-    val isVideo = cover?.type == PostMediaType.VIDEO
-    val aspect = when {
-        isVideo -> 3f / 4f
-        cover == null || cover.width <= 0 || cover.height <= 0 -> 1f
-        cover.width >= cover.height -> 1f
-        else -> 3f / 4f
-    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(aspect)
-            .clip(RoundedCornerShape(0.dp))
-            .clickable(onClickLabel = onClickLabel) {
-                if (isVideo) videoUri = cover?.uri else onOpenDetail()
-            },
-    ) {
-        if (isVideo) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = PanamaIcons.Play,
-                    contentDescription = null,
-                    modifier = Modifier.size(44.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            TonalImage(
-                imageUrl = cover?.uri ?: post.imageUrl,
-                contentDescription = contentDescription,
-                seed = post.id,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        PostMediaCarousel(
+            post = post,
+            seed = post.id,
+            onVideoOpen = { uri -> videoUri = uri },
+            onPhotoClick = onOpenDetail,
+        )
 
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
@@ -323,23 +380,6 @@ private fun PostMediaHero(
         )
 
         content()
-
-        if (isVideo) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(64.dp)
-                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = PanamaIcons.Play,
-                    contentDescription = stringResource(R.string.video_play),
-                    modifier = Modifier.size(32.dp),
-                    tint = Color.White,
-                )
-            }
-        }
     }
 
     videoUri?.let { uri ->

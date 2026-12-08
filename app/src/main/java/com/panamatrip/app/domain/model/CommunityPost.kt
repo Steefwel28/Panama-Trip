@@ -37,6 +37,8 @@ data class CommunityPost(
     val isLiked: Boolean,
     val commentCount: Int,
     val savedCollectionIds: Set<String>,
+    /** Última vez que el usuario lo guardó en una colección (orden cronológico). */
+    val savedAt: Long? = null,
     val createdAt: Long,
     val photoVerified: Boolean = false,
     val exifCapturedAtEpochMillis: Long? = null,
@@ -65,13 +67,15 @@ data class NewCommunityPost(
     val trackId: String? = null,
 )
 
-/** Comentario con chip rápido de terreno opcional. */
+/** Comentario con chip rápido de terreno opcional y like por autor local. */
 data class PostComment(
     val id: String,
     val authorName: String,
     val body: String,
     val terrainStatus: TerrainStatus?,
     val createdAt: Long,
+    val likeCount: Int = 0,
+    val likedByMe: Boolean = false,
 )
 
 /** Reseña verificada de un destino. */

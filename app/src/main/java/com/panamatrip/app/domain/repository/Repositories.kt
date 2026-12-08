@@ -41,13 +41,17 @@ interface DestinationRepository {
 
 interface CommunityRepository {
     fun observePosts(): Flow<List<CommunityPost>>
-    fun observeComments(postId: String): Flow<List<PostComment>>
+    fun observeComments(postId: String, authorName: String = ""): Flow<List<PostComment>>
 
     /** Publicación vigente por id; null si no existe o su destino fue retirado. */
     fun observePost(postId: String): Flow<CommunityPost?> =
         observePosts().map { posts -> posts.firstOrNull { it.id == postId } }
 
     suspend fun toggleLike(postId: String)
+
+    /** Like de comentario: idempotente por autor local (un like por comentario). */
+    suspend fun toggleCommentLike(commentId: String, authorName: String) = Unit
+
     suspend fun addComment(
         postId: String,
         body: String,

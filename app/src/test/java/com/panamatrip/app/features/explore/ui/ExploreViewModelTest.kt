@@ -251,7 +251,7 @@ class ExploreViewModelTest {
             state.update { posts -> posts + post }
         }
 
-        override fun observeComments(postId: String): Flow<List<PostComment>> = flowOf(emptyList())
+        override fun observeComments(postId: String, authorName: String): Flow<List<PostComment>> = flowOf(emptyList())
 
         override suspend fun toggleLike(postId: String) {
             state.update { posts ->

@@ -46,5 +46,5 @@ enum class TerrainStatus {
     ROAD_CLEAR,
     HEAVY_MUD,
     RIVER_HIGH,
-    LOW_HANGING_BRANCHES,
+    LANDSLIDE,
 }

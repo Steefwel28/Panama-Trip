@@ -169,7 +169,7 @@ class ProfileViewModelTest {
 
     private class FakeCommunityRepository : CommunityRepository {
         override fun observePosts(): Flow<List<com.panamatrip.app.domain.model.CommunityPost>> = flowOf(emptyList())
-        override fun observeComments(postId: String): Flow<List<com.panamatrip.app.domain.model.PostComment>> = flowOf(emptyList())
+        override fun observeComments(postId: String, authorName: String): Flow<List<com.panamatrip.app.domain.model.PostComment>> = flowOf(emptyList())
         override suspend fun toggleLike(postId: String) = Unit
         override suspend fun addComment(
             postId: String,

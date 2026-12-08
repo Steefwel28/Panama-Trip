@@ -28,6 +28,8 @@ import com.panamatrip.app.core.designsystem.theme.PanamaTripTheme
 import com.panamatrip.app.features.onboarding.ui.OnboardingRoute
 import com.panamatrip.app.features.onboarding.ui.PanamaSplash
 import com.panamatrip.app.navigation.PanamaTripApp
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -85,24 +87,40 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    when {
-                        showSplash -> PanamaSplash(
-                            onFinished = {
-                                showSplash = false
-                                // El estreno de esta versión ya se vio: los próximos
-                                // arranques usan el acto corto. `apply()` escribe en
-                                // segundo plano sin bloquear el hilo principal.
-                                splashCache.edit().putString(KEY_LAST_SPLASH_VERSION, container.appVersion).apply()
-                            },
-                            full = fullSplash,
-                        )
-                        // DataStore aún carga: superficie sólida, sin repetir splash.
-                        preferences == null -> Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.surface,
-                        ) {}
-                        preferences?.hasCompletedOnboarding == true -> PanamaTripApp(container)
-                        else -> OnboardingRoute(container)
+                    // El splash se va con crossfade: nunca un corte seco hacia
+                    // la app ni hacia la superficie de carga de DataStore.
+                    Crossfade(
+                        targetState = if (showSplash) {
+                            SplashGate.SPLASH
+                        } else {
+                            when {
+                                preferences == null -> SplashGate.LOADING
+                                preferences?.hasCompletedOnboarding == true -> SplashGate.APP
+                                else -> SplashGate.ONBOARDING
+                            }
+                        },
+                        animationSpec = tween(durationMillis = SPLASH_EXIT_FADE_MILLIS),
+                        label = "splash-exit",
+                    ) { gate ->
+                        when (gate) {
+                            SplashGate.SPLASH -> PanamaSplash(
+                                onFinished = {
+                                    showSplash = false
+                                    // El estreno de esta versión ya se vio: los próximos
+                                    // arranques usan el acto corto. `apply()` escribe en
+                                    // segundo plano sin bloquear el hilo principal.
+                                    splashCache.edit().putString(KEY_LAST_SPLASH_VERSION, container.appVersion).apply()
+                                },
+                                full = fullSplash,
+                            )
+                            // DataStore aún carga: superficie sólida, sin repetir splash.
+                            SplashGate.LOADING -> Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = MaterialTheme.colorScheme.surface,
+                            ) {}
+                            SplashGate.APP -> PanamaTripApp(container)
+                            SplashGate.ONBOARDING -> OnboardingRoute(container)
+                        }
                     }
                 }
             }
@@ -113,7 +131,12 @@ class MainActivity : ComponentActivity() {
         /** Margen amplio sobre los ~4.5 s reales del splash; el toque manda. */
         const val SPLASH_WATCHDOG_MILLIS = 8_000L
         const val SHORT_SPLASH_WATCHDOG_MILLIS = 4_000L
+        /** Crossfade de salida del splash: corto, sin corte seco. */
+        const val SPLASH_EXIT_FADE_MILLIS = 320
         const val SPLASH_CACHE = "splash_cache"
         const val KEY_LAST_SPLASH_VERSION = "last_splash_version"
     }
 }
+
+/** Puertas de la pantalla inicial: splash, carga, onboarding y app. */
+private enum class SplashGate { SPLASH, LOADING, APP, ONBOARDING }

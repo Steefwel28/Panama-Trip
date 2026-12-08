@@ -64,6 +64,7 @@ import com.panamatrip.app.core.ui.CollectionPickerSheet
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.Destination
+import com.panamatrip.app.domain.model.PostComment
 import com.panamatrip.app.domain.model.TerrainStatus
 
 @Composable
@@ -106,6 +107,7 @@ fun ExploreRoute(
         onOpenComments = viewModel::openComments,
         onCloseComments = viewModel::closeComments,
         onSubmitComment = viewModel::submitComment,
+        onToggleCommentLike = viewModel::toggleCommentLike,
         onOpenSaveSheet = viewModel::openSaveSheet,
         onCloseSheets = viewModel::closeSheets,
         onToggleSave = viewModel::toggleSave,
@@ -129,6 +131,7 @@ fun ExploreScreen(
     onOpenComments: (String) -> Unit,
     onCloseComments: () -> Unit,
     onSubmitComment: (String, String, TerrainStatus?) -> Unit,
+    onToggleCommentLike: (PostComment) -> Unit = {},
     onOpenSaveSheet: (String) -> Unit,
     onCloseSheets: () -> Unit,
     onToggleSave: (String, CommunityPost) -> Unit,
@@ -203,6 +206,7 @@ fun ExploreScreen(
                         guestMode = state.guestMode,
                         onDismiss = onCloseComments,
                         onSubmit = onSubmitComment,
+                        onToggleCommentLike = onToggleCommentLike,
                     )
                 }
                 state.saveSheet?.let { sheet ->

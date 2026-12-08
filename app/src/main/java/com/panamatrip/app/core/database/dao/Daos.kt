@@ -11,6 +11,7 @@ import com.panamatrip.app.core.database.entity.BadgeAchievementEntity
 import com.panamatrip.app.core.database.entity.CollectionEntity
 import com.panamatrip.app.core.database.entity.CollectionPostEntity
 import com.panamatrip.app.core.database.entity.CommentEntity
+import com.panamatrip.app.core.database.entity.CommentLikeEntity
 import com.panamatrip.app.core.database.entity.DestinationEntity
 import com.panamatrip.app.core.database.entity.GuideEntity
 import com.panamatrip.app.core.database.entity.PostEntity
@@ -29,9 +30,18 @@ data class CommentCountProjection(
     val total: Int,
 )
 
+/** Conteo de likes por comentario + bandera de like propio del autor actual. */
+data class CommentLikeStatProjection(
+    val commentId: String,
+    val likeCount: Int,
+    val likedByMe: Int,
+)
+
 data class CollectionEntryProjection(
     val collectionId: String,
     val postId: String,
+    /** Último guardado del post en esa colección; alimenta el orden cronológico. */
+    val savedAt: Long,
 )
 
 /** Publicación con su carrusel ordenado; la cabecera sigue en `posts`. */
@@ -196,6 +206,24 @@ interface PostDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertComments(items: List<CommentEntity>)
 
+    /** Likes por comentario de un post: conteo y si el autor actual ya dio like. */
+    @Query(
+        "SELECT cl.commentId AS commentId, COUNT(*) AS likeCount, " +
+            "COALESCE(SUM(CASE WHEN cl.authorName = :author THEN 1 ELSE 0 END), 0) AS likedByMe " +
+            "FROM comment_likes cl JOIN comments c ON c.id = cl.commentId " +
+            "WHERE c.postId = :postId GROUP BY cl.commentId",
+    )
+    fun observeCommentLikeStats(postId: String, author: String): Flow<List<CommentLikeStatProjection>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCommentLike(like: CommentLikeEntity)
+
+    @Query("SELECT COUNT(*) FROM comment_likes WHERE commentId = :commentId AND authorName = :author")
+    suspend fun isCommentLiked(commentId: String, author: String): Int
+
+    @Query("DELETE FROM comment_likes WHERE commentId = :commentId AND authorName = :author")
+    suspend fun deleteCommentLike(commentId: String, author: String)
+
     @Query("SELECT COUNT(*) FROM posts")
     suspend fun count(): Int
 
@@ -208,7 +236,7 @@ interface CollectionDao {
     @Query("SELECT * FROM collections ORDER BY sortOrder ASC")
     fun observeCollections(): Flow<List<CollectionEntity>>
 
-    @Query("SELECT collectionId, postId FROM collection_posts")
+    @Query("SELECT collectionId, postId, savedAt FROM collection_posts")
     fun observeEntries(): Flow<List<CollectionEntryProjection>>
 
     @Query("SELECT postId FROM collection_posts")

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -117,6 +118,7 @@ import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.intents.EmergencyIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.domain.model.CommunityPost
+import com.panamatrip.app.domain.model.PostMediaType
 import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.PassportBadge
 import com.panamatrip.app.domain.passport.PassportCatalog
@@ -1097,8 +1099,9 @@ private fun MedalCellView(
                 .aspectRatio(1f),
         ) {
             // Arte oficial (PNG): se dibuja completo con Fit sobre superficie sólida;
-            // las medallas de logros conservan la geometría Pixel.
-            val artwork = cell.artworkRes?.let { rememberArtworkBitmap(it).value }
+            // las medallas de logros conservan la geometría Pixel. Celda pequeña:
+            // submuestreo agresivo para no gastar memoria en insignias diminutas.
+            val artwork = cell.artworkRes?.let { rememberArtworkBitmap(it, targetSizePx = 192).value }
             if (artwork != null) {
                 val backing = if (cell.count > 0) {
                     MaterialTheme.colorScheme.primaryContainer
@@ -1406,6 +1409,9 @@ private fun PostList(
         return
     }
     LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = Dimens.cardPadding,
             end = Dimens.cardPadding,
@@ -1444,6 +1450,38 @@ private fun ProfilePostRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
         ) {
+            // Miniatura de la publicación: la primera foto del carrusel (o su
+            // portada legacy); los videos se ven con el sello de play.
+            val cover = post.media.firstOrNull()
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(Dimens.innerCorner)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (cover?.type == PostMediaType.VIDEO) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = PanamaIcons.Play,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                } else {
+                    TonalImage(
+                        imageUrl = cover?.uri ?: post.imageUrl,
+                        contentDescription = null,
+                        seed = post.id,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = post.destination.name,
@@ -1499,6 +1537,9 @@ private fun RouteList(routes: List<ProfileRouteUi>) {
         return
     }
     LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = Dimens.cardPadding,
             end = Dimens.cardPadding,

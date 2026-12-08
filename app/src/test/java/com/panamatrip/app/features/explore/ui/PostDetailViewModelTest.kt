@@ -119,7 +119,7 @@ class PostDetailViewModelTest {
 
         override fun observePosts(): Flow<List<CommunityPost>> = state
 
-        override fun observeComments(postId: String): Flow<List<PostComment>> =
+        override fun observeComments(postId: String, authorName: String): Flow<List<PostComment>> =
             state.map { posts ->
                 posts.filter { it.id == postId }.map { post ->
                     PostComment(

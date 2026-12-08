@@ -8,6 +8,7 @@ import com.panamatrip.app.core.database.dao.SignalReportDao
 import com.panamatrip.app.core.database.dao.VehicleReportDao
 import com.panamatrip.app.core.database.entity.PostLikeEntity
 import com.panamatrip.app.core.database.entity.CommentEntity
+import com.panamatrip.app.core.database.entity.CommentLikeEntity
 import com.panamatrip.app.core.database.entity.PostEntity
 import com.panamatrip.app.core.database.entity.SignalReportEntity
 import com.panamatrip.app.core.database.entity.VehicleReportEntity
@@ -49,7 +50,12 @@ class CommunityRepositoryImpl(
         val countsByPost = commentCounts.associate { it.postId to it.total }
         val savedByPost = collectionEntries
             .groupBy { it.postId }
-            .mapValues { (_, entries) -> entries.map { it.collectionId }.toSet() }
+            .mapValues { (_, entries) ->
+                entries.map { it.collectionId }.toSet()
+            }
+        val savedAtByPost = collectionEntries
+            .groupBy { it.postId }
+            .mapValues { (_, entries) -> entries.maxOf { it.savedAt } }
         val destinationsById = destinations.associateBy { it.id }
 
         posts.mapNotNull { entry ->
@@ -61,13 +67,43 @@ class CommunityRepositoryImpl(
                 isLiked = post.id in liked,
                 commentCount = countsByPost[post.id] ?: 0,
                 savedCollectionIds = savedByPost[post.id].orEmpty(),
+                savedAt = savedAtByPost[post.id],
                 media = entry.media,
             )
         }
     }
 
-    override fun observeComments(postId: String): Flow<List<PostComment>> =
-        postDao.observeComments(postId).map { comments -> comments.map { it.toDomain() } }
+    override fun observeComments(postId: String, authorName: String): Flow<List<PostComment>> =
+        combine(
+            postDao.observeComments(postId),
+            postDao.observeCommentLikeStats(postId, authorName),
+        ) { comments, stats ->
+            val statsById = stats.associateBy { it.commentId }
+            comments.map { entity ->
+                val stat = statsById[entity.id]
+                entity.toDomain(
+                    likeCount = stat?.likeCount ?: 0,
+                    likedByMe = (stat?.likedByMe ?: 0) > 0,
+                )
+            }
+        }
+
+    override suspend fun toggleCommentLike(commentId: String, authorName: String) {
+        database.withTransaction {
+            val liked = postDao.isCommentLiked(commentId, authorName) > 0
+            if (liked) {
+                postDao.deleteCommentLike(commentId, authorName)
+            } else {
+                postDao.upsertCommentLike(
+                    CommentLikeEntity(
+                        commentId = commentId,
+                        authorName = authorName,
+                        createdAt = clock(),
+                    ),
+                )
+            }
+        }
+    }
 
     override suspend fun toggleLike(postId: String) {
         database.withTransaction {

@@ -20,6 +20,7 @@ import com.panamatrip.app.core.database.entity.BadgeAchievementEntity
 import com.panamatrip.app.core.database.entity.CollectionEntity
 import com.panamatrip.app.core.database.entity.CollectionPostEntity
 import com.panamatrip.app.core.database.entity.CommentEntity
+import com.panamatrip.app.core.database.entity.CommentLikeEntity
 import com.panamatrip.app.core.database.entity.DestinationEntity
 import com.panamatrip.app.core.database.entity.GuideEntity
 import com.panamatrip.app.core.database.entity.PostEntity
@@ -40,6 +41,7 @@ import com.panamatrip.app.core.database.entity.VehicleReportEntity
         PostMediaEntity::class,
         PostLikeEntity::class,
         CommentEntity::class,
+        CommentLikeEntity::class,
         CollectionEntity::class,
         CollectionPostEntity::class,
         ReviewEntity::class,
@@ -76,7 +78,7 @@ abstract class PanamaTripDatabase : RoomDatabase() {
     abstract fun signalReportDao(): SignalReportDao
 
     companion object {
-        const val VERSION = 8
+        const val VERSION = 9
         private const val DATABASE_NAME = "panama_trip.db"
 
         /**
@@ -322,6 +324,30 @@ abstract class PanamaTripDatabase : RoomDatabase() {
             "ALTER TABLE `tracks` ADD COLUMN `activity` TEXT NOT NULL DEFAULT 'CAMINATA'",
         )
 
+        /**
+         * v8 → v9: likes de comentario y renombre del chip de vía confuso.
+         *
+         * 1. Tabla nueva `comment_likes`: un like por autor local por comentario
+         *    (PK compuesta). Solo datos nuevos, nada del usuario se toca.
+         * 2. `LOW_HANGING_BRANCHES` ("ramas bajas") se renombra a `LANDSLIDE`
+         *    ("derrumbe") en los comentarios ya persistidos para que el chip
+         *    siga legible tras cambiar el enum de dominio.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_8_9_STATEMENTS.forEach(db::execSQL)
+            }
+        }
+
+        val MIGRATION_8_9_STATEMENTS = listOf(
+            "CREATE TABLE IF NOT EXISTS `comment_likes` (" +
+                "`commentId` TEXT NOT NULL, `authorName` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`commentId`, `authorName`))",
+            "UPDATE `comments` SET `terrainStatus` = 'LANDSLIDE' " +
+                "WHERE `terrainStatus` = 'LOW_HANGING_BRANCHES'",
+        )
+
         fun build(context: Context): PanamaTripDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -336,6 +362,7 @@ abstract class PanamaTripDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_9,
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

@@ -32,6 +32,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import com.panamatrip.app.core.designsystem.component.RatingInput
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
 import com.panamatrip.app.core.designsystem.component.SecondaryActionButton
 import com.panamatrip.app.core.designsystem.component.SocialAction
+import com.panamatrip.app.core.designsystem.component.TerrainStatusChip
 import com.panamatrip.app.core.designsystem.component.TonalImage
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
@@ -65,6 +67,7 @@ import com.panamatrip.app.core.designsystem.labels.walkLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.CommunityPost
+import com.panamatrip.app.domain.model.PostComment
 import com.panamatrip.app.domain.model.TerrainStatus
 
 @Composable
@@ -86,6 +89,7 @@ fun PostDetailRoute(
         onOpenDestination = onOpenDestination,
         onPlanRoute = onPlanRoute,
         onToggleLike = viewModel::toggleLike,
+        onToggleCommentLike = viewModel::toggleCommentLike,
         onSubmitComment = viewModel::submitComment,
         onRate = viewModel::rate,
     )
@@ -99,6 +103,7 @@ fun PostDetailScreen(
     onOpenDestination: (String) -> Unit,
     onPlanRoute: (String) -> Unit,
     onToggleLike: (CommunityPost) -> Unit,
+    onToggleCommentLike: (PostComment) -> Unit = {},
     onSubmitComment: (String, TerrainStatus?) -> Unit,
     onRate: (CommunityPost, Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -118,6 +123,7 @@ fun PostDetailScreen(
             onOpenDestination = onOpenDestination,
             onPlanRoute = onPlanRoute,
             onToggleLike = onToggleLike,
+            onToggleCommentLike = onToggleCommentLike,
             onSubmitComment = onSubmitComment,
             onRate = onRate,
             modifier = modifier,
@@ -133,6 +139,7 @@ private fun PostDetailContent(
     onOpenDestination: (String) -> Unit,
     onPlanRoute: (String) -> Unit,
     onToggleLike: (CommunityPost) -> Unit,
+    onToggleCommentLike: (PostComment) -> Unit = {},
     onSubmitComment: (String, TerrainStatus?) -> Unit,
     onRate: (CommunityPost, Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -143,6 +150,7 @@ private fun PostDetailContent(
     var draft by rememberSaveable { mutableStateOf("") }
     var terrainName by rememberSaveable { mutableStateOf<String?>(null) }
     val terrain = terrainName?.let { runCatching { TerrainStatus.valueOf(it) }.getOrNull() }
+    var heroVideoUri by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -151,13 +159,11 @@ private fun PostDetailContent(
         // Héroe a sangre con botón volver; el autor se lee claro al abrir.
         item(key = "hero") {
             Box(modifier = Modifier.fillMaxWidth()) {
-                TonalImage(
-                    imageUrl = post.imageUrl,
-                    contentDescription = stringResource(R.string.photo_of, destination.name),
+                PostMediaCarousel(
+                    post = post,
                     seed = post.id,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(POST_HERO_ASPECT),
+                    aspect = POST_HERO_ASPECT,
+                    onVideoOpen = { uri -> heroVideoUri = uri },
                 )
                 Box(
                     modifier = Modifier
@@ -332,7 +338,11 @@ private fun PostDetailContent(
         }
         item(key = "comments-list") {
             Column(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
-                CommentList(comments = content.comments)
+                CommentList(
+                    comments = content.comments,
+                    onToggleLike = onToggleCommentLike.takeIf { !content.guestMode },
+                    likesEnabled = !content.guestMode,
+                )
             }
         }
         item(key = "composer") {
@@ -360,13 +370,13 @@ private fun PostDetailContent(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
                         TerrainStatus.entries.forEach { status ->
-                            FilterChip(
+                            TerrainStatusChip(
+                                status = status,
                                 selected = terrain == status,
                                 onClick = {
                                     haptics.segment()
                                     terrainName = if (terrain == status) null else status.name
                                 },
-                                label = { Text(status.displayName()) },
                             )
                         }
                     }
@@ -402,6 +412,10 @@ private fun PostDetailContent(
                 }
             }
         }
+    }
+
+    heroVideoUri?.let { uri ->
+        PostVideoViewer(uri = uri, onDismiss = { heroVideoUri = null })
     }
 }
 

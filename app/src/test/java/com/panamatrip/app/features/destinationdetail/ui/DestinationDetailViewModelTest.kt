@@ -301,7 +301,7 @@ class DestinationDetailViewModelTest {
         val signalReports = mutableMapOf<Carrier, SignalLevel>()
 
         override fun observePosts(): Flow<List<CommunityPost>> = flowOf(emptyList())
-        override fun observeComments(postId: String): Flow<List<PostComment>> = flowOf(emptyList())
+        override fun observeComments(postId: String, authorName: String): Flow<List<PostComment>> = flowOf(emptyList())
         override suspend fun toggleLike(postId: String) = Unit
         override suspend fun addComment(
             postId: String,

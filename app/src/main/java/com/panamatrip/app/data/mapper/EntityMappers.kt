@@ -83,12 +83,17 @@ fun ReviewEntity.toDomain(): DestinationReview = DestinationReview(
     visitLabel = visitLabel,
 )
 
-fun CommentEntity.toDomain(): PostComment = PostComment(
+fun CommentEntity.toDomain(
+    likeCount: Int = 0,
+    likedByMe: Boolean = false,
+): PostComment = PostComment(
     id = id,
     authorName = authorName,
     body = body,
     terrainStatus = terrainStatus?.let { runCatching { TerrainStatus.valueOf(it) }.getOrNull() },
     createdAt = createdAt,
+    likeCount = likeCount,
+    likedByMe = likedByMe,
 )
 
 fun PostEntity.toDomain(
@@ -97,6 +102,7 @@ fun PostEntity.toDomain(
     isLiked: Boolean,
     commentCount: Int,
     savedCollectionIds: Set<String>,
+    savedAt: Long? = null,
     media: List<PostMediaEntity> = emptyList(),
 ): CommunityPost = CommunityPost(
     id = id,
@@ -116,6 +122,7 @@ fun PostEntity.toDomain(
     isLiked = isLiked,
     commentCount = commentCount,
     savedCollectionIds = savedCollectionIds,
+    savedAt = savedAt,
     createdAt = createdAt,
     photoVerified = photoVerified,
     exifCapturedAtEpochMillis = exifCapturedAt,

@@ -117,11 +117,11 @@ class SavedViewModel(
         val savedPosts = posts.filter { it.savedCollectionIds.isNotEmpty() }
         if (savedPosts.isEmpty() && collections.isEmpty()) return SavedUiState.Empty
 
-        val visiblePosts = if (selectedId == null) {
+        val visiblePosts = (if (selectedId == null) {
             savedPosts
         } else {
             savedPosts.filter { selectedId in it.savedCollectionIds }
-        }
+        }).sortedByDescending { it.savedAt ?: it.createdAt }
         return SavedUiState.Content(
             collections = collections.map { collection ->
                 SavedCollectionUi(

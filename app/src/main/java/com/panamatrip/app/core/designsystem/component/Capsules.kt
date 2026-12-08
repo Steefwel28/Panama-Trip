@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -13,10 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.panamatrip.app.core.designsystem.labels.displayName
+import com.panamatrip.app.core.designsystem.labels.semanticTone
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.domain.model.TerrainStatus
 import com.panamatrip.app.core.designsystem.theme.MetricType
 
 data class MetricItem(
@@ -112,6 +118,26 @@ fun TonalTag(
     }
 }
 
+/** Chip rápido de estado de vía: verde si la condición es favorable, rojo si es adversa. */
+@Composable
+fun TerrainStatusChip(
+    status: TerrainStatus,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        label = { Text(status.displayName()) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = status.semanticTone().containerColor(),
+            selectedLabelColor = status.semanticTone().contentColor(),
+        ),
+    )
+}
+
 /** Etiqueta translúcida para usar sobre fotografía. */
 @Composable
 fun OverlayTag(text: String, modifier: Modifier = Modifier) {
@@ -135,6 +161,10 @@ enum class Tone {
     Secondary,
     Tertiary,
     Neutral,
+    /** Condiciones favorables: verde. */
+    Success,
+    /** Condiciones adversas o de riesgo: rojo. */
+    Danger,
 }
 
 @Composable
@@ -143,6 +173,16 @@ fun Tone.containerColor(): Color = when (this) {
     Tone.Secondary -> MaterialTheme.colorScheme.secondaryContainer
     Tone.Tertiary -> MaterialTheme.colorScheme.tertiaryContainer
     Tone.Neutral -> MaterialTheme.colorScheme.surfaceContainerHigh
+    Tone.Success -> if (isAppDark()) {
+        Color(0xFF34A853).copy(alpha = 0.24f)
+    } else {
+        Color(0xFF188038).copy(alpha = 0.14f)
+    }
+    Tone.Danger -> if (isAppDark()) {
+        Color(0xFFE53935).copy(alpha = 0.26f)
+    } else {
+        Color(0xFFC5221F).copy(alpha = 0.13f)
+    }
 }
 
 @Composable
@@ -151,4 +191,10 @@ fun Tone.contentColor(): Color = when (this) {
     Tone.Secondary -> MaterialTheme.colorScheme.onSecondaryContainer
     Tone.Tertiary -> MaterialTheme.colorScheme.onTertiaryContainer
     Tone.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+    Tone.Success -> if (isAppDark()) Color(0xFF8FDCA5) else Color(0xFF146B3A)
+    Tone.Danger -> if (isAppDark()) Color(0xFFFF9B93) else Color(0xFFB3261E)
 }
+
+@Composable
+private fun isAppDark(): Boolean =
+    MaterialTheme.colorScheme.background.luminance() < 0.5f

@@ -3,6 +3,7 @@ package com.panamatrip.app.core.designsystem.labels
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.panamatrip.app.R
+import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.format.formatElapsedDuration
 import com.panamatrip.app.domain.logistics.FoodStopKind
 import com.panamatrip.app.domain.logistics.FuelType
@@ -69,9 +70,15 @@ fun TerrainStatus.displayName(): String = stringResource(
         TerrainStatus.ROAD_CLEAR -> R.string.terrain_road_clear
         TerrainStatus.HEAVY_MUD -> R.string.terrain_heavy_mud
         TerrainStatus.RIVER_HIGH -> R.string.terrain_river_high
-        TerrainStatus.LOW_HANGING_BRANCHES -> R.string.terrain_low_branches
+        TerrainStatus.LANDSLIDE -> R.string.terrain_landslide
     },
 )
+
+/** Verde para condiciones favorables, rojo para condiciones adversas. */
+fun TerrainStatus.semanticTone(): Tone = when (this) {
+    TerrainStatus.ROAD_CLEAR -> Tone.Success
+    else -> Tone.Danger
+}
 
 /** Sello temporal editorial MM/AAAA. */
 fun monthYearLabel(month: Int, year: Int): String =

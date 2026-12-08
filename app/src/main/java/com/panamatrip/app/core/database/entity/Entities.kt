@@ -111,6 +111,17 @@ data class CommentEntity(
     val createdAt: Long,
 )
 
+/** Like de comentario: un like por autor (nombre local) por comentario. */
+@Entity(
+    tableName = "comment_likes",
+    primaryKeys = ["commentId", "authorName"],
+)
+data class CommentLikeEntity(
+    val commentId: String,
+    val authorName: String,
+    val createdAt: Long,
+)
+
 @Entity(tableName = "collections")
 data class CollectionEntity(
     @PrimaryKey val id: String,

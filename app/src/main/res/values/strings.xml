@@ -19,6 +19,7 @@
     <string name="feed_empty_title">El feed está en silencio</string>
     <string name="feed_empty_body">Todavía no hay publicaciones verificadas. Explora el directorio mientras la comunidad comparte su próxima ruta.</string>
     <string name="action_like">Me gusta</string>
+    <string name="comment_like">Me gusta el comentario</string>
     <string name="action_comment">Comentar</string>
     <string name="action_save">Guardar</string>
     <string name="action_plan_route">Planificar ruta</string>
@@ -87,6 +88,8 @@
     <string name="saved_eyebrow">MODO INVITADO</string>
     <string name="saved_title">Guardados</string>
     <string name="saved_collection_count">%1$d publicaciones</string>
+    <string name="saved_collections_hint">Organiza por colección</string>
+    <string name="saved_view_all">Ver todos</string>
     <string name="saved_collection_title">%1$s %2$s</string>
     <string name="saved_post_meta">%1$s · %2$s</string>
     <string name="saved_empty_title">Todavía no guardas nada</string>
@@ -250,7 +253,7 @@
     <string name="terrain_road_clear">Vía despejada</string>
     <string name="terrain_heavy_mud">Mucho lodo</string>
     <string name="terrain_river_high">Río crecido</string>
-    <string name="terrain_low_branches">Ramas bajas</string>
+    <string name="terrain_landslide">Derrumbe</string>
 
     <!-- Formato y estados -->
     <string name="distance_meters">%1$d m</string>

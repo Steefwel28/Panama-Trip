@@ -348,7 +348,7 @@ object SeedCatalog {
         SeedComment("c-02", "post-picacho-amanecer", "Iván Rodríguez", "Gracias por el dato del agua, hace falta.", null, 3),
         SeedComment("c-03", "post-ola-cumbre", "Rafael Beitia", "La quebrada estaba crecida el domingo, cruzamos con cuidado.", TerrainStatus.RIVER_HIGH, 8),
         SeedComment("c-04", "post-ola-cumbre", "Sofía Lasso", "Vía despejada hasta el primer portón, el lodo empieza después.", TerrainStatus.ROAD_CLEAR, 5),
-        SeedComment("c-05", "post-azul-neblina", "Carla Méndez", "Ojo con las ramas bajas después de la curva 4.", TerrainStatus.LOW_HANGING_BRANCHES, 2),
+        SeedComment("c-05", "post-azul-neblina", "Carla Méndez", "Ojo con el derrumbe después de la curva 4.", TerrainStatus.LANDSLIDE, 2),
     )
 
     val collections: List<SeedCollection> = listOf(

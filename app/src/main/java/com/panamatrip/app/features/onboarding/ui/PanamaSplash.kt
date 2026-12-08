@@ -23,10 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -47,7 +44,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.rememberArtworkBitmap
 import com.panamatrip.app.core.designsystem.haptic.rememberElasticSplashHaptics
@@ -82,6 +85,9 @@ fun PanamaSplash(
     val act = remember { Animatable(0f) }
     val wordmark = remember { Animatable(0f) }
     var skipped by rememberSaveable { mutableStateOf(false) }
+    // Objetivo del resorte en curso: fija el acto saliente aunque el spring
+    // haga overshoot, para que la mutacion no de un salto en el pico.
+    var actTarget by remember { mutableStateOf(1f) }
     val skipHint = stringResource(R.string.splash_skip_hint)
     val performedActs = if (full) acts else listOf(SplashAct.VOLCANO)
 
@@ -95,6 +101,7 @@ fun PanamaSplash(
         // Tres actos completos (~1.4 s cada uno) o el acto corto del día a día.
         performedActs.forEachIndexed { index, _ ->
             if (skipped) return@LaunchedEffect
+            actTarget = index + 1f
             act.animateTo(targetValue = index + 1f, animationSpec = PanamaMotion.bouncy())
             delay(if (full) ACT_HOLD_MILLIS else SHORT_ACT_HOLD_MILLIS)
         }
@@ -124,7 +131,7 @@ fun PanamaSplash(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            MorphingSplashWindow(act = act.value, sequence = performedActs)
+            MorphingSplashWindow(act = act.value, actTarget = actTarget, sequence = performedActs)
             Spacer(modifier = Modifier.height(28.dp))
             Text(
                 text = stringResource(R.string.home_brand),
@@ -150,13 +157,18 @@ fun PanamaSplash(
 }
 
 /**
- * Ventana central + dos anillos concÃ©ntricos finos. El arte oficial de cada
- * acto (puente, Ã¡guila, volcÃ¡n) vive enmarcado dentro de la geometrÃ­a Pixel.
- * Entre actos la geometrÃ­a saliente se desvanece mientras la entrante aterriza
- * con un resorte: la mutaciÃ³n es continua, nunca un corte seco.
+ * Ventana central + dos anillos concéntricos finos. El arte oficial de cada
+ * acto (puente, águila, volcán) vive enmarcado dentro de la geometría Pixel.
+ * Entre actos la geometría MUTA de verdad: se interpola el radio de ambas
+ * formas (todas son estelarmente convexas) punto a punto, con el arte
+ * encadenándose en crossfade dentro de la misma ventana. Nunca un corte seco.
  */
 @Composable
-private fun MorphingSplashWindow(act: Float, sequence: List<SplashAct>) {
+private fun MorphingSplashWindow(
+    act: Float,
+    actTarget: Float,
+    sequence: List<SplashAct>,
+) {
     val background = MaterialTheme.colorScheme.primaryContainer
     val ringColor = MaterialTheme.colorScheme.tertiary
     val ringOutline = MaterialTheme.colorScheme.outlineVariant
@@ -175,67 +187,64 @@ private fun MorphingSplashWindow(act: Float, sequence: List<SplashAct>) {
         val h = size.height
         val center = Offset(w / 2f, h / 2f)
 
-        // Dos anillos concÃ©ntricos finos que respiran con el progreso del acto.
+        // Dos anillos concéntricos finos que respiran con el progreso del acto.
+        // Margen de 4 %: el pulso no debe rozar el borde del Canvas.
         val pulse = 1f + 0.02f * kotlin.math.sin(act * PULSE_WAVES * Math.PI.toFloat())
         val ringStroke = h * 0.008f
         drawCircle(
             color = ringOutline,
-            radius = w * 0.42f * pulse,
+            radius = w * 0.41f * pulse,
             center = center,
             style = Stroke(width = ringStroke),
         )
         drawCircle(
             color = ringColor.copy(alpha = 0.65f),
-            radius = w * 0.48f * pulse,
+            radius = w * 0.46f * pulse,
             center = center,
             style = Stroke(width = ringStroke * 0.8f),
         )
 
-        val index = act.toInt().coerceIn(0, sequence.size - 1)
+        // El objetivo del spring fija el acto saliente: el overshoot del
+        // resorte no hace saltar el índice ni el crossfade de golpe.
+        val index = (actTarget.toInt() - 1).coerceIn(0, sequence.size - 1)
         val blend = (act - index).coerceIn(0f, 1f)
-        val outgoing = windowPath(sequence[index], size)
-        val incoming = if (index + 1 < sequence.size) windowPath(sequence[index + 1], size) else null
+        val incomingAct = sequence.getOrNull(index + 1)
 
-        val tilt = when (sequence[index]) {
-            SplashAct.BRIDGE -> PILLED_TILT_DEGREES
-            else -> 0f
+        val path = morphedWindowPath(sequence[index], incomingAct, blend, size)
+        val tilt = if (sequence[index] == SplashAct.BRIDGE) {
+            PILLED_TILT_DEGREES * (1f - blend)
+        } else {
+            0f
         }
 
-        // GeometrÃ­a saliente (acto en curso que aÃºn no termina de mutar).
         drawWindow(
-            path = outgoing,
+            path = path,
             background = background,
-            artwork = artwork[sequence[index]],
-            alpha = 1f,
+            artworkOut = artwork[sequence[index]],
+            artworkIn = incomingAct?.let { artwork[it] },
+            blend = blend,
             tiltDegrees = tilt,
         )
-
-        // MutaciÃ³n elÃ¡stica hacia el siguiente acto.
-        if (incoming != null && blend > 0f) {
-            drawWindow(
-                path = incoming,
-                background = background,
-                artwork = artwork[sequence[index + 1]],
-                alpha = blend,
-                tiltDegrees = 0f,
-            )
-        }
     }
 }
 
-/** Pinta la ventana sÃ³lida y enmarca el arte del acto recortado dentro de ella. */
+/** Pinta la ventana sólida y enmarca el arte del acto recortado dentro de ella. */
 private fun DrawScope.drawWindow(
     path: Path,
     background: Color,
-    artwork: ImageBitmap?,
-    alpha: Float,
+    artworkOut: ImageBitmap?,
+    artworkIn: ImageBitmap?,
+    blend: Float,
     tiltDegrees: Float,
 ) {
     rotate(degrees = tiltDegrees, pivot = Offset(size.width / 2f, size.height / 2f)) {
         clipPath(path) {
-            drawRect(color = background.copy(alpha = alpha))
-            if (artwork != null) {
-                drawArtworkInside(artwork, alpha)
+            drawRect(color = background)
+            if (artworkOut != null && blend < 1f) {
+                drawArtworkInside(artworkOut, 1f - blend)
+            }
+            if (artworkIn != null && blend > 0f) {
+                drawArtworkInside(artworkIn, blend)
             }
         }
     }
@@ -263,46 +272,133 @@ private fun DrawScope.drawArtworkInside(artwork: ImageBitmap, alpha: Float) {
     )
 }
 
-/** GeometrÃ­a Pixel de la ventana por acto: pÃ­ldora, trÃ©bol y sello festoneado. */
-private fun windowPath(act: SplashAct, size: Size): Path = Path().apply {
+/**
+ * Geometría Pixel de la ventana por acto: píldora, trébol y sello festoneado.
+ * Las tres son estelarmente convexas, así que la mutación interpola el radio
+ * punto a punto en vez de hacer crossfade entre formas distintas.
+ */
+private fun morphedWindowPath(
+    outgoing: SplashAct,
+    incoming: SplashAct?,
+    blend: Float,
+    size: Size,
+): Path = Path().apply {
     fillType = PathFillType.NonZero
-    when (act) {
-        SplashAct.BRIDGE -> {
-            // PÃ­ldora inclinada Pixel.
-            addRoundRect(
-                RoundRect(
-                    Rect(
-                        Offset(size.width * 0.09f, size.height * 0.26f),
-                        Size(size.width * 0.82f, size.height * 0.48f),
-                    ),
-                    CornerRadius(size.height * 0.24f, size.height * 0.24f),
-                ),
+    if (incoming == null || blend <= 0f) {
+        addPath(windowPath(outgoing, size))
+        return@apply
+    }
+    val steps = MORPH_SAMPLES
+    val centerX = size.width / 2f
+    val centerY = size.height / 2f
+    var i = 0
+    while (i < steps) {
+        val angle = (i.toFloat() / steps) * (2.0 * PI).toFloat()
+        val radius = lerp(
+            windowRadius(outgoing, angle, size),
+            windowRadius(incoming, angle, size),
+            blend,
+        )
+        val point = Offset(
+            centerX + cos(angle) * radius,
+            centerY + sin(angle) * radius,
+        )
+        if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+        i++
+    }
+    close()
+}
+
+/** Distancia del centro al borde de la geometría del acto en el ángulo dado. */
+private fun windowRadius(act: SplashAct, angle: Float, size: Size): Float {
+    val m = size.minDimension
+    val dx = cos(angle)
+    val dy = sin(angle)
+    return when (act) {
+        SplashAct.BRIDGE -> stadiumRadius(dx, dy, m)
+
+        SplashAct.EAGLE -> {
+            // Trébol: unión de 4 círculos en las esquinas internas.
+            val radius = m * 0.27f
+            val offset = m * 0.18f
+            maxOf(
+                circleExitT(-offset, -offset, radius, dx, dy),
+                circleExitT(offset, -offset, radius, dx, dy),
+                circleExitT(-offset, offset, radius, dx, dy),
+                circleExitT(offset, offset, radius, dx, dy),
             )
         }
 
-        SplashAct.EAGLE -> {
-            // TrÃ©bol de 4 lÃ³bulos Pixel.
-            val radius = size.minDimension * 0.27f
-            addOval(Rect(center = Offset(size.width * 0.32f, size.height * 0.32f), radius = radius))
-            addOval(Rect(center = Offset(size.width * 0.68f, size.height * 0.32f), radius = radius))
-            addOval(Rect(center = Offset(size.width * 0.32f, size.height * 0.68f), radius = radius))
-            addOval(Rect(center = Offset(size.width * 0.68f, size.height * 0.68f), radius = radius))
-        }
-
         SplashAct.VOLCANO -> {
-            // Sello festoneado Pixel.
-            val middle = Offset(size.width / 2f, size.height / 2f)
-            addOval(Rect(center = middle, radius = size.minDimension * 0.32f))
+            // Sello festoneado: óvalo central + 8 pétalos cada 45°.
+            var radius = m * 0.32f
+            val petalDistance = m * 0.26f
+            val petalRadius = m * 0.13f
             repeat(8) { index ->
-                val angle = Math.toRadians((index * 45).toDouble())
-                val cx = middle.x + (Math.cos(angle) * size.width * 0.26f).toFloat()
-                val cy = middle.y + (Math.sin(angle) * size.height * 0.26f).toFloat()
-                addOval(Rect(center = Offset(cx, cy), radius = size.minDimension * 0.13f))
+                val anglePetal = (index * 45f) * (PI.toFloat() / 180f)
+                radius = maxOf(
+                    radius,
+                    circleExitT(
+                        cos(anglePetal) * petalDistance,
+                        sin(anglePetal) * petalDistance,
+                        petalRadius,
+                        dx,
+                        dy,
+                    ),
+                )
             }
+            radius
         }
     }
 }
 
+/** Salida del rayo desde el centro a través de un círculo; -1 si no lo cruza. */
+private fun circleExitT(cx: Float, cy: Float, radius: Float, dx: Float, dy: Float): Float {
+    val projection = dx * cx + dy * cy
+    val discriminant = projection * projection + radius * radius - (cx * cx + cy * cy)
+    if (discriminant < 0f) return -1f
+    return projection + sqrt(discriminant)
+}
+
+/**
+ * Píldora (stadium): rectángulo con extremos semicirculares. El Canvas del
+ * splash es cuadrado, así que el radio sale de unir el rectángulo interior
+ * (half-width `xc`) con los dos círculos de radio `r` en los extremos.
+ */
+private fun stadiumRadius(dx: Float, dy: Float, m: Float): Float {
+    val xc = m * 0.17f
+    val r = m * 0.24f
+    val ax = abs(dx)
+    val ay = abs(dy)
+    var t = Float.POSITIVE_INFINITY
+    if (ax > 1e-6f) t = min(t, xc / ax)
+    if (ay > 1e-6f) t = min(t, r / ay)
+    val discriminant = r * r - xc * xc * ay * ay
+    if (discriminant >= 0f) {
+        t = maxOf(t, ax * xc + sqrt(discriminant))
+    }
+    return t
+}
+
+/** Geometría Pixel de la ventana por acto (respaldo para un solo acto). */
+private fun windowPath(act: SplashAct, size: Size): Path = Path().apply {
+    fillType = PathFillType.NonZero
+    val steps = MORPH_SAMPLES
+    val centerX = size.width / 2f
+    val centerY = size.height / 2f
+    var i = 0
+    while (i < steps) {
+        val angle = (i.toFloat() / steps) * (2.0 * PI).toFloat()
+        val radius = windowRadius(act, angle, size)
+        val point = Offset(
+            centerX + cos(angle) * radius,
+            centerY + sin(angle) * radius,
+        )
+        if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+        i++
+    }
+    close()
+}
 
 private val SPLASH_WINDOW_SIZE = 260.dp
 
@@ -315,3 +411,5 @@ private const val SHORT_WORDMARK_HOLD_MILLIS = 300L
 private const val PULSE_WAVES = 3f
 private const val PILLED_TILT_DEGREES = -8f
 private const val ARTWORK_BLEED = 1.18f
+/** Muestras del radio al mutar la geometría: suficientes para verse liso. */
+private const val MORPH_SAMPLES = 120

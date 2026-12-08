@@ -55,17 +55,21 @@ class PostDetailViewModel(
         val guestMode: Boolean,
     )
 
-    val state: StateFlow<UiState> = combine(
-        communityRepository.observePost(postId),
-        communityRepository.observeComments(postId),
-        preferencesRepository.preferences,
-    ) { post, comments, preferences ->
-        PostSnapshot(
-            post = post,
-            comments = comments,
-            authorName = preferences.userName.ifBlank { guestAuthorName },
-            guestMode = preferences.guestMode,
-        )
+    val state: StateFlow<UiState> = preferencesRepository.preferences.flatMapLatest { preferences ->
+        val authorName = preferences.userName.ifBlank { guestAuthorName }
+        combine(
+            communityRepository.observePost(postId),
+            // Los likes de comentario dependen del autor local: la consulta
+            // de conteos lleva su nombre para calcular `likedByMe`.
+            communityRepository.observeComments(postId, authorName),
+        ) { post, comments ->
+            PostSnapshot(
+                post = post,
+                comments = comments,
+                authorName = authorName,
+                guestMode = preferences.guestMode,
+            )
+        }
     }
         .flatMapLatest { snapshot ->
             val post = snapshot.post
@@ -96,6 +100,17 @@ class PostDetailViewModel(
             runCatching {
                 communityRepository.toggleLike(post.id)
                 if (!post.isLiked) preferencesRepository.recordLike(post.destination)
+            }
+        }
+    }
+
+    /** Like de comentario: idempotente por autor local (un like por comentario). */
+    fun toggleCommentLike(comment: PostComment) {
+        viewModelScope.launch {
+            runCatching {
+                val author = preferencesRepository.preferences.first()
+                    .userName.ifBlank { guestAuthorName }
+                communityRepository.toggleCommentLike(comment.id, author)
             }
         }
     }

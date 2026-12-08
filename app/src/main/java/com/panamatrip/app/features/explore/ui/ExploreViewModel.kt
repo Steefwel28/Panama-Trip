@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -76,9 +77,20 @@ class ExploreViewModel(
     )
     val notices: SharedFlow<UiNotice> = noticeChannel.asSharedFlow()
 
-    private val sheetComments = commentPostId.flatMapLatest { postId ->
-        if (postId == null) flowOf(emptyList()) else communityRepository.observeComments(postId)
-    }
+    private val sheetComments: Flow<List<PostComment>> =
+        commentPostId.flatMapLatest { postId ->
+            if (postId == null) {
+                flowOf(emptyList())
+            } else {
+                // Los likes de comentario dependen del autor local.
+                preferencesRepository.preferences.flatMapLatest { preferences ->
+                    communityRepository.observeComments(
+                        postId,
+                        preferences.userName.ifBlank { guestAuthorName },
+                    )
+                }
+            }
+        }
 
     private data class Bundle(
         val posts: List<CommunityPost>,
@@ -179,6 +191,18 @@ class ExploreViewModel(
                 communityRepository.addComment(postId, body, terrainStatus, author)
             }
                 .onSuccess { publishNotice(UiNotice.COMMENT_PUBLISHED) }
+                .onFailure { publishNotice(UiNotice.ACTION_FAILED) }
+        }
+    }
+
+    /** Like de comentario: idempotente por autor local (un like por comentario). */
+    fun toggleCommentLike(comment: PostComment) {
+        viewModelScope.launch {
+            runCatching {
+                val author = preferencesRepository.preferences.first()
+                    .userName.ifBlank { guestAuthorName }
+                communityRepository.toggleCommentLike(comment.id, author)
+            }
                 .onFailure { publishNotice(UiNotice.ACTION_FAILED) }
         }
     }

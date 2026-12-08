@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -210,20 +211,47 @@ private fun SavedContent(
     onExplore: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        if (state.collections.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = Dimens.cardPadding),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-            ) {
+        // Fila de colecciones estilo Instagram: las suyas + «Ver todos» al
+        // final. «Ver todos» quita el filtro y revela el historial completo.
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Dimens.cardPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            if (state.collections.isEmpty()) {
+                item(key = "collections-empty") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.saved_collections_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ViewAllTile(
+                            selected = state.selectedCollectionId == null,
+                            postCount = 0,
+                            onClick = { onSelectCollection(null) },
+                        )
+                    }
+                }
+            } else {
                 items(items = state.collections, key = { it.id }) { collection ->
                     CollectionTile(
                         collection = collection,
                         onClick = { onSelectCollection(collection.id) },
                     )
                 }
+                item(key = "view-all") {
+                    ViewAllTile(
+                        selected = state.selectedCollectionId == null,
+                        postCount = state.collections.sumOf { it.postCount },
+                        onClick = { onSelectCollection(null) },
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(Dimens.itemGap))
         }
+        Spacer(modifier = Modifier.height(Dimens.itemGap))
 
         if (!state.hasSavedPosts) {
             EmptyState(
@@ -233,11 +261,13 @@ private fun SavedContent(
                 onAction = onExplore,
             )
         } else {
-            // Cuadrícula vertical tipo red social: miniatura grande arriba y
-            // título corto debajo, para deslizar de un vistazo.
+            // Historial cronológico de guardados (más reciente primero): miniatura
+            // grande arriba y título corto debajo, para deslizar de un vistazo.
             LazyVerticalGrid(
                 columns = GridCells.Fixed(SAVED_GRID_COLUMNS),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
                 contentPadding = PaddingValues(
                     start = Dimens.cardPadding,
                     end = Dimens.cardPadding,
@@ -258,6 +288,52 @@ private fun SavedContent(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Losa de «Ver todos»: círculo tonal con conteo total, como los highlights. */
+@Composable
+private fun ViewAllTile(
+    selected: Boolean,
+    postCount: Int,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .width(148.dp)
+            .clickable(onClick = onClick),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.height(132.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = PanamaIcons.HeartOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.saved_view_all),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Text(
+                text = stringResource(R.string.saved_collection_count, postCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
