@@ -76,7 +76,7 @@ abstract class PanamaTripDatabase : RoomDatabase() {
     abstract fun signalReportDao(): SignalReportDao
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
         private const val DATABASE_NAME = "panama_trip.db"
 
         /**
@@ -300,6 +300,28 @@ abstract class PanamaTripDatabase : RoomDatabase() {
                 "ON `destinations` (`province`)",
         )
 
+        /**
+         * v7 → v8: actividad del recorrido (caminata, bicicleta, 4x4, kayak)
+         * elegida antes de iniciar la grabación. Es una columna nueva con
+         * default, así que ningún track del usuario se toca: los históricos
+         * quedan como `CAMINATA`.
+         *
+         * El DEFAULT se declara exactamente como lo genera KSP en `8.json`
+         * (`DEFAULT 'CAMINATA'`): un default distinto revienta la validación
+         * post-migración de Room, como ya pasó con `comment` en la v7.
+         * Las sentencias viven aparte y planas para poder probarlas contra
+         * SQLite real en JVM.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_7_8_STATEMENTS.forEach(db::execSQL)
+            }
+        }
+
+        val MIGRATION_7_8_STATEMENTS = listOf(
+            "ALTER TABLE `tracks` ADD COLUMN `activity` TEXT NOT NULL DEFAULT 'CAMINATA'",
+        )
+
         fun build(context: Context): PanamaTripDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -313,6 +335,7 @@ abstract class PanamaTripDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
+                    MIGRATION_7_8,
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

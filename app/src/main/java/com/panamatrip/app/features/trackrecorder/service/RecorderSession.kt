@@ -1,6 +1,7 @@
 package com.panamatrip.app.features.trackrecorder.service
 
 import com.panamatrip.app.domain.model.RecorderStatus
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.TrackSnapshot
 
 /** Contrato observable del servicio, seguro de leer desde cualquier pantalla. */
@@ -15,6 +16,8 @@ sealed interface RecorderSession {
         val startedAtEpochMillis: Long,
         val destinationId: String?,
         val destinationName: String?,
+        /** Actividad con la que arrancó la grabación; define la etiqueta en vivo. */
+        val activity: TrackActivity = TrackActivity.CAMINATA,
     ) : RecorderSession
 }
 

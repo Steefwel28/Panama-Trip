@@ -4,11 +4,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,6 +28,7 @@ import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
+import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.di.AppContainer
 
@@ -75,15 +82,86 @@ fun DirectoryRoute(
                 body = stringResource(R.string.directory_empty_body),
                 modifier = Modifier.padding(top = Dimens.sectionGap),
             )
-            is DirectoryUiState.Content -> DirectoryContent(
-                entries = content.entries,
-                filters = content.filters,
-                onToggleVehicle = viewModel::toggleVehicleFilter,
-                onToggleEcosystem = viewModel::toggleEcosystemFilter,
-                onToggleDistance = viewModel::toggleDistanceFilter,
-                onClearFilters = viewModel::clearFilters,
-                onOpenDestination = onOpenDestination,
-                modifier = Modifier.weight(1f),
+            is DirectoryUiState.Content -> {
+                DirectoryViewToggle(
+                    viewMode = content.viewMode,
+                    onSelect = viewModel::selectViewMode,
+                    modifier = Modifier.padding(
+                        horizontal = Dimens.cardPadding,
+                        vertical = Dimens.tightGap,
+                    ),
+                )
+                when (content.viewMode) {
+                    DirectoryViewMode.LIST -> DirectoryContent(
+                        entries = content.entries,
+                        filters = content.filters,
+                        onToggleVehicle = viewModel::toggleVehicleFilter,
+                        onToggleEcosystem = viewModel::toggleEcosystemFilter,
+                        onToggleDistance = viewModel::toggleDistanceFilter,
+                        onClearFilters = viewModel::clearFilters,
+                        onOpenDestination = onOpenDestination,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DirectoryViewMode.MAP -> DirectoryMapContent(
+                        content = content,
+                        onRadiusChange = viewModel::setRadiusKm,
+                        onEnableZone = viewModel::enableZoneSearch,
+                        onDisableZone = viewModel::disableZoneSearch,
+                        onSelectPin = viewModel::selectPin,
+                        onOpenDestination = onOpenDestination,
+                        onFallbackToList = {
+                            viewModel.selectViewMode(DirectoryViewMode.LIST)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Conmutador compacto Lista | Mapa con háptica al alternar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DirectoryViewToggle(
+    viewMode: DirectoryViewMode,
+    onSelect: (DirectoryViewMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberPanamaHaptics()
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        DirectoryViewMode.entries.forEachIndexed { index, mode ->
+            SegmentedButton(
+                selected = viewMode == mode,
+                onClick = {
+                    haptics.segment()
+                    onSelect(mode)
+                },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = DirectoryViewMode.entries.size,
+                ),
+                icon = {
+                    Icon(
+                        imageVector = when (mode) {
+                            DirectoryViewMode.LIST -> Icons.AutoMirrored.Rounded.List
+                            DirectoryViewMode.MAP -> Icons.Rounded.Map
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimens.iconSize),
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(
+                            if (mode == DirectoryViewMode.LIST) {
+                                R.string.directory_view_list
+                            } else {
+                                R.string.directory_view_map
+                            },
+                        ),
+                    )
+                },
             )
         }
     }

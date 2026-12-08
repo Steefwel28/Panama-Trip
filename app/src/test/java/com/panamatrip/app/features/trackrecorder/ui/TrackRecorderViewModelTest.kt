@@ -6,6 +6,7 @@ import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.RecorderStatus
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.TrackPoint
 import com.panamatrip.app.domain.model.TrackProgress
 import com.panamatrip.app.domain.model.TrackSnapshot
@@ -91,6 +92,34 @@ class TrackRecorderViewModelTest {
         assertNull(content.resumable)
     }
 
+    @Test
+    fun `la actividad elegida llega al start y queda expuesta en el estado`() = runTest {
+        val repository = FakeTrackRepository()
+        val controller = FakeTrackRecorderController(RecorderSession.Idle)
+        val viewModel = createViewModel(controller, repository)
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(TrackActivity.CAMINATA, (viewModel.state.value as TrackRecorderUiState.Content).selectedActivity)
+
+        viewModel.selectActivity(TrackActivity.KAYAK)
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(TrackActivity.KAYAK, (viewModel.state.value as TrackRecorderUiState.Content).selectedActivity)
+        assertEquals(TrackActivity.KAYAK, controller.starts.last().third)
+
+        // Mientras el servicio graba, el selector queda congelado en la actividad real.
+        controller.session.value = activeSession("track-live", activity = TrackActivity.BICICLETA)
+        advanceUntilIdle()
+        viewModel.selectActivity(TrackActivity.KAYAK)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as TrackRecorderUiState.Content
+        assertEquals(TrackActivity.BICICLETA, content.selectedActivity)
+        assertEquals(TrackActivity.BICICLETA, content.active?.activity)
+    }
+
     private fun TestScope.startCollecting(viewModel: TrackRecorderViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect {}
@@ -107,7 +136,10 @@ class TrackRecorderViewModelTest {
         destinationRepository = FakeDestinationRepository(),
     )
 
-    private fun activeSession(trackId: String): RecorderSession.Active = RecorderSession.Active(
+    private fun activeSession(
+        trackId: String,
+        activity: TrackActivity = TrackActivity.CAMINATA,
+    ): RecorderSession.Active = RecorderSession.Active(
         trackId = trackId,
         status = RecorderStatus.RECORDING,
         snapshot = TrackSnapshot(
@@ -121,6 +153,7 @@ class TrackRecorderViewModelTest {
         startedAtEpochMillis = 1_700_000_000_000L,
         destinationId = null,
         destinationName = null,
+        activity = activity,
     )
 
     private fun track(id: String, status: TrackStatus): RecordedTrack = RecordedTrack(
@@ -144,7 +177,12 @@ class TrackRecorderViewModelTest {
         override val events = MutableSharedFlow<RecorderEvent>(extraBufferCapacity = 4)
         override val path = MutableStateFlow<List<com.panamatrip.app.domain.model.GeoPoint>>(emptyList())
 
-        override fun start(destinationId: String?, destinationName: String?) = Unit
+        /** Start invocados: (destinationId, destinationName, activity). */
+        val starts = mutableListOf<Triple<String?, String?, TrackActivity>>()
+
+        override fun start(destinationId: String?, destinationName: String?, activity: TrackActivity) {
+            starts += Triple(destinationId, destinationName, activity)
+        }
 
         override fun pause() = Unit
 

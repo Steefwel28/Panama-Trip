@@ -17,6 +17,17 @@ enum class TrackStatus {
     DISCARDED,
 }
 
+/**
+ * Actividad elegida antes de iniciar la grabación. Es un dato del track, no
+ * de la UI: viaja hasta Room y regresa en el historial de trofeos.
+ */
+enum class TrackActivity {
+    CAMINATA,
+    BICICLETA,
+    VEHICULO_4X4,
+    KAYAK,
+}
+
 /** Muestra GPS cruda que entra al motor de grabación. */
 data class TrackSample(
     val point: GeoPoint,
@@ -72,6 +83,8 @@ data class RecordedTrack(
     val stepCount: Int = 0,
     /** `false` en tracks históricos que no registraron evidencia de velocidad. */
     val evidenceAvailable: Boolean = false,
+    /** Actividad seleccionada al iniciar; los tracks previos a v8 quedan como caminata. */
+    val activity: TrackActivity = TrackActivity.CAMINATA,
 )
 
 /** Progreso que se persiste por lote mientras el GPS sigue capturando. */

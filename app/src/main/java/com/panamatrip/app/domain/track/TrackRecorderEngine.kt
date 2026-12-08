@@ -3,6 +3,7 @@ package com.panamatrip.app.domain.track
 import com.panamatrip.app.domain.geo.GeoCalculator
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.RecorderStatus
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.TrackPoint
 import com.panamatrip.app.domain.model.TrackSample
 import com.panamatrip.app.domain.model.TrackSnapshot
@@ -18,6 +19,7 @@ class TrackRecorderEngine(
     private val startedElapsedMillis: Long,
     private val destinationId: String? = null,
     private val destinationName: String? = null,
+    private val activity: TrackActivity = TrackActivity.CAMINATA,
     private val maxAccuracyMeters: Float = DEFAULT_MAX_ACCURACY_METERS,
     private val minDistanceBetweenPointsMeters: Int = DEFAULT_MIN_POINT_DISTANCE_METERS,
 ) {
@@ -115,6 +117,7 @@ class TrackRecorderEngine(
             validWalkingDistanceMeters = finalSnapshot.validWalkingDistanceMeters,
             stepCount = finalSnapshot.stepCount,
             evidenceAvailable = true,
+            activity = activity,
         )
     }
 

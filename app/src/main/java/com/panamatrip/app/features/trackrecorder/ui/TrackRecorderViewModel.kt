@@ -12,6 +12,7 @@ import com.panamatrip.app.core.ui.UiNotice
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.TrackProgress
 import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.repository.DestinationRepository
@@ -50,6 +51,8 @@ class TrackRecorderViewModel(
         savedStateHandle.get<String>(ARG_DESTINATION_ID)?.takeIf { it.isNotBlank() }
     private val retryTrigger = MutableStateFlow(0)
     private val resumableTrack = MutableStateFlow<RecordedTrack?>(null)
+    /** Actividad pendiente de elegir; `pending` porque es estado interno pre-sesión. */
+    private val pendingActivity = MutableStateFlow(TrackActivity.CAMINATA)
     private val _savedTrackId = MutableStateFlow<String?>(null)
 
     /** Track recién cerrado, para abrir el compositor con la ruta enlazada. */
@@ -62,12 +65,14 @@ class TrackRecorderViewModel(
     val notices: SharedFlow<UiNotice> = noticeChannel.asSharedFlow()
 
     val state: StateFlow<TrackRecorderUiState> = retryTrigger.flatMapLatest {
-        combine<List<RecordedTrack>, RecorderSession, RecordedTrack?, List<GeoPoint>, TrackRecorderUiState>(
+        combine<List<RecordedTrack>, RecorderSession, RecordedTrack?, List<GeoPoint>, TrackActivity, TrackRecorderUiState>(
             trackRepository.observeTracks(),
             controller.session,
             resumableTrack,
             controller.path,
-        ) { tracks, session, resumable, path ->
+            pendingActivity,
+        ) { tracks, session, resumable, path, pendingSelected ->
+            val selected = (session as? RecorderSession.Active)?.activity ?: pendingSelected
             TrackRecorderUiState.Content(
                 active = session.toActiveUi(path),
                 history = tracks
@@ -76,6 +81,7 @@ class TrackRecorderViewModel(
                 resumable = resumable
                     ?.takeIf { session is RecorderSession.Idle }
                     ?.toUi(),
+                selectedActivity = selected,
             )
         }.catch { emit(TrackRecorderUiState.Error(UiError.DATABASE)) }
     }.stateIn(
@@ -117,13 +123,20 @@ class TrackRecorderViewModel(
         }.getOrNull()
     }
 
+    /** Se elige antes de iniciar; mientras graba, el valor queda congelado. */
+    fun selectActivity(activity: TrackActivity) {
+        if (controller.session.value is RecorderSession.Idle) {
+            pendingActivity.value = activity
+        }
+    }
+
     fun start() {
         viewModelScope.launch {
             val destinationName = destinationId?.let { id ->
                 runCatching { destinationRepository.observeDestination(id).first()?.name }
                     .getOrNull()
             }
-            controller.start(destinationId, destinationName)
+            controller.start(destinationId, destinationName, pendingActivity.value)
         }
     }
 
@@ -198,6 +211,7 @@ class TrackRecorderViewModel(
             validWalkingDistanceMeters = snapshot.validWalkingDistanceMeters,
             stepCount = snapshot.stepCount,
             path = path,
+            activity = activity,
         )
     }
 
@@ -211,6 +225,7 @@ class TrackRecorderViewModel(
         elevationGainMeters = elevationGainMeters,
         validWalkingDistanceMeters = validWalkingDistanceMeters,
         stepCount = stepCount,
+        activity = activity,
     )
 
     companion object {

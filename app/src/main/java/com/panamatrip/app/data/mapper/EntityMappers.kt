@@ -30,6 +30,7 @@ import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.SavedCollection
 import com.panamatrip.app.domain.model.TerrainStatus
 import com.panamatrip.app.domain.model.TrackPoint
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.model.VehicleAccessSummary
 import com.panamatrip.app.domain.model.VehicleType
@@ -227,6 +228,7 @@ fun TrackEntity.toDomain(): RecordedTrack = RecordedTrack(
     validWalkingDistanceMeters = validWalkingDistanceMeters,
     stepCount = stepCount,
     evidenceAvailable = evidenceAvailable,
+    activity = enumOrDefault(activity, TrackActivity.CAMINATA),
 )
 
 /** Arma el recorrido completo: cabecera de [TrackEntity] más sus puntos ordenados. */
@@ -248,6 +250,7 @@ fun RecordedTrack.toEntity(): TrackEntity = TrackEntity(
     validWalkingDistanceMeters = validWalkingDistanceMeters,
     stepCount = stepCount,
     evidenceAvailable = evidenceAvailable,
+    activity = activity.name,
 )
 
 fun TrackPoint.toEntity(trackId: String): TrackPointEntity = TrackPointEntity(

@@ -3,6 +3,7 @@ package com.panamatrip.app.domain.geo
 import com.panamatrip.app.domain.logistics.PanamanianCorridor
 import com.panamatrip.app.domain.model.GeoPoint
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
@@ -26,11 +27,27 @@ enum class DistanceBand {
     }
 }
 
+/** Caja geográfica inclusiva en grados: la zona visible del mapa del directorio. */
+data class GeoBounds(
+    val southWest: GeoPoint,
+    val northEast: GeoPoint,
+) {
+    /** Inclusivo en los cuatro bordes: un punto en el diafragma sigue dentro. */
+    fun contains(point: GeoPoint): Boolean =
+        point.latitude >= southWest.latitude &&
+            point.latitude <= northEast.latitude &&
+            point.longitude >= southWest.longitude &&
+            point.longitude <= northEast.longitude
+}
+
 /** Cálculos geográficos puros, sin dependencias de Android. */
 object GeoCalculator {
 
     private const val EARTH_RADIUS_METERS = 6_371_000.0
     private const val METERS_PER_DEGREE = 111_320.0
+
+    /** Vértices por defecto del polígono circular: curva suave a bajo costo. */
+    const val CIRCLE_VERTICES = 64
 
     fun distanceMeters(from: GeoPoint, to: GeoPoint): Int {
         val deltaLat = Math.toRadians(to.latitude - from.latitude)
@@ -72,6 +89,34 @@ object GeoCalculator {
     fun fromDegreesMinutes(latitude: String, longitude: String): GeoPoint? = runCatching {
         GeoPoint(latitude.trim().toDouble(), longitude.trim().toDouble())
     }.getOrNull()
+
+    /**
+     * Polígono circular de [vertices] puntos alrededor del centro, calculado
+     * con la fórmula de punto destino haversine exacta (nada de offsets
+     * lineales en grados, que se descuentan hasta 0.5 % del radio). Fuente
+     * del círculo de radio del mapa del directorio.
+     */
+    fun circularArea(
+        center: GeoPoint,
+        radiusMeters: Int,
+        vertices: Int = CIRCLE_VERTICES,
+    ): List<GeoPoint> {
+        val count = vertices.coerceAtLeast(3)
+        val latRad = Math.toRadians(center.latitude)
+        val angularRadius = radiusMeters / EARTH_RADIUS_METERS
+        return List(count) { index ->
+            val bearing = 2.0 * Math.PI * index / count
+            val vertexLat = asin(
+                sin(latRad) * cos(angularRadius) +
+                    cos(latRad) * sin(angularRadius) * cos(bearing),
+            )
+            val vertexLng = Math.toRadians(center.longitude) + atan2(
+                sin(bearing) * sin(angularRadius) * cos(latRad),
+                cos(angularRadius) - sin(latRad) * sin(vertexLat),
+            )
+            GeoPoint(Math.toDegrees(vertexLat), Math.toDegrees(vertexLng))
+        }
+    }
 
     /** Sanity check de coordenadas dentro del istmo panameño ampliado. */
     fun isPlausiblePanamaPoint(point: GeoPoint): Boolean {

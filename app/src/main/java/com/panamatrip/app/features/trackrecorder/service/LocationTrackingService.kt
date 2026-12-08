@@ -32,6 +32,7 @@ import com.panamatrip.app.core.format.formatElapsedDuration
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.RecorderStatus
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.TrackPoint
 import com.panamatrip.app.domain.model.TrackProgress
 import com.panamatrip.app.domain.model.TrackSample
@@ -81,6 +82,7 @@ class LocationTrackingService : Service() {
     private var startedAtEpochMillis = 0L
     private var destinationId: String? = null
     private var destinationName: String? = null
+    private var activity = TrackActivity.CAMINATA
 
     /** Identificador persistido: sobrevive aunque el servicio se recree. */
     private var trackId: String? = null
@@ -155,6 +157,7 @@ class LocationTrackingService : Service() {
 
         destinationId = intent.getStringExtra(EXTRA_DESTINATION_ID)
         destinationName = intent.getStringExtra(EXTRA_DESTINATION_NAME)
+        activity = activityOf(intent)
         startedAtEpochMillis = System.currentTimeMillis()
         val newTrackId = "track-${UUID.randomUUID()}"
         trackId = newTrackId
@@ -167,6 +170,7 @@ class LocationTrackingService : Service() {
             startedElapsedMillis = SystemClock.elapsedRealtime(),
             destinationId = destinationId,
             destinationName = destinationName,
+            activity = activity,
         )
 
         val snapshot = snapshot()
@@ -196,6 +200,7 @@ class LocationTrackingService : Service() {
                     elevationGainMeters = 0,
                     pointCount = 0,
                     status = TrackStatus.IN_PROGRESS,
+                    activity = activity,
                 ),
             ),
         )
@@ -207,6 +212,7 @@ class LocationTrackingService : Service() {
             startedAtEpochMillis = startedAtEpochMillis,
             destinationId = destinationId,
             destinationName = destinationName,
+            activity = activity,
         )
         requestLocationUpdates()
         startStepCounter()
@@ -293,6 +299,7 @@ class LocationTrackingService : Service() {
             startedAtEpochMillis = startedAtEpochMillis,
             destinationId = destinationId,
             destinationName = destinationName,
+            activity = activity,
         )
         notificationManager.notify(NOTIFICATION_ID, buildNotification(snapshot))
     }
@@ -373,6 +380,12 @@ class LocationTrackingService : Service() {
         sensorManager.unregisterListener(stepListener)
         stepBaseline = null
     }
+
+    /** Actividad persistida en el intent; ante un valor inválido cae a caminata. */
+    private fun activityOf(intent: Intent): TrackActivity =
+        intent.getStringExtra(EXTRA_ACTIVITY)
+            ?.let { raw -> runCatching { TrackActivity.valueOf(raw) }.getOrNull() }
+            ?: TrackActivity.CAMINATA
 
     private val stepListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
@@ -580,6 +593,7 @@ class LocationTrackingService : Service() {
 
         const val EXTRA_DESTINATION_ID = "destinationId"
         const val EXTRA_DESTINATION_NAME = "destinationName"
+        const val EXTRA_ACTIVITY = "activity"
 
         private const val CHANNEL_ID = "track_recording"
         private const val NOTIFICATION_ID = 3001
@@ -724,11 +738,17 @@ class LocationTrackingService : Service() {
         )
         val events: SharedFlow<RecorderEvent> = _events.asSharedFlow()
 
-        fun start(context: Context, destinationId: String?, destinationName: String?) {
+        fun start(
+            context: Context,
+            destinationId: String?,
+            destinationName: String?,
+            activity: TrackActivity,
+        ) {
             val intent = Intent(context, LocationTrackingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_DESTINATION_ID, destinationId)
                 .putExtra(EXTRA_DESTINATION_NAME, destinationName)
+                .putExtra(EXTRA_ACTIVITY, activity.name)
             context.startForegroundService(intent)
         }
 

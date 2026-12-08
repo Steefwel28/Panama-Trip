@@ -213,6 +213,9 @@ data class TrackEntity(
      */
     @ColumnInfo(defaultValue = "0")
     val evidenceAvailable: Boolean = false,
+    /** Actividad del recorrido; la migración v8 deja los históricos como caminata. */
+    @ColumnInfo(defaultValue = "'CAMINATA'")
+    val activity: String = "CAMINATA",
 )
 
 @Entity(

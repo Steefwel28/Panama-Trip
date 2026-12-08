@@ -47,6 +47,18 @@
     <string name="directory_empty_title">Ningún destino con esos filtros</string>
     <string name="directory_empty_body">Prueba otro vehículo, ecosistema o amplía el radio de distancia.</string>
     <string name="directory_result_count">%1$d destinos disponibles</string>
+    <string name="directory_view_list">Lista</string>
+    <string name="directory_view_map">Mapa</string>
+    <string name="directory_radius_label">Radio</string>
+    <string name="directory_radius_km">%1$d km</string>
+    <string name="directory_search_zone">Buscar en esta zona</string>
+    <string name="directory_search_zone_active">Buscando en esta zona</string>
+    <string name="directory_view_detail">Ver detalle</string>
+    <string name="directory_deselect_pin">Quitar selección del pin</string>
+    <string name="directory_map_loading">Cargando mapa…</string>
+    <string name="directory_map_offline_title">Mapa no disponible sin conexión</string>
+    <string name="directory_map_offline_body">Revisa tu señal e intenta de nuevo, o explora los destinos desde la lista.</string>
+    <string name="directory_back_to_list">Volver a la lista</string>
     <string name="destination_meta">%1$s · %2$s</string>
     <string name="separator_dot" translatable="false">·</string>
 
@@ -703,4 +715,15 @@
     <string name="update_available_notes">Novedades</string>
     <string name="update_dismiss">Más tarde</string>
     <string name="update_install">Actualizar</string>
+
+    <!-- Tipo de recorrido del grabador: se elige antes de iniciar. -->
+    <string name="recorder_activity_title">Tipo de recorrido</string>
+    <string name="recorder_activity_caminata">Caminata</string>
+    <string name="recorder_activity_bicicleta">Bicicleta</string>
+    <string name="recorder_activity_vehiculo_4x4">Vehículo 4x4</string>
+    <string name="recorder_activity_kayak">Kayak</string>
+    <!-- Capas del mapa en vivo. -->
+    <string name="recorder_layer_street">Calle</string>
+    <string name="recorder_layer_satellite">Satélite</string>
+    <string name="recorder_layer_toggle">Cambiar capa del mapa</string>
 </resources>

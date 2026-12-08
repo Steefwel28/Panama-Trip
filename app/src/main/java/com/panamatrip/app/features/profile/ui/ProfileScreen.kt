@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,10 +15,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,8 +61,10 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -74,10 +79,10 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -122,7 +127,6 @@ import com.panamatrip.app.domain.profile.HeightUnit
 import com.panamatrip.app.domain.profile.WeightUnit
 import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
@@ -829,6 +833,16 @@ private fun BadgesVitrinaSheet(
 
     val earnedById = content.badges.associateBy { it.badgeId }
     val recent = content.badges.take(RECENT_LIMIT)
+    val badgeCells = PassportBadge.entries.map { it.toVitrinaCell(earnedById) }
+    val projectCells = badgeCells.filter { it.featured }
+    val achievementCells = badgeCells.filterNot { it.featured }
+
+    // Aparición elástica de la vitrina + saludo táctil, con el patrón de la pantalla.
+    val vitrinaScale = remember { Animatable(VITRINA_START_SCALE) }
+    LaunchedEffect(Unit) {
+        haptics.toggle(on = true)
+        vitrinaScale.animateTo(1f, PanamaMotion.bouncy())
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -836,6 +850,11 @@ private fun BadgesVitrinaSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         LazyColumn(
+            modifier = Modifier.graphicsLayer {
+                val scale = vitrinaScale.value
+                scaleX = scale
+                scaleY = scale
+            },
             contentPadding = PaddingValues(
                 start = Dimens.cardPadding,
                 end = Dimens.cardPadding,
@@ -862,6 +881,17 @@ private fun BadgesVitrinaSheet(
                         )
                     }
                 }
+            }
+            // Las 3 insignias del proyecto (PNG propio) abren la vitrina en grande.
+            item(key = "vitrina_project_grid") {
+                MedalGrid(
+                    cells = projectCells,
+                    selectedBadgeId = selectedBadgeId,
+                    onSelect = { id ->
+                        haptics.toggle(on = selectedBadgeId != id)
+                        selectedBadgeId = if (selectedBadgeId == id) null else id
+                    },
+                )
             }
             if (recent.isNotEmpty()) {
                 item(key = "vitrina_recent_title") {
@@ -906,7 +936,7 @@ private fun BadgesVitrinaSheet(
             }
             item(key = "vitrina_expedition_grid") {
                 MedalGrid(
-                    cells = PassportBadge.entries.map { it.toVitrinaCell(earnedById) },
+                    cells = achievementCells,
                     selectedBadgeId = selectedBadgeId,
                     onSelect = { id ->
                         haptics.toggle(on = selectedBadgeId != id)
@@ -954,6 +984,8 @@ private data class MedalCell(
     val isNew: Boolean,
     /** Arte oficial de la insignia (puente, águila o volcán); nulo = geometría pura. */
     val artworkRes: Int? = null,
+    /** Insignia del proyecto con arte PNG: se presenta completa y destacada. */
+    val featured: Boolean = false,
 )
 
 /** Insignias principales con arte propio; el resto usa la geometría Pixel. */
@@ -979,6 +1011,7 @@ private fun BadgeAchievement.toVitrinaCell(): MedalCell {
         lastEarnedEpochMillis = if (count > 0) lastEarnedEpochMillis else null,
         isNew = isNew,
         artworkRes = badge?.artworkRes(),
+        featured = badge?.artworkRes() != null,
     )
 }
 
@@ -1009,6 +1042,7 @@ private fun PassportBadge.toVitrinaCell(
         lastEarnedEpochMillis = earned?.takeIf { (it.count) > 0 }?.lastEarnedEpochMillis,
         isNew = earned?.isNew == true,
         artworkRes = artworkRes(),
+        featured = artworkRes() != null,
     )
 }
 
@@ -1055,15 +1089,41 @@ private fun MedalCellView(
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Arte oficial enmarcado en la geometría; el resto queda en Pixel puro.
-        val artwork = cell.artworkRes?.let { rememberArtworkBitmap(it).value }
-        Box {
-            PixelMedal(
-                geometry = cell.geometry,
-                unlocked = cell.count > 0,
-                artwork = artwork,
-                modifier = Modifier.size(MEDAL_SIZE),
-            )
+        // Contenedor cuadrado: la insignia nunca se deforma ni se recorta.
+        val medalSize = if (cell.featured) MEDAL_FEATURED_SIZE else MEDAL_SIZE
+        Box(
+            modifier = Modifier
+                .size(medalSize)
+                .aspectRatio(1f),
+        ) {
+            // Arte oficial (PNG): se dibuja completo con Fit sobre superficie sólida;
+            // las medallas de logros conservan la geometría Pixel.
+            val artwork = cell.artworkRes?.let { rememberArtworkBitmap(it).value }
+            if (artwork != null) {
+                val backing = if (cell.count > 0) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(backing, RoundedCornerShape(medalSize * 0.28f)),
+                )
+                Image(
+                    bitmap = artwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    alpha = if (cell.count > 0) 1f else MEDAL_LOCKED_ARTWORK_ALPHA,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                PixelMedal(
+                    geometry = cell.geometry,
+                    unlocked = cell.count > 0,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (cell.isNew && cell.count > 0) {
                 OverlayTag(
                     text = stringResource(R.string.profile_badge_new),
@@ -1082,7 +1142,7 @@ private fun MedalCellView(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
         )
         if (cell.count > 0) {
             Text(
@@ -1110,12 +1170,11 @@ private fun MedalCellView(
     }
 }
 
-/** Medalla Pixel con arte oficial enmarcado y borde en relieve; gris si pendiente. */
+/** Medalla Pixel pura (fill + relieve + borde); gris y plana si está pendiente. */
 @Composable
 private fun PixelMedal(
     geometry: PixelMedalGeometry,
     unlocked: Boolean,
-    artwork: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val fill = if (unlocked) {
@@ -1175,26 +1234,6 @@ private fun PixelMedal(
             }
         }
         drawPath(path, fill)
-        // Arte oficial recortado por la geometría: apagado si sigue pendiente.
-        if (artwork != null && artwork.width > 0 && artwork.height > 0) {
-            clipPath(path) {
-                val scale = min(size.width / artwork.width, size.height / artwork.height) *
-                    MEDAL_ARTWORK_BLEED
-                val dstWidth = artwork.width * scale
-                val dstHeight = artwork.height * scale
-                drawImage(
-                    image = artwork,
-                    srcOffset = IntOffset.Zero,
-                    srcSize = IntSize(artwork.width, artwork.height),
-                    dstOffset = IntOffset(
-                        ((size.width - dstWidth) / 2f).toInt(),
-                        ((size.height - dstHeight) / 2f).toInt(),
-                    ),
-                    dstSize = IntSize(dstWidth.toInt(), dstHeight.toInt()),
-                    alpha = if (unlocked) 1f else MEDAL_LOCKED_ARTWORK_ALPHA,
-                )
-            }
-        }
         // Borde en relieve: trazo interior claro más contorno sólido.
         drawPath(path, relief.copy(alpha = 0.35f), style = Stroke(width = MEDAL_RELIEF_STROKE))
         drawPath(path, relief, style = Stroke(width = MEDAL_BORDER_STROKE))
@@ -1291,11 +1330,12 @@ private const val VITRINA_COLUMNS = 3
 private const val RECENT_LIMIT = 6
 private const val MEDAL_BORDER_STROKE = 6f
 private const val MEDAL_RELIEF_STROKE = 14f
-private const val MEDAL_ARTWORK_BLEED = 1.12f
 private const val MEDAL_LOCKED_ARTWORK_ALPHA = 0.35f
+private const val VITRINA_START_SCALE = 0.94f
 private val BACKGROUND_BLUR = 16.dp
 private val BANNER_HEIGHT = 176.dp
 private val MEDAL_SIZE = 72.dp
+private val MEDAL_FEATURED_SIZE = 96.dp
 
 private fun OdometerTier.labelRes(): Int = when (this) {
     OdometerTier.PRIMER_PASO -> R.string.profile_tier_first_step

@@ -7,6 +7,8 @@ import androidx.core.content.ContextCompat
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -55,6 +58,7 @@ import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
+import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.durationLabel
 import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.speedLabel
@@ -66,6 +70,7 @@ import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.RecorderStatus
+import com.panamatrip.app.domain.model.TrackActivity
 import kotlinx.coroutines.flow.filterNotNull
 
 @Composable
@@ -159,6 +164,7 @@ fun TrackRecorderRoute(
         onKeepRecovered = viewModel::keepRecovered,
         onDiscardRecovered = viewModel::discardRecovered,
         onRetry = viewModel::retry,
+        onActivitySelected = viewModel::selectActivity,
     )
 }
 
@@ -176,6 +182,7 @@ fun TrackRecorderScreen(
     onDiscardRecovered: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onActivitySelected: (TrackActivity) -> Unit = {},
 ) {
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -206,6 +213,7 @@ fun TrackRecorderScreen(
                     onDiscard = { showDiscardDialog = true },
                     onKeepRecovered = onKeepRecovered,
                     onDiscardRecovered = onDiscardRecovered,
+                    onActivitySelected = onActivitySelected,
                 )
             }
         }
@@ -298,6 +306,7 @@ private fun TrackRecorderContent(
     onDiscard: () -> Unit,
     onKeepRecovered: () -> Unit,
     onDiscardRecovered: () -> Unit,
+    onActivitySelected: (TrackActivity) -> Unit,
 ) {
     val active = content.active
     val resumable = content.resumable
@@ -331,7 +340,11 @@ private fun TrackRecorderContent(
 
         item(key = "status") {
             if (active == null) {
-                RecorderIdleCard(onStart = onStart)
+                RecorderIdleCard(
+                    selectedActivity = content.selectedActivity,
+                    onSelectActivity = onActivitySelected,
+                    onStart = onStart,
+                )
             } else {
                 ActiveTrackCard(active = active)
             }
@@ -418,6 +431,12 @@ private fun ResumeTrackCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            TonalTag(
+                text = track.activity.displayName(),
+                tone = Tone.Secondary,
+                style = MetricType.Small,
+                modifier = Modifier.align(Alignment.Start),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
                 PrimaryActionButton(
                     text = stringResource(R.string.recorder_recover_save),
@@ -436,7 +455,12 @@ private fun ResumeTrackCard(
 }
 
 @Composable
-private fun RecorderIdleCard(onStart: () -> Unit) {
+private fun RecorderIdleCard(
+    selectedActivity: TrackActivity,
+    onSelectActivity: (TrackActivity) -> Unit,
+    onStart: () -> Unit,
+) {
+    val haptics = rememberPanamaHaptics()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -457,12 +481,70 @@ private fun RecorderIdleCard(onStart: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                Text(
+                    text = stringResource(R.string.recorder_activity_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                    TrackActivity.entries.forEach { activity ->
+                        ActivityCapsule(
+                            activity = activity,
+                            selected = activity == selectedActivity,
+                            onClick = {
+                                haptics.segment()
+                                onSelectActivity(activity)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
             PrimaryActionButton(
                 text = stringResource(R.string.recorder_start),
                 onClick = onStart,
                 icon = PanamaIcons.Play,
             )
         }
+    }
+}
+
+/** Cápsula compacta del selector de actividad: tono sólido, sin bordes. */
+@Composable
+private fun ActivityCapsule(
+    activity: TrackActivity,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = spring(),
+        label = "activityContainer",
+    )
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        color = containerColor,
+        shape = RoundedCornerShape(Dimens.innerCorner),
+    ) {
+        Text(
+            text = activity.displayName(),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = Dimens.tightGap, vertical = Dimens.tightGap),
+        )
     }
 }
 
@@ -491,6 +573,11 @@ private fun ActiveTrackCard(active: ActiveTrackUi) {
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TonalTag(
+                text = active.activity.displayName(),
+                tone = Tone.Primary,
+                style = MetricType.Small,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
                 TrackStatTile(
@@ -631,6 +718,12 @@ private fun RecordedTrackRow(track: RecordedTrackUi) {
                     text = track.destinationName ?: stringResource(R.string.recorder_no_destination),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                )
+                TonalTag(
+                    text = track.activity.displayName(),
+                    tone = Tone.Tertiary,
+                    style = MetricType.Small,
+                    modifier = Modifier.align(Alignment.Start),
                 )
                 Text(
                     text = trackTimestampLabel(track.startedAtEpochMillis),

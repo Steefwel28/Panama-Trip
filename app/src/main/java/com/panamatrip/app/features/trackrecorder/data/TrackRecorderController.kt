@@ -2,6 +2,7 @@ package com.panamatrip.app.features.trackrecorder.data
 
 import android.content.Context
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.features.trackrecorder.service.LocationTrackingService
 import com.panamatrip.app.features.trackrecorder.service.RecorderEvent
 import com.panamatrip.app.features.trackrecorder.service.RecorderSession
@@ -15,7 +16,7 @@ interface TrackRecorderController {
     /** Ruta viva para el mapa; se actualiza solo al aceptar un punto. */
     val path: StateFlow<List<GeoPoint>>
 
-    fun start(destinationId: String?, destinationName: String?)
+    fun start(destinationId: String?, destinationName: String?, activity: TrackActivity)
     fun pause()
     fun resume()
     fun finish()
@@ -30,8 +31,8 @@ class ServiceTrackRecorderController(context: Context) : TrackRecorderController
     override val events: SharedFlow<RecorderEvent> = LocationTrackingService.events
     override val path: StateFlow<List<GeoPoint>> = LocationTrackingService.path
 
-    override fun start(destinationId: String?, destinationName: String?) {
-        LocationTrackingService.start(appContext, destinationId, destinationName)
+    override fun start(destinationId: String?, destinationName: String?, activity: TrackActivity) {
+        LocationTrackingService.start(appContext, destinationId, destinationName, activity)
     }
 
     override fun pause() = LocationTrackingService.pause(appContext)

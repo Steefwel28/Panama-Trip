@@ -1,8 +1,15 @@
 package com.panamatrip.app.features.trackrecorder.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -15,6 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,16 +35,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,16 +59,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.panamatrip.app.R
+import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.domain.model.GeoPoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.min
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -62,29 +76,46 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 /** Motor del mapa en vivo: real si la red carga el estilo a tiempo; esquemático si no. */
 private enum class LiveMapEngine { CHECKING, READY, OFFLINE }
 
-/** Referencias mínimas para actualizar la polilínea sin ser dueño de los puntos. */
+/**
+ * Capa base del mapa en vivo. Dos estilos completos: vectorial libre de
+ * OpenFreeMap y satelital raster de Esri sin API key. Cada uno carga con su
+ * propio timeout de 4 s; si falla, el respaldo `Canvas` toma el mando.
+ */
+private enum class LiveMapLayer(val styleJson: String, val labelRes: Int) {
+    STREET(OPENFREEMAP_STYLE_URL, R.string.recorder_layer_street),
+    SATELLITE(ESRI_SATELLITE_STYLE_JSON, R.string.recorder_layer_satellite),
+}
+
+/** Referencias mínimas para actualizar la ruta sin ser dueño de los puntos. */
 private data class RealMapHandle(
-    val mapView: MapView,
+    val layer: LiveMapLayer,
     val map: MapLibreMap,
-    val source: GeoJsonSource,
+    val routeSource: GeoJsonSource,
+    val endpointSource: GeoJsonSource,
 )
 
 /**
- * Mapa vivo del grabador sobre el mapa real de Panamá (MapLibre + OpenFreeMap,
- * estilo vectorial libre). Respaldo offline automático: sin conexión o si el
- * estilo no carga en 4 s, la retícula `Canvas` toma el mando por el resto de
- * la sesión de grabación. La polilínea vive en el `StateFlow` del servicio,
- * así que ningún motor es dueño de los puntos y no se pierde un metro.
+ * Mapa vivo del grabador sobre el mapa real de Panamá (MapLibre + OpenFreeMap
+ * o teselas satelitales de Esri). Respaldo offline automático: sin conexión o
+ * si el estilo elegido no carga en 4 s, la retícula `Canvas` toma el mando
+ * mientras ese estilo sigue intentando en el mismo `MapView`. La polilínea
+ * vive en el `StateFlow` del servicio, así que ningún motor es dueño de los
+ * puntos y no se pierde un metro.
  */
 @Composable
 fun LiveTrackMap(
@@ -92,34 +123,40 @@ fun LiveTrackMap(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val haptics = rememberPanamaHaptics()
+    var layer by rememberSaveable { mutableStateOf(LiveMapLayer.STREET) }
     var engine by remember { mutableStateOf(LiveMapEngine.CHECKING) }
     var realMap by remember { mutableStateOf<RealMapHandle?>(null) }
-    val styleReady = remember { CompletableDeferred<RealMapHandle>() }
+    /** El `MapView` nace una sola vez y sobrevive a los cambios de estilo. */
+    var composeRealMap by remember { mutableStateOf(false) }
+    /** Intento vigente: un deferred fresco por cada estilo elegido. */
+    var styleAttempt by remember { mutableStateOf<CompletableDeferred<RealMapHandle>?>(null) }
     val routeColor = MaterialTheme.colorScheme.primary
 
-    LaunchedEffect(Unit) {
+    // Timeout estricto por estilo: en la montaña no se cuelga el arranque.
+    LaunchedEffect(layer) {
+        engine = LiveMapEngine.CHECKING
         if (!isNetworkAvailable(context)) {
             engine = LiveMapEngine.OFFLINE
             return@LaunchedEffect
         }
-        // Timeout estricto: en la montaña no se cuelga el arranque por un estilo.
-        val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MILLIS) { styleReady.await() }
-        if (loaded == null) {
-            engine = LiveMapEngine.OFFLINE
-        } else {
-            realMap = loaded
-            engine = LiveMapEngine.READY
-        }
+        composeRealMap = true
+        val attempt = CompletableDeferred<RealMapHandle>()
+        styleAttempt = attempt
+        val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MILLIS) { attempt.await() }
+        realMap = loaded
+        engine = if (loaded == null) LiveMapEngine.OFFLINE else LiveMapEngine.READY
     }
 
-    // La polilínea GPS se redibuja sobre el motor que esté vivo.
+    // La polilínea GPS y sus extremos se redibujan sobre el estilo que esté vivo.
     LaunchedEffect(path, realMap) {
         val handle = realMap ?: return@LaunchedEffect
         if (path.isEmpty()) return@LaunchedEffect
         val line = LineString.fromLngLats(
             path.map { point -> Point.fromLngLat(point.longitude, point.latitude) },
         )
-        handle.source.setGeoJson(Feature.fromGeometry(line))
+        handle.routeSource.setGeoJson(Feature.fromGeometry(line))
+        handle.endpointSource.setGeoJson(endpointFeatures(path))
         val last = path.last()
         handle.map.moveCamera(
             CameraUpdateFactory.newLatLngZoom(
@@ -141,11 +178,18 @@ fun LiveTrackMap(
                 .height(MAP_HEIGHT)
                 .clip(RoundedCornerShape(Dimens.cardCorner)),
         ) {
-            if (engine != LiveMapEngine.OFFLINE) {
+            if (composeRealMap) {
                 RealTrackMap(
+                    layer = layer,
                     routeColor = routeColor,
-                    styleReady = styleReady,
                     visible = engine == LiveMapEngine.READY,
+                    onStyleReady = { handle ->
+                        // Un cambio tardío de un estilo anterior no interrumpe al actual.
+                        if (handle.layer == layer) {
+                            styleAttempt?.complete(handle)
+                            realMap = handle
+                        }
+                    },
                 )
             }
             if (engine != LiveMapEngine.READY) {
@@ -154,20 +198,67 @@ fun LiveTrackMap(
                     loading = engine == LiveMapEngine.CHECKING,
                 )
             }
+            MapLayerToggle(
+                layer = layer,
+                onToggle = {
+                    haptics.toggle(true)
+                    layer = if (layer == LiveMapLayer.STREET) {
+                        LiveMapLayer.SATELLITE
+                    } else {
+                        LiveMapLayer.STREET
+                    }
+                },
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
     }
 }
 
-/** MapView MapLibre con estilo OpenFreeMap; avisa por `styleReady` al cargar. */
+/** Botón compacto de capas sobre la esquina superior-end de la tarjeta. */
+@Composable
+private fun MapLayerToggle(
+    layer: LiveMapLayer,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (layer == LiveMapLayer.SATELLITE) LAYER_ICON_ROTATION else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "layerIcon",
+    )
+    FilledIconButton(
+        onClick = onToggle,
+        modifier = modifier
+            .padding(Dimens.tightGap)
+            .size(MAP_BUTTON_SIZE),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Layers,
+            contentDescription = stringResource(R.string.recorder_layer_toggle) +
+                " " + stringResource(R.string.separator_dot) + " " +
+                stringResource(layer.labelRes),
+            modifier = Modifier.rotate(rotation),
+        )
+    }
+}
+
+/**
+ * `MapView` MapLibre reutilizado entre estilos: el `AndroidView` se crea una
+ * vez y cada capa base se aplica con `setStyle` sobre el mismo mapa, sin
+ * recrear la vista. Tras cada carga reinstala la ruta, las flechas de sentido
+ * y los extremos; avisa por `onStyleReady` al terminar.
+ */
 @Composable
 private fun RealTrackMap(
+    layer: LiveMapLayer,
     routeColor: Color,
-    styleReady: CompletableDeferred<RealMapHandle>,
     visible: Boolean,
+    onStyleReady: (RealMapHandle) -> Unit,
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var mapView by remember { mutableStateOf<MapView?>(null) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val currentColor by rememberUpdatedState(routeColor)
 
     AndroidView(
         modifier = Modifier
@@ -177,25 +268,34 @@ private fun RealTrackMap(
             MapLibre.getInstance(ctx)
             MapView(ctx).also { view ->
                 mapView = view
-                view.getMapAsync { map ->
-                    map.setStyle(
-                        Style.Builder().fromUri(OPENFREEMAP_STYLE_URL),
-                    ) { style ->
-                        val source = GeoJsonSource(ROUTE_SOURCE_ID)
-                        style.addSource(source)
-                        style.addLayer(
-                            LineLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
-                                PropertyFactory.lineColor(routeColor.toArgb()),
-                                PropertyFactory.lineWidth(ROUTE_LINE_WIDTH),
-                                PropertyFactory.lineCap("round"),
-                            ),
-                        )
-                        styleReady.complete(RealMapHandle(view, map, source))
-                    }
-                }
+                view.getMapAsync { loaded -> map = loaded }
             }
         },
     )
+
+    // Cada cambio de capa base recarga el estilo en el mismo MapView; al
+    // terminar reinstala la ruta y avisa a la pantalla con el handle nuevo.
+    // `installRouteLayers` devuelve null ante cualquier estilo hostil: sin crash.
+    LaunchedEffect(map, layer) {
+        val activeMap = map ?: return@LaunchedEffect
+        val color = currentColor
+        activeMap.setStyle(
+            Style.Builder().fromJson(layer.styleJson),
+        ) { loadedStyle ->
+            val refs = installRouteLayers(loadedStyle, color)
+            if (refs != null) {
+                val (routeSource, endpointSource) = refs
+                onStyleReady(
+                    RealMapHandle(
+                        layer = layer,
+                        map = activeMap,
+                        routeSource = routeSource,
+                        endpointSource = endpointSource,
+                    ),
+                )
+            }
+        }
+    }
 
     DisposableEffect(mapView, lifecycleOwner) {
         val view = mapView
@@ -214,6 +314,102 @@ private fun RealTrackMap(
             view?.onDestroy()
         }
     }
+}
+
+/**
+ * Instala sobre un estilo recién cargado: polilínea de ruta, flechas de
+ * sentido (símbolo alineado a la línea) y círculos de inicio/fin. Devuelve
+ * las fuentes que la UI actualizará en cada punto aceptado, o `null` si el
+ * estilo no admitió las capas.
+ */
+private fun installRouteLayers(
+    style: Style,
+    routeColor: Color,
+): Pair<GeoJsonSource, GeoJsonSource>? = runCatching {
+    style.addImage(ARROW_IMAGE_ID, routeArrowBitmap(routeColor))
+    val routeSource = GeoJsonSource(ROUTE_SOURCE_ID)
+    val endpointSource = GeoJsonSource(ENDPOINTS_SOURCE_ID)
+    style.addSource(routeSource)
+    style.addSource(endpointSource)
+
+    style.addLayer(
+        LineLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+            PropertyFactory.lineColor(routeColor.toArgb()),
+            PropertyFactory.lineWidth(ROUTE_LINE_WIDTH),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    style.addLayer(
+        SymbolLayer(ARROW_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+            PropertyFactory.symbolSpacing(ARROW_SPACING),
+            PropertyFactory.iconImage(ARROW_IMAGE_ID),
+            PropertyFactory.iconSize(ARROW_ICON_SIZE),
+            PropertyFactory.iconAllowOverlap(true),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(START_LAYER_ID, ENDPOINTS_SOURCE_ID)
+            .withProperties(
+                PropertyFactory.circleColor(TRACK_START_COLOR.toArgb()),
+                PropertyFactory.circleRadius(ENDPOINT_RADIUS),
+                PropertyFactory.circleStrokeWidth(ENDPOINT_STROKE_WIDTH),
+                PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+            )
+            .withFilter(
+                Expression.eq(Expression.get(ENDPOINT_ROLE_KEY), ENDPOINT_ROLE_START),
+            ),
+    )
+    style.addLayer(
+        CircleLayer(END_LAYER_ID, ENDPOINTS_SOURCE_ID)
+            .withProperties(
+                PropertyFactory.circleColor(TRACK_END_COLOR.toArgb()),
+                PropertyFactory.circleRadius(ENDPOINT_RADIUS),
+                PropertyFactory.circleStrokeWidth(ENDPOINT_STROKE_WIDTH),
+                PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+            )
+            .withFilter(
+                Expression.eq(Expression.get(ENDPOINT_ROLE_KEY), ENDPOINT_ROLE_END),
+            ),
+    )
+    routeSource to endpointSource
+}.getOrNull()
+
+/** Par de extremos del recorrido: primer punto (inicio) y último (fin). */
+private fun endpointFeatures(path: List<GeoPoint>): FeatureCollection {
+    val first = path.first()
+    val last = path.last()
+    val start = Feature.fromGeometry(
+        Point.fromLngLat(first.longitude, first.latitude),
+    ).apply { addStringProperty(ENDPOINT_ROLE_KEY, ENDPOINT_ROLE_START) }
+    val end = Feature.fromGeometry(
+        Point.fromLngLat(last.longitude, last.latitude),
+    ).apply { addStringProperty(ENDPOINT_ROLE_KEY, ENDPOINT_ROLE_END) }
+    return FeatureCollection.fromFeatures(listOf(start, end))
+}
+
+/** Chevron pequeño pintado en código, rotado por MapLibre a lo largo de la línea. */
+private fun routeArrowBitmap(color: Color): Bitmap {
+    val bitmap = Bitmap.createBitmap(
+        ARROW_BITMAP_SIZE,
+        ARROW_BITMAP_SIZE,
+        Bitmap.Config.ARGB_8888,
+    )
+    val canvas = AndroidCanvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color.toArgb()
+        style = Paint.Style.STROKE
+        strokeWidth = ARROW_STROKE_WIDTH
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    val chevron = AndroidPath().apply {
+        moveTo(12f, ARROW_BITMAP_SIZE * 0.62f)
+        lineTo(ARROW_BITMAP_SIZE / 2f, ARROW_BITMAP_SIZE * 0.28f)
+        lineTo(36f, ARROW_BITMAP_SIZE * 0.62f)
+    }
+    canvas.drawPath(chevron, paint)
+    return bitmap
 }
 
 /**
@@ -280,6 +476,37 @@ private fun OfflineTrackCanvas(
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
+            )
+
+            // Triángulos de sentido cada N puntos: silueta ancha sobre la línea.
+            var index = DIRECTION_STEP_POINTS
+            while (index < shifted.size - 1) {
+                val previous = shifted[index - 1]
+                val point = shifted[index]
+                val angle = Math.toDegrees(
+                    atan2(
+                        (point.y - previous.y).toDouble(),
+                        (point.x - previous.x).toDouble(),
+                    ),
+                ).toFloat() + TRIANGLE_BASE_ANGLE
+                val triangle = Path().apply {
+                    moveTo(point.x, point.y - DIRECTION_TRIANGLE_SIZE)
+                    lineTo(point.x - DIRECTION_TRIANGLE_SIZE, point.y + DIRECTION_TRIANGLE_SIZE)
+                    lineTo(point.x + DIRECTION_TRIANGLE_SIZE, point.y + DIRECTION_TRIANGLE_SIZE)
+                    close()
+                }
+                rotate(degrees = angle, pivot = point) {
+                    drawPath(path = triangle, color = route, style = Fill)
+                }
+                index += DIRECTION_STEP_POINTS
+            }
+
+            // Inicio: anillo hueco, distinto del punto de cabeza sólido.
+            drawCircle(
+                color = route,
+                radius = DIRECTION_TRIANGLE_SIZE + 3f,
+                center = shifted.first(),
+                style = Stroke(width = 4f),
             )
             drawCircle(color = head, radius = 9f, center = shifted.last())
             drawCircle(color = Color.White, radius = 4f, center = shifted.last())
@@ -358,6 +585,7 @@ private fun isNetworkAvailable(context: Context): Boolean {
 }
 
 private val MAP_HEIGHT = 240.dp
+private val MAP_BUTTON_SIZE = 40.dp
 private const val GRID_DIVISIONS = 8f
 private const val MAP_PADDING_FRACTION = 0.12f
 private const val MIN_SPAN = 0.0004
@@ -366,4 +594,45 @@ private const val FOLLOW_ZOOM = 15.5
 private const val ROUTE_LINE_WIDTH = 4f
 private const val ROUTE_SOURCE_ID = "panama-trip-route"
 private const val ROUTE_LAYER_ID = "panama-trip-route-layer"
+private const val ARROW_LAYER_ID = "panama-trip-arrow-layer"
+private const val ARROW_IMAGE_ID = "route-arrow"
+private const val ARROW_SPACING = 120f
+private const val ARROW_ICON_SIZE = 0.4f
+private const val ARROW_BITMAP_SIZE = 48
+private const val ARROW_STROKE_WIDTH = 7f
+private const val ENDPOINTS_SOURCE_ID = "panama-trip-endpoints"
+private const val START_LAYER_ID = "panama-trip-start-layer"
+private const val END_LAYER_ID = "panama-trip-end-layer"
+private const val ENDPOINT_ROLE_KEY = "role"
+private const val ENDPOINT_ROLE_START = "start"
+private const val ENDPOINT_ROLE_END = "end"
+private const val ENDPOINT_RADIUS = 6f
+private const val ENDPOINT_STROKE_WIDTH = 2f
+private const val DIRECTION_TRIANGLE_SIZE = 9f
+private const val DIRECTION_STEP_POINTS = 14
+private const val TRIANGLE_BASE_ANGLE = 90f
+private const val LAYER_ICON_ROTATION = 180f
+
+/** Extremo de inicio en verde y de fin en rojo, con contorno blanco. */
+private val TRACK_START_COLOR = Color(0xFF2E7D32)
+private val TRACK_END_COLOR = Color(0xFFC62828)
 private const val OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+
+/** Estilo satelital raster: teselas públicas de Esri World Imagery, sin API key. */
+private const val ESRI_SATELLITE_STYLE_JSON = """{
+  "version": 8,
+  "name": "Esri World Imagery",
+  "sources": {
+    "esri-imagery": {
+      "type": "raster",
+      "tiles": [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      ],
+      "tileSize": 256,
+      "attribution": "Esri"
+    }
+  },
+  "layers": [
+    { "id": "esri-imagery-layer", "type": "raster", "source": "esri-imagery" }
+  ]
+}"""

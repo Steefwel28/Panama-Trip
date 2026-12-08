@@ -15,6 +15,7 @@ import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GuideLanguage
 import com.panamatrip.app.domain.model.TerrainStatus
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.VehicleType
 import java.time.Instant
 import java.time.ZoneId
@@ -28,6 +29,16 @@ fun VehicleType.displayName(): String = stringResource(
         VehicleType.SEDAN -> R.string.vehicle_sedan
         VehicleType.SUV -> R.string.vehicle_suv
         VehicleType.FOUR_BY_FOUR -> R.string.vehicle_4x4
+    },
+)
+
+@Composable
+fun TrackActivity.displayName(): String = stringResource(
+    when (this) {
+        TrackActivity.CAMINATA -> R.string.recorder_activity_caminata
+        TrackActivity.BICICLETA -> R.string.recorder_activity_bicicleta
+        TrackActivity.VEHICULO_4X4 -> R.string.recorder_activity_vehiculo_4x4
+        TrackActivity.KAYAK -> R.string.recorder_activity_kayak
     },
 )
 
