@@ -2,6 +2,7 @@ package com.panamatrip.app.features.routeplan.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -15,9 +16,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -104,13 +113,16 @@ fun RoutePlanRoute(
         }
     }
 
+    // El botón o gesto Atrás con un destino activo regresa siempre al buscador
+    // de destinos dentro de Mi Ruta en vez de salir a Inicio.
+    BackHandler(enabled = state is RoutePlanUiState.Content) {
+        viewModel.clearRoute()
+    }
+
     RoutePlanScreen(
         state = state,
         onRetry = viewModel::retry,
-        onExplore = {
-            viewModel.clearRoute()
-            onExplore()
-        },
+        onExplore = viewModel::clearRoute,
         onWaze = { destination ->
             context.launchFirstAvailable(MapIntents.waze(destination.parking))
         },
@@ -149,7 +161,11 @@ fun RoutePlanScreen(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            RouteHeader(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars))
+            RouteHeader(
+                canChangeDestination = state is RoutePlanUiState.Content,
+                onChangeDestination = onExplore,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+            )
 
             when (state) {
                 RoutePlanUiState.Loading -> ScreenLoading()
@@ -187,13 +203,26 @@ fun RoutePlanScreen(
 }
 
 @Composable
-private fun RouteHeader(modifier: Modifier = Modifier) {
+private fun RouteHeader(
+    canChangeDestination: Boolean,
+    onChangeDestination: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.cardPadding, vertical = Dimens.itemGap),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
     ) {
+        if (canChangeDestination) {
+            IconButton(onClick = onChangeDestination) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.route_change_destination),
+                )
+            }
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.route_eyebrow),
@@ -205,6 +234,23 @@ private fun RouteHeader(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+        }
+        if (canChangeDestination) {
+            FilledTonalButton(
+                onClick = onChangeDestination,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapHoriz,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.route_change_destination),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }

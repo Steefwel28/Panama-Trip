@@ -102,7 +102,9 @@ class ProfileViewModel(
             },
             badgeRepository.observeBadges(),
         ) { (posts, tracks, preferences, tab, destinations), badges ->
-            val completed = tracks.filter { it.status == TrackStatus.COMPLETED }
+            val completed = tracks.filter {
+                it.status == TrackStatus.COMPLETED && (it.distanceMeters > 0 || it.pointCount > 0)
+            }
             // Los tracks históricos sin evidencia de velocidad cuentan su
             // distancia completa: no se infla ni se borra el historial.
             val odometerMeters = completed.sumOf { track ->
@@ -143,6 +145,7 @@ class ProfileViewModel(
                     )
                 },
                 likes = posts.filter { it.isLiked }.sortedByDescending { it.createdAt },
+                completedTracks = completed,
                 preferredVehicle = preferences.preferredVehicle,
                 preferredFuelType = preferences.preferredFuelType,
                 cashAlertsEnabled = preferences.cashAlertsEnabled,

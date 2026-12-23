@@ -73,6 +73,39 @@ class SearchMatcherTest {
         assertEquals("Guía local", results.authors.single().role)
     }
 
+    @Test
+    fun `encuentra destinos y provincias sin tildes incluyendo La Silampa`() {
+        val silampa = destination(
+            id = "la-silampa",
+            name = "La Silampa (acceso largo)",
+            parking = GeoPoint(8.56, -80.42),
+            province = "Coclé",
+        )
+        val byName = SearchMatcher.search(
+            query = "la silampa",
+            destinations = listOf(boqueteDestination(), silampa),
+            posts = emptyList(),
+            origin = origin,
+        )
+        assertEquals(listOf("la-silampa"), byName.destinations.map { it.destination.id })
+
+        val byProvinceNoAccent = SearchMatcher.search(
+            query = "cocle",
+            destinations = listOf(boqueteDestination(), silampa),
+            posts = emptyList(),
+            origin = origin,
+        )
+        assertEquals(listOf("la-silampa"), byProvinceNoAccent.destinations.map { it.destination.id })
+
+        val byChiriquiNoAccent = SearchMatcher.search(
+            query = "chiriqui",
+            destinations = listOf(boqueteDestination(), silampa),
+            posts = emptyList(),
+            origin = origin,
+        )
+        assertEquals(listOf("boquete"), byChiriquiNoAccent.destinations.map { it.destination.id })
+    }
+
     private fun boqueteDestination(): Destination = destination(
         id = "boquete",
         name = "Boquete",
@@ -89,10 +122,11 @@ class SearchMatcherTest {
         id: String,
         name: String,
         parking: GeoPoint,
+        province: String = "Chiriquí",
     ): Destination = Destination(
         id = id,
         name = name,
-        province = "Chiriquí",
+        province = province,
         ecosystem = Ecosystem.MOUNTAIN,
         summary = "Resumen",
         description = "Descripción",

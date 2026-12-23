@@ -80,7 +80,10 @@ class TrackRecorderViewModel(
             TrackRecorderUiState.Content(
                 active = session.toActiveUi(path),
                 history = tracks
-                    .filter { track -> track.status == TrackStatus.COMPLETED }
+                    .filter { track ->
+                        track.status == TrackStatus.COMPLETED &&
+                            (track.distanceMeters > 0 || track.pointCount > 0)
+                    }
                     .map { track -> track.toUi() },
                 resumable = resumable
                     ?.takeIf { session is RecorderSession.Idle }
@@ -121,10 +124,17 @@ class TrackRecorderViewModel(
     }
 
     private suspend fun reloadResumable(activeTrackId: String?) {
-        resumableTrack.value = runCatching {
+        val candidates = runCatching {
             trackRepository.findResumable()
-                .firstOrNull { track -> track.id != activeTrackId }
-        }.getOrNull()
+                .filter { track -> track.id != activeTrackId }
+        }.getOrDefault(emptyList())
+
+        // Purga sesiones fantasma de 0 m y 0 puntos que hayan quedado de cierres previos.
+        val (valid, ghosts) = candidates.partition { track ->
+            track.distanceMeters > 0 || track.pointCount > 0
+        }
+        ghosts.forEach { ghost -> runCatching { trackRepository.discard(ghost.id) } }
+        resumableTrack.value = valid.firstOrNull()
     }
 
     /** Se elige antes de iniciar; mientras graba, el valor queda congelado. */
@@ -155,6 +165,10 @@ class TrackRecorderViewModel(
     /** Cierra un track huérfano con las métricas que alcanzaron a persistirse. */
     fun keepRecovered() {
         val track = resumableTrack.value ?: return
+        if (track.distanceMeters <= 0 && track.pointCount <= 0) {
+            discardRecovered()
+            return
+        }
         viewModelScope.launch {
             val result = runCatching {
                 trackRepository.updateProgress(

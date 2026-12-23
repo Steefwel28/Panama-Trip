@@ -27,15 +27,15 @@ class PaletteContrastTest {
     @Test
     fun `dark scheme keeps WCAG AA contrast on text pairs`() {
         assertContrast(BrandPalette.JungleDeep, BrandPalette.JungleLight, "onPrimary / primary")
-        assertContrast(BrandPalette.JungleMist, BrandPalette.JungleShadow, "onPrimaryContainer / primaryContainer")
+        assertContrast(BrandPalette.JungleMist, BrandPalette.ForestPrimary, "onPrimaryContainer / primaryContainer")
         assertContrast(BrandPalette.StoneDeep, BrandPalette.StoneLight, "onSecondary / secondary")
         assertContrast(BrandPalette.StoneMist, BrandPalette.StoneShadow, "onSecondaryContainer / secondaryContainer")
-        assertContrast(BrandPalette.TerracottaDeep, BrandPalette.TerracottaLight, "onTertiary / tertiary")
+        assertContrast(BrandPalette.JungleDeep, BrandPalette.CyanAccent, "onTertiary / tertiary")
         assertContrast(BrandPalette.TerracottaMist, BrandPalette.TerracottaShadow, "onTertiaryContainer / tertiaryContainer")
         assertContrast(BrandPalette.Paper, BrandPalette.Night, "onSurface / surface")
         assertContrast(BrandPalette.Paper, BrandPalette.NightLow, "onSurface / surfaceContainerLow")
         assertContrast(BrandPalette.PaperMuted, BrandPalette.Night, "onSurfaceVariant / surface")
-        assertContrast(BrandPalette.PaperMuted, BrandPalette.JungleShadow, "onSurfaceVariant / primaryContainer")
+        assertContrast(BrandPalette.PaperMuted, BrandPalette.ForestPrimary, "onSurfaceVariant / primaryContainer")
         assertContrast(BrandPalette.OnErrorDark, BrandPalette.ErrorDark, "onError / error")
         assertContrast(BrandPalette.OnErrorContainerDark, BrandPalette.ErrorContainerDark, "onErrorContainer / errorContainer")
     }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -368,7 +370,10 @@ private fun PostDetailContent(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         TerrainStatus.entries.forEach { status ->
                             TerrainStatusChip(
                                 status = status,

@@ -56,14 +56,18 @@ import com.panamatrip.app.domain.model.VehicleType
 fun SearchRoute(
     container: AppContainer,
     onOpenDestination: (String) -> Unit,
+    onOpenPost: (String) -> Unit = {},
 ) {
     val viewModel: SearchViewModel = viewModel(factory = SearchViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
 
     SearchScreen(
         state = state,
+        query = query,
         onQueryChange = viewModel::updateQuery,
         onOpenDestination = onOpenDestination,
+        onOpenPost = onOpenPost,
         onAuthorClick = viewModel::updateQuery,
     )
 }
@@ -75,9 +79,10 @@ fun SearchScreen(
     onOpenDestination: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    query: String = (state as? SearchUiState.Results)?.query.orEmpty(),
+    onOpenPost: (String) -> Unit = {},
 ) {
     val haptics = rememberPanamaHaptics()
-    val query = (state as? SearchUiState.Results)?.query.orEmpty()
 
     Column(
         modifier = modifier
@@ -199,7 +204,7 @@ fun SearchScreen(
                             imageUrl = post.imageUrl,
                             onClick = {
                                 haptics.segment()
-                                onOpenDestination(post.destination.id)
+                                onOpenPost(post.id)
                             },
                         )
                     }

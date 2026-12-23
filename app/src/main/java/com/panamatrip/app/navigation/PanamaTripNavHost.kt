@@ -219,6 +219,7 @@ fun PanamaTripApp(container: AppContainer) {
                             SearchRoute(
                                 container = container,
                                 onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
+                                onOpenPost = { id -> navController.navigate(Routes.post(id)) },
                             )
                         }
                         composable(

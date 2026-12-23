@@ -1,12 +1,15 @@
 package com.panamatrip.app
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,20 +41,47 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as PanamaTripApplication).container
         setContent {
-            // Caché ligera sincronizada solo con la versión instalada: decide
-            // sin bloquear si toca el splash largo de estreno o el corto diario.
+            // Caché ligera sincronizada con DataStore: decide sin bloquear tanto
+            // el splash como el tema inicial desde el primer frame sin parpadeo.
             val splashCache = remember { getSharedPreferences(SPLASH_CACHE, Context.MODE_PRIVATE) }
             val fullSplash = remember {
                 splashCache.getString(KEY_LAST_SPLASH_VERSION, null) != container.appVersion
             }
+            val cachedThemeMode = remember {
+                splashCache.getString(KEY_THEME_MODE, null)
+                    ?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
+                    ?: ThemeMode.SYSTEM
+            }
             val preferences by container.preferencesRepository.preferences
                 .collectAsStateWithLifecycle(initialValue = null)
 
-            val darkTheme = when (preferences?.themeMode) {
+            val resolvedThemeMode = preferences?.themeMode ?: cachedThemeMode
+            LaunchedEffect(preferences?.themeMode) {
+                val persisted = preferences?.themeMode ?: return@LaunchedEffect
+                splashCache.edit().putString(KEY_THEME_MODE, persisted.name).apply()
+            }
+
+            val darkTheme = when (resolvedThemeMode) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.NIGHT -> true
-                // Sin datos aún (o «Según sistema»): el SO manda.
-                else -> isSystemInDarkTheme()
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+
+            // Sincroniza los íconos de barra de estado y navegación al cambiar el tema.
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                )
+                onDispose {}
             }
 
             // Fuente de emojis Noto 3D bajo demanda: se descarga una sola vez
@@ -135,6 +165,7 @@ class MainActivity : ComponentActivity() {
         const val SPLASH_EXIT_FADE_MILLIS = 320
         const val SPLASH_CACHE = "splash_cache"
         const val KEY_LAST_SPLASH_VERSION = "last_splash_version"
+        const val KEY_THEME_MODE = "theme_mode"
     }
 }
 

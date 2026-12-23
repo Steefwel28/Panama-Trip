@@ -12,6 +12,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +27,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Kayaking
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,12 +54,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.withResumed
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
@@ -102,7 +112,10 @@ fun TrackRecorderRoute(
     val haptics = rememberPanamaHaptics()
     val scope = rememberCoroutineScope()
     val shareTrack = rememberTrackShareLauncher()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
+    var auxiliaryPermissionsAsked by rememberSaveable { mutableStateOf(false) }
+    var pendingStartAfterPermission by remember { mutableStateOf(false) }
 
     // Resumen congelado al pulsar Finalizar: alimenta la hoja de cierre antes
     // de abrir el compositor. Sin snapshot activo se navega como antes.
@@ -153,6 +166,17 @@ fun TrackRecorderRoute(
         }
     }
 
+    // En Android 14–17 el callback de permisos corre antes de volver a RESUMED;
+    // esperar a RESUMED evita ForegroundServiceStartNotAllowedException.
+    LaunchedEffect(pendingStartAfterPermission, lifecycleOwner) {
+        if (pendingStartAfterPermission) {
+            lifecycleOwner.lifecycle.withResumed {
+                pendingStartAfterPermission = false
+                viewModel.start()
+            }
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
@@ -160,7 +184,9 @@ fun TrackRecorderRoute(
             grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         permissionDenied = !granted
-        if (granted) viewModel.start()
+        if (granted) {
+            pendingStartAfterPermission = true
+        }
     }
 
     TrackRecorderScreen(
@@ -175,10 +201,17 @@ fun TrackRecorderRoute(
                     context,
                     Manifest.permission.ACTIVITY_RECOGNITION,
                 ) != PackageManager.PERMISSION_GRANTED
-            if (!needsLocation && !needsSteps) {
+            val needsNotifications = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED
+            val shouldAskAuxiliary = !auxiliaryPermissionsAsked && (needsSteps || needsNotifications)
+            if (!needsLocation && !shouldAskAuxiliary) {
                 permissionDenied = false
                 viewModel.start()
             } else {
+                if (shouldAskAuxiliary) auxiliaryPermissionsAsked = true
                 permissionLauncher.launch(
                     buildList {
                         if (needsLocation) {
@@ -186,9 +219,7 @@ fun TrackRecorderRoute(
                             add(Manifest.permission.ACCESS_COARSE_LOCATION)
                         }
                         if (needsSteps) add(Manifest.permission.ACTIVITY_RECOGNITION)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            add(Manifest.permission.POST_NOTIFICATIONS)
-                        }
+                        if (needsNotifications) add(Manifest.permission.POST_NOTIFICATIONS)
                     }.toTypedArray(),
                 )
             }
@@ -204,17 +235,19 @@ fun TrackRecorderRoute(
         onFinish = {
             haptics.confirm()
             val active = (state as? TrackRecorderUiState.Content)?.active
-            postRouteSummary = active?.let { snapshot ->
-                PostRouteSummary(
-                    destinationName = snapshot.destinationName,
-                    activity = snapshot.activity,
-                    distanceMeters = snapshot.distanceMeters,
-                    elevationGainMeters = snapshot.elevationGainMeters,
-                    activeDurationMillis = snapshot.activeDurationMillis,
-                    totalDurationMillis = System.currentTimeMillis() - snapshot.startedAtEpochMillis,
-                    averageSpeedKmh = snapshot.averageSpeedKmh,
-                )
-            }
+            postRouteSummary = active
+                ?.takeIf { it.distanceMeters > 0 || it.pointCount > 0 }
+                ?.let { snapshot ->
+                    PostRouteSummary(
+                        destinationName = snapshot.destinationName,
+                        activity = snapshot.activity,
+                        distanceMeters = snapshot.distanceMeters,
+                        elevationGainMeters = snapshot.elevationGainMeters,
+                        activeDurationMillis = snapshot.activeDurationMillis,
+                        totalDurationMillis = System.currentTimeMillis() - snapshot.startedAtEpochMillis,
+                        averageSpeedKmh = snapshot.averageSpeedKmh,
+                    )
+                }
             viewModel.finish()
         },
         onDiscard = {
@@ -545,6 +578,7 @@ private fun ResumeTrackCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecorderIdleCard(
     selectedActivity: TrackActivity,
@@ -578,18 +612,36 @@ private fun RecorderIdleCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-                    TrackActivity.entries.forEach { activity ->
-                        ActivityCapsule(
-                            activity = activity,
-                            selected = activity == selectedActivity,
-                            onClick = {
-                                haptics.segment()
-                                onSelectActivity(activity)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                // Caminata destacada como modo principal a ancho completo para
+                // garantizar legibilidad total sin recorte de texto.
+                ActivityCapsule(
+                    activity = TrackActivity.CAMINATA,
+                    selected = selectedActivity == TrackActivity.CAMINATA,
+                    primaryMode = true,
+                    onClick = {
+                        haptics.segment()
+                        onSelectActivity(TrackActivity.CAMINATA)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                ) {
+                    TrackActivity.entries
+                        .filter { it != TrackActivity.CAMINATA }
+                        .forEach { activity ->
+                            ActivityCapsule(
+                                activity = activity,
+                                selected = activity == selectedActivity,
+                                primaryMode = false,
+                                onClick = {
+                                    haptics.segment()
+                                    onSelectActivity(activity)
+                                },
+                            )
+                        }
                 }
             }
             PrimaryActionButton(
@@ -601,11 +653,12 @@ private fun RecorderIdleCard(
     }
 }
 
-/** Cápsula compacta del selector de actividad: tono sólido, sin bordes. */
+/** Cápsula del selector de actividad: tono sólido, sin bordes ni recortes. */
 @Composable
 private fun ActivityCapsule(
     activity: TrackActivity,
     selected: Boolean,
+    primaryMode: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -618,24 +671,57 @@ private fun ActivityCapsule(
         animationSpec = spring(),
         label = "activityContainer",
     )
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val icon = when (activity) {
+        TrackActivity.CAMINATA -> Icons.Rounded.DirectionsWalk
+        TrackActivity.BICICLETA -> Icons.Rounded.DirectionsBike
+        TrackActivity.VEHICULO_4X4 -> Icons.Rounded.DirectionsCar
+        TrackActivity.KAYAK -> Icons.Rounded.Kayaking
+    }
     Surface(
         onClick = onClick,
         modifier = modifier,
         color = containerColor,
         shape = RoundedCornerShape(Dimens.innerCorner),
     ) {
-        Text(
-            text = activity.displayName(),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = Dimens.tightGap, vertical = Dimens.tightGap),
-        )
+        Row(
+            modifier = Modifier.padding(
+                horizontal = Dimens.itemGap,
+                vertical = if (primaryMode) 12.dp else 10.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(if (primaryMode) 20.dp else 18.dp),
+            )
+            Text(
+                text = activity.displayName(),
+                style = if (primaryMode) {
+                    MaterialTheme.typography.titleSmall
+                } else {
+                    MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp)
+                },
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (primaryMode) Modifier.weight(1f) else Modifier,
+            )
+            if (primaryMode) {
+                TonalTag(
+                    text = stringResource(R.string.recorder_activity_primary_badge),
+                    tone = if (selected) Tone.Primary else Tone.Neutral,
+                )
+            }
+        }
     }
 }
 

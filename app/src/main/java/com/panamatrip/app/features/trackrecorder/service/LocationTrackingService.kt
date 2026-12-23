@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -86,6 +87,9 @@ class LocationTrackingService : Service() {
 
     /** Identificador persistido: sobrevive aunque el servicio se recree. */
     private var trackId: String? = null
+    /** Cabecera pendiente: no se inserta en Room hasta recibir el primer punto GPS real. */
+    private var pendingStartTrack: RecordedTrack? = null
+    private var trackPersisted = false
 
     /**
      * Puntos aún no escritos en Room. Solo se mutan en el hilo principal
@@ -161,6 +165,21 @@ class LocationTrackingService : Service() {
         startedAtEpochMillis = System.currentTimeMillis()
         val newTrackId = "track-${UUID.randomUUID()}"
         trackId = newTrackId
+        trackPersisted = false
+        pendingStartTrack = RecordedTrack(
+            id = newTrackId,
+            destinationId = destinationId,
+            destinationName = destinationName,
+            startedAtEpochMillis = startedAtEpochMillis,
+            finishedAtEpochMillis = 0L,
+            distanceMeters = 0,
+            activeDurationMillis = 0L,
+            averageSpeedKmh = 0.0,
+            elevationGainMeters = 0,
+            pointCount = 0,
+            status = TrackStatus.IN_PROGRESS,
+            activity = activity,
+        )
         pendingPoints.clear()
         lastFlushElapsedMillis = SystemClock.elapsedRealtime()
         _path.value = emptyList()
@@ -174,36 +193,16 @@ class LocationTrackingService : Service() {
         )
 
         val snapshot = snapshot()
-        // El foreground se levanta antes de crear la cabecera: si falla, no
-        // queda un track huérfano de 0 puntos en Room.
+        // El foreground se levanta antes de activar GPS: si falla, no queda
+        // ningún registro huérfano en Room.
         if (runCatching { startForegroundCompat(snapshot) }.isFailure) {
             engine = null
             trackId = null
+            pendingStartTrack = null
             _events.tryEmit(RecorderEvent.Failed)
             stopSelf(lastStartId)
             return
         }
-
-        // La cabecera nace IN_PROGRESS: si Android mata el proceso, al volver a
-        // abrir la app el recorrido queda recuperable en lugar de perderse.
-        enqueue(
-            PersistenceCommand.StartTrack(
-                RecordedTrack(
-                    id = newTrackId,
-                    destinationId = destinationId,
-                    destinationName = destinationName,
-                    startedAtEpochMillis = startedAtEpochMillis,
-                    finishedAtEpochMillis = 0L,
-                    distanceMeters = 0,
-                    activeDurationMillis = 0L,
-                    averageSpeedKmh = 0.0,
-                    elevationGainMeters = 0,
-                    pointCount = 0,
-                    status = TrackStatus.IN_PROGRESS,
-                    activity = activity,
-                ),
-            ),
-        )
 
         _session.value = RecorderSession.Active(
             trackId = newTrackId,
@@ -249,32 +248,44 @@ class LocationTrackingService : Service() {
             finishedAtEpochMillis = System.currentTimeMillis(),
         )
         val finishedId = trackId
+        val wasPersisted = trackPersisted
+        pendingStartTrack = null
+        trackPersisted = false
         pendingPoints.clear()
         _path.value = emptyList()
-        if (finishedId != null) {
+        // Un recorrido sin puntos ni distancia nunca se guarda como sesión fantasma de 0 m.
+        val hasRealData = track.pointCount > 0 || track.distanceMeters > 0
+        if (finishedId != null && hasRealData) {
             // El guardado y el Idle los completa el escritor serializado.
             enqueue(PersistenceCommand.FinishTrack(track))
-            // Solo limpia si sigue siendo la misma grabación: un START
-            // inmediatamente posterior conserva su propio trackId.
+            if (trackId == finishedId) trackId = null
+        } else if (finishedId != null && wasPersisted) {
+            enqueue(PersistenceCommand.DiscardTrack(finishedId))
             if (trackId == finishedId) trackId = null
         } else {
+            if (trackId == finishedId) trackId = null
             _session.value = RecorderSession.Idle
+            _events.tryEmit(RecorderEvent.Discarded)
         }
         stopIfIdle()
     }
 
     private fun discardRecording() {
         val discardedId = trackId
+        val wasPersisted = trackPersisted
         engine = null
+        pendingStartTrack = null
+        trackPersisted = false
         pendingPoints.clear()
         _path.value = emptyList()
         stopTicker()
         stopLocationUpdates()
         stopStepCounter()
-        if (discardedId != null) {
+        if (discardedId != null && wasPersisted) {
             enqueue(PersistenceCommand.DiscardTrack(discardedId))
             if (trackId == discardedId) trackId = null
         } else {
+            if (trackId == discardedId) trackId = null
             _session.value = RecorderSession.Idle
             _events.tryEmit(RecorderEvent.Discarded)
         }
@@ -415,12 +426,25 @@ class LocationTrackingService : Service() {
         )
         if (activeEngine.addSample(sample, SystemClock.elapsedRealtime())) {
             activeEngine.lastRecordedPoint()?.let { point ->
+                ensureTrackPersisted()
                 pendingPoints += point
                 _path.value = _path.value + point.point
             }
             publishSnapshot()
             flushPendingPoints(force = false)
         }
+    }
+
+    /**
+     * Inserta la cabecera `IN_PROGRESS` en Room recién al confirmar el primer
+     * punto GPS real, evitando sesiones fantasma de 0 m tras errores o cierres.
+     */
+    private fun ensureTrackPersisted() {
+        if (trackPersisted) return
+        val header = pendingStartTrack ?: return
+        trackPersisted = true
+        pendingStartTrack = null
+        enqueue(PersistenceCommand.StartTrack(header))
     }
 
     /**
@@ -441,6 +465,7 @@ class LocationTrackingService : Service() {
      */
     private fun flushPendingPoints(force: Boolean) {
         val id = trackId ?: return
+        if (!trackPersisted) return
         val activeEngine = engine
         val now = SystemClock.elapsedRealtime()
         val dueByCount = pendingPoints.size >= BATCH_SIZE
@@ -744,12 +769,28 @@ class LocationTrackingService : Service() {
             destinationName: String?,
             activity: TrackActivity,
         ) {
+            val fine = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!fine && !coarse) {
+                _events.tryEmit(RecorderEvent.PermissionDenied)
+                return
+            }
             val intent = Intent(context, LocationTrackingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_DESTINATION_ID, destinationId)
                 .putExtra(EXTRA_DESTINATION_NAME, destinationName)
                 .putExtra(EXTRA_ACTIVITY, activity.name)
-            context.startForegroundService(intent)
+            runCatching {
+                ContextCompat.startForegroundService(context, intent)
+            }.onFailure {
+                _events.tryEmit(RecorderEvent.Failed)
+            }
         }
 
         fun pause(context: Context) = command(context, ACTION_PAUSE)
@@ -761,9 +802,11 @@ class LocationTrackingService : Service() {
         fun discard(context: Context) = command(context, ACTION_DISCARD)
 
         private fun command(context: Context, action: String) {
-            context.startService(
-                Intent(context, LocationTrackingService::class.java).setAction(action),
-            )
+            runCatching {
+                context.startService(
+                    Intent(context, LocationTrackingService::class.java).setAction(action),
+                )
+            }
         }
     }
 }

@@ -179,6 +179,9 @@ fun SettingsScreen(
                                     ThemeMode.NIGHT -> stringResource(R.string.settings_theme_night)
                                     ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
                                 },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         },
                     )

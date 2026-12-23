@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -98,6 +99,7 @@ import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmergencyCardSheet
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
+import com.panamatrip.app.core.designsystem.component.FullscreenImageDialog
 import com.panamatrip.app.core.designsystem.component.OverlayTag
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
 import com.panamatrip.app.core.designsystem.component.TonalImage
@@ -117,8 +119,18 @@ import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.intents.EmergencyIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
+import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.PostMediaType
+import com.panamatrip.app.domain.model.RecordedTrack
+import com.panamatrip.app.domain.repository.ExportFormat
+import com.panamatrip.app.features.saved.ui.CreateCollectionDialogPublic
+import com.panamatrip.app.features.saved.ui.SavedUiState
+import com.panamatrip.app.features.saved.ui.SavedViewModel
+import com.panamatrip.app.features.saved.ui.TrackDetailSheet
+import com.panamatrip.app.features.saved.ui.TrackExportSheet
+import com.panamatrip.app.features.saved.ui.rememberTrackShareLauncher
+import com.panamatrip.app.features.saved.ui.savedTabItems
 import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.PassportBadge
 import com.panamatrip.app.domain.passport.PassportCatalog
@@ -142,12 +154,38 @@ fun ProfileRoute(
     onOpenSettings: () -> Unit,
 ) {
     val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(container))
+    val savedViewModel: SavedViewModel = viewModel(factory = SavedViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val savedState by savedViewModel.state.collectAsStateWithLifecycle()
     val editState by viewModel.editState.collectAsStateWithLifecycle()
     val cropRequest by viewModel.cropRequest.collectAsStateWithLifecycle()
     val snackbarHost = com.panamatrip.app.core.ui.LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val shareTrack = rememberTrackShareLauncher()
+    var openedTrack by remember { mutableStateOf<RecordedTrack?>(null) }
+    var exportTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCreateCollection by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(savedViewModel) {
+        savedViewModel.notices.collect { notice ->
+            snackbarHost.showSnackbar(context.getString(notice.noticeTextRes()))
+        }
+    }
+
+    val runExport: (String, ExportFormat) -> Unit = { trackId, format ->
+        scope.launch {
+            savedViewModel.exportTrack(trackId, format)
+                .onSuccess { file ->
+                    shareTrack(file, format)
+                    snackbarHost.showSnackbar(context.getString(R.string.saved_export_success))
+                }
+                .onFailure {
+                    snackbarHost.showSnackbar(context.getString(R.string.saved_export_error))
+                }
+        }
+    }
+
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri: Uri? -> uri?.let(viewModel::beginAvatarCrop) }
@@ -194,15 +232,52 @@ fun ProfileRoute(
         onSaveIdentity = viewModel::saveIdentity,
         onSavedConsumed = viewModel::consumeEditSaved,
         onExplore = onExplore,
-        savedContent = {
-            com.panamatrip.app.features.saved.ui.SavedRoute(
-                container = container,
-                onOpenDestination = onOpenDestination,
-                onExplore = onExplore,
-                showHeader = false,
-            )
-        },
+        savedContent = {},
+        savedState = savedState,
+        onSelectSavedCollection = savedViewModel::selectCollection,
+        onRequestNewCollection = { showCreateCollection = true },
+        onUnsavePost = savedViewModel::unsave,
+        onRetrySaved = savedViewModel::retry,
+        onOpenTrack = { track -> openedTrack = track },
+        onExportTrack = { trackId -> exportTrackId = trackId },
     )
+
+    // Detalle de pista grabada con mapa real y métricas bento.
+    openedTrack?.let { track ->
+        val pointsFlow = remember(track.id) {
+            container.trackRepository.observeTrackPoints(track.id)
+        }
+        TrackDetailSheet(
+            track = track,
+            pointsFlow = pointsFlow,
+            onExport = { id ->
+                openedTrack = null
+                exportTrackId = id
+            },
+            onDismiss = { openedTrack = null },
+        )
+    }
+
+    if (exportTrackId != null) {
+        TrackExportSheet(
+            onDismiss = { exportTrackId = null },
+            onExport = { format ->
+                val trackId = exportTrackId
+                exportTrackId = null
+                if (trackId != null) runExport(trackId, format)
+            },
+        )
+    }
+
+    if (showCreateCollection) {
+        CreateCollectionDialogPublic(
+            onDismiss = { showCreateCollection = false },
+            onConfirm = { name ->
+                savedViewModel.createCollection(name)
+                showCreateCollection = false
+            },
+        )
+    }
 
     // Encuadre a pantalla completa tras elegir avatar o fondo.
     cropRequest?.let { request ->
@@ -215,7 +290,7 @@ fun ProfileRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ProfileScreen(
     state: ProfileUiState,
@@ -246,130 +321,252 @@ fun ProfileScreen(
     onSavedConsumed: () -> Unit,
     savedContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    savedState: SavedUiState? = null,
+    onSelectSavedCollection: (String?) -> Unit = {},
+    onRequestNewCollection: () -> Unit = {},
+    onUnsavePost: (CommunityPost, String) -> Unit = { _, _ -> },
+    onRetrySaved: () -> Unit = {},
+    onOpenTrack: (RecordedTrack) -> Unit = {},
+    onExportTrack: (String) -> Unit = {},
 ) {
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showOdometer by rememberSaveable { mutableStateOf(false) }
     var showBadges by rememberSaveable { mutableStateOf(false) }
     var showEditProfile by rememberSaveable { mutableStateOf(false) }
     var showEmergencyCard by rememberSaveable { mutableStateOf(false) }
+    var showAffinity by rememberSaveable { mutableStateOf(false) }
+    var fullscreenPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var fullscreenPhotoIsBanner by rememberSaveable { mutableStateOf(false) }
     val haptics = rememberPanamaHaptics()
     val content = state as? ProfileUiState.Content
 
     // Desenfoque nativo solo en el fondo, detrás del modal sólido. En API
     // 26–30 el modificador es no-op y queda el scrim oscuro del bottom sheet.
     val anyModal = showMenu || showOdometer || showBadges ||
-        showEditProfile || showEmergencyCard
+        showEditProfile || showEmergencyCard || showAffinity
     val backgroundModifier = if (anyModal) {
         modifier.fillMaxSize().blur(BACKGROUND_BLUR)
     } else {
         modifier.fillMaxSize()
     }
 
-    Column(modifier = backgroundModifier) {
-        ProfileHeader(
-            content = content,
-            onOpenMenu = { showMenu = true },
-        )
-
-        when (state) {
-            ProfileUiState.Loading -> ScreenLoading()
-            is ProfileUiState.Error -> ErrorState(
+    when (state) {
+        ProfileUiState.Loading -> Column(modifier = backgroundModifier) {
+            ProfileHeader(
+                content = content,
+                onOpenMenu = { showMenu = true },
+                onOpenBanner = {},
+            )
+            ScreenLoading()
+        }
+        is ProfileUiState.Error -> Column(modifier = backgroundModifier) {
+            ProfileHeader(
+                content = content,
+                onOpenMenu = { showMenu = true },
+                onOpenBanner = {},
+            )
+            ErrorState(
                 title = stringResource(R.string.error_title),
                 body = stringResource(R.string.error_body),
                 retryLabel = stringResource(R.string.error_retry),
                 onRetry = onRetry,
                 modifier = Modifier.padding(top = Dimens.sectionGap),
             )
-            is ProfileUiState.Content -> {
-                IdentityBlock(
-                    content = state,
-                    onEditProfile = {
-                        haptics.toggle(on = true)
-                        showEditProfile = true
-                    },
-                    onSocialHint = onSocialHint,
-                )
-                ExpeditionCapsules(
-                    content = state,
-                    onOpenOdometer = {
-                        haptics.confirm()
-                        showOdometer = true
-                    },
-                    onOpenBadges = {
-                        haptics.confirm()
-                        showBadges = true
-                    },
-                    modifier = Modifier.padding(
-                        start = Dimens.cardPadding,
-                        end = Dimens.cardPadding,
-                        top = Dimens.itemGap,
-                    ),
-                )
-                EcosystemBar(
-                    shares = state.ecosystems,
-                    onClick = {
-                        haptics.segment()
-                        onExplore()
-                    },
-                    modifier = Modifier.padding(
-                        start = Dimens.cardPadding,
-                        end = Dimens.cardPadding,
-                        top = Dimens.itemGap,
-                    ),
-                )
-                ProfileTabs(
-                    selected = state.tab,
-                    onSelect = { tab ->
-                        haptics.segment()
-                        onSelectTab(tab)
-                    },
-                )
-                AnimatedContent(
-                    targetState = state.tab,
-                    modifier = Modifier.weight(1f),
-                    transitionSpec = {
-                        (
-                            fadeIn(animationSpec = tween(FADE_MILLIS)) +
-                                slideInHorizontally(
-                                    animationSpec = PanamaMotion.spatial<IntOffset>(),
-                                    initialOffsetX = { it / 12 },
+        }
+        is ProfileUiState.Content -> {
+            // Scroll vertical unificado estilo Instagram: portada, identidad,
+            // odómetro, insignias, afinidad y el contenido de cada pestaña
+            // suben en un solo flujo, manteniendo el scroll horizontal en
+            // colecciones de «Por visitar».
+            LazyColumn(
+                modifier = backgroundModifier.navigationBarsPadding(),
+                contentPadding = PaddingValues(bottom = Dimens.sectionGap),
+                verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            ) {
+                item(key = "profile-header") {
+                    ProfileHeader(
+                        content = state,
+                        onOpenMenu = { showMenu = true },
+                        onOpenBanner = {
+                            val banner = state.bannerPath?.takeIf { it.isNotBlank() }
+                            if (banner != null) {
+                                haptics.segment()
+                                fullscreenPhotoIsBanner = true
+                                fullscreenPhotoPath = banner
+                            }
+                        },
+                    )
+                }
+                item(key = "profile-identity") {
+                    IdentityBlock(
+                        content = state,
+                        onEditProfile = {
+                            haptics.toggle(on = true)
+                            showEditProfile = true
+                        },
+                        onSocialHint = onSocialHint,
+                        onOpenAvatar = {
+                            val avatar = state.avatarPath?.takeIf { it.isNotBlank() }
+                            if (avatar != null) {
+                                haptics.segment()
+                                fullscreenPhotoIsBanner = false
+                                fullscreenPhotoPath = avatar
+                            }
+                        },
+                    )
+                }
+                item(key = "profile-capsules") {
+                    ExpeditionCapsules(
+                        content = state,
+                        onOpenOdometer = {
+                            haptics.confirm()
+                            showOdometer = true
+                        },
+                        onOpenBadges = {
+                            haptics.confirm()
+                            showBadges = true
+                        },
+                        modifier = Modifier.padding(horizontal = Dimens.cardPadding),
+                    )
+                }
+                if (state.ecosystems.isNotEmpty()) {
+                    item(key = "profile-affinity") {
+                        EcosystemBar(
+                            shares = state.ecosystems,
+                            onClick = {
+                                haptics.segment()
+                                showAffinity = true
+                            },
+                            modifier = Modifier.padding(horizontal = Dimens.cardPadding),
+                        )
+                    }
+                }
+                stickyHeader(key = "profile-tabs") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        ProfileTabs(
+                            selected = state.tab,
+                            onSelect = { tab ->
+                                haptics.segment()
+                                onSelectTab(tab)
+                            },
+                        )
+                    }
+                }
+                when (state.tab) {
+                    ProfileTab.POSTS -> {
+                        if (state.posts.isEmpty()) {
+                            item(key = "posts-empty") {
+                                EmptyState(
+                                    title = stringResource(R.string.profile_posts_empty_title),
+                                    body = stringResource(R.string.profile_posts_empty_body),
                                 )
-                            ).togetherWith(
-                                fadeOut(animationSpec = tween(FADE_EXIT_MILLIS)) +
-                                    // El contenido saliente también se desliza:
-                                    // sin este slide la pestaña vieja se desvanecía
-                                    // clavada en su sitio («se quedaba pegada»).
-                                    slideOutHorizontally(
-                                        animationSpec = PanamaMotion.spatial<IntOffset>(),
-                                        targetOffsetX = { it / 12 },
+                            }
+                        } else {
+                            items(state.posts, key = { "post-${it.id}" }) { post ->
+                                Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                                    ProfilePostRow(
+                                        post = post,
+                                        likesEnabled = !state.guestMode,
+                                        onOpen = { onOpenDestination(post.destination.id) },
+                                        onToggleLike = { onToggleLike(post) },
                                     )
+                                }
+                            }
+                        }
+                    }
+                    ProfileTab.LIKES -> {
+                        if (state.likes.isEmpty()) {
+                            item(key = "likes-empty") {
+                                EmptyState(
+                                    title = stringResource(R.string.profile_likes_empty_title),
+                                    body = stringResource(R.string.profile_likes_empty_body),
+                                )
+                            }
+                        } else {
+                            items(state.likes, key = { "like-${it.id}" }) { post ->
+                                Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                                    ProfilePostRow(
+                                        post = post,
+                                        likesEnabled = !state.guestMode,
+                                        onOpen = { onOpenDestination(post.destination.id) },
+                                        onToggleLike = { onToggleLike(post) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    ProfileTab.ROUTES -> {
+                        if (state.routes.isEmpty()) {
+                            item(key = "routes-empty") {
+                                EmptyState(
+                                    title = stringResource(R.string.profile_routes_empty_title),
+                                    body = stringResource(R.string.profile_routes_empty_body),
+                                )
+                            }
+                        } else {
+                            items(state.routes, key = { "route-${it.id}" }) { route ->
+                                val track = state.completedTracks.firstOrNull { it.id == route.id }
+                                Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                                    ProfileRouteRow(
+                                        route = route,
+                                        onClick = {
+                                            if (track != null) {
+                                                haptics.segment()
+                                                onOpenTrack(track)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    ProfileTab.SAVED -> {
+                        if (savedState != null) {
+                            savedTabItems(
+                                state = savedState,
+                                showNewCollectionButton = true,
+                                onRequestNewCollection = onRequestNewCollection,
+                                onSelectCollection = onSelectSavedCollection,
+                                onUnsave = onUnsavePost,
+                                onRetry = onRetrySaved,
+                                onOpenDestination = onOpenDestination,
+                                onExplore = onExplore,
+                                onExportTrack = onExportTrack,
+                                onOpenTrack = onOpenTrack,
                             )
-                    },
-                    label = "profile-tabs",
-                ) { tab ->
-                    when (tab) {
-                        ProfileTab.POSTS -> PostList(
-                            posts = state.posts,
-                            emptyTitle = stringResource(R.string.profile_posts_empty_title),
-                            emptyBody = stringResource(R.string.profile_posts_empty_body),
-                            likesEnabled = !state.guestMode,
-                            onToggleLike = onToggleLike,
-                            onOpenDestination = onOpenDestination,
-                        )
-                        ProfileTab.LIKES -> PostList(
-                            posts = state.likes,
-                            emptyTitle = stringResource(R.string.profile_likes_empty_title),
-                            emptyBody = stringResource(R.string.profile_likes_empty_body),
-                            likesEnabled = !state.guestMode,
-                            onToggleLike = onToggleLike,
-                            onOpenDestination = onOpenDestination,
-                        )
-                        ProfileTab.ROUTES -> RouteList(routes = state.routes)
-                        ProfileTab.SAVED -> savedContent()
+                        } else {
+                            item(key = "saved-fallback") {
+                                savedContent()
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showAffinity && state is ProfileUiState.Content) {
+        AffinityDetailSheet(
+            shares = state.ecosystems,
+            onDismiss = { showAffinity = false },
+        )
+    }
+
+    fullscreenPhotoPath?.let { path ->
+        FullscreenImageDialog(
+            imagePath = path,
+            contentDescription = stringResource(
+                if (fullscreenPhotoIsBanner) {
+                    R.string.profile_banner_description
+                } else {
+                    R.string.profile_avatar_description
+                },
+            ),
+            onDismiss = { fullscreenPhotoPath = null },
+        )
     }
 
     if (showOdometer && state is ProfileUiState.Content) {
@@ -463,11 +660,14 @@ fun ProfileScreen(
 private fun ProfileHeader(
     content: ProfileUiState.Content?,
     onOpenMenu: () -> Unit,
+    onOpenBanner: () -> Unit,
 ) {
+    val hasBanner = !content?.bannerPath.isNullOrBlank()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(BANNER_HEIGHT),
+            .height(BANNER_HEIGHT)
+            .then(if (hasBanner) Modifier.clickable(onClick = onOpenBanner) else Modifier),
     ) {
         TonalImage(
             imageUrl = content?.bannerPath,
@@ -516,7 +716,9 @@ private fun IdentityBlock(
     content: ProfileUiState.Content,
     onEditProfile: () -> Unit,
     onSocialHint: () -> Unit,
+    onOpenAvatar: () -> Unit,
 ) {
+    val hasAvatar = !content.avatarPath.isNullOrBlank()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -537,7 +739,8 @@ private fun IdentityBlock(
                     corner = 48.dp,
                     modifier = Modifier
                         .size(88.dp)
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .then(if (hasAvatar) Modifier.clickable(onClick = onOpenAvatar) else Modifier),
                 )
             }
             Column(
@@ -851,57 +1054,104 @@ private fun BadgesVitrinaSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        LazyColumn(
-            modifier = Modifier.graphicsLayer {
-                val scale = vitrinaScale.value
-                scaleX = scale
-                scaleY = scale
-            },
-            contentPadding = PaddingValues(
-                start = Dimens.cardPadding,
-                end = Dimens.cardPadding,
-                bottom = Dimens.sectionGap,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        val allCells = (projectCells + achievementCells +
+            PassportCatalog.provinces.map { it.toVitrinaCell(earnedById) } +
+            PassportCatalog.comarcas.map { it.toVitrinaCell(earnedById) }).associateBy { it.id }
+        val selectedCell = selectedBadgeId?.let { allCells[it] }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val scale = vitrinaScale.value
+                    scaleX = scale
+                    scaleY = scale
+                },
         ) {
-            item(key = "vitrina_header") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.profile_capsule_badges),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.profile_passport_progress,
-                                content.passport.unlockedRegions,
-                                content.passport.totalRegions,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            // Encabezado + tarjeta de descripción siempre visible arriba al tocar cualquier insignia.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                Text(
+                    text = stringResource(R.string.profile_capsule_badges),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.profile_passport_progress,
+                        content.passport.unlockedRegions,
+                        content.passport.totalRegions,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (selectedCell != null) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    shape = RoundedCornerShape(Dimens.cardCorner),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Dimens.itemGap),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (selectedCell != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = selectedCell.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                TonalTag(
+                                    text = if (selectedCell.count > 0) {
+                                        stringResource(R.string.profile_badge_count_format, selectedCell.count)
+                                    } else {
+                                        stringResource(R.string.profile_badge_pending)
+                                    },
+                                    tone = if (selectedCell.count > 0) Tone.Primary else Tone.Neutral,
+                                )
+                            }
+                            Text(
+                                text = badgeCriteria(selectedCell.id),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.profile_badges_tap_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
-            // Las 3 insignias del proyecto (PNG propio) abren la vitrina en grande.
-            item(key = "vitrina_project_grid") {
-                MedalGrid(
-                    cells = projectCells,
-                    selectedBadgeId = selectedBadgeId,
-                    onSelect = { id ->
-                        haptics.toggle(on = selectedBadgeId != id)
-                        selectedBadgeId = if (selectedBadgeId == id) null else id
-                    },
-                )
-            }
-            if (recent.isNotEmpty()) {
-                item(key = "vitrina_recent_title") {
-                    VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_recent))
-                }
-                item(key = "vitrina_recent_grid") {
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = Dimens.cardPadding,
+                    end = Dimens.cardPadding,
+                    top = Dimens.itemGap,
+                    bottom = Dimens.sectionGap,
+                ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            ) {
+                // Las 3 insignias del proyecto (PNG propio) abren la vitrina en grande.
+                item(key = "vitrina_project_grid") {
                     MedalGrid(
-                        cells = recent.map { it.toVitrinaCell() },
+                        cells = projectCells,
                         selectedBadgeId = selectedBadgeId,
                         onSelect = { id ->
                             haptics.toggle(on = selectedBadgeId != id)
@@ -909,57 +1159,56 @@ private fun BadgesVitrinaSheet(
                         },
                     )
                 }
-            }
-            item(key = "vitrina_regions_title") {
-                VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_regions))
-            }
-            item(key = "vitrina_provinces_grid") {
-                MedalGrid(
-                    cells = PassportCatalog.provinces.map { it.toVitrinaCell(earnedById) },
-                    selectedBadgeId = selectedBadgeId,
-                    onSelect = { id ->
-                        haptics.toggle(on = selectedBadgeId != id)
-                        selectedBadgeId = if (selectedBadgeId == id) null else id
-                    },
-                )
-            }
-            item(key = "vitrina_comarcas_grid") {
-                MedalGrid(
-                    cells = PassportCatalog.comarcas.map { it.toVitrinaCell(earnedById) },
-                    selectedBadgeId = selectedBadgeId,
-                    onSelect = { id ->
-                        haptics.toggle(on = selectedBadgeId != id)
-                        selectedBadgeId = if (selectedBadgeId == id) null else id
-                    },
-                )
-            }
-            item(key = "vitrina_expedition_title") {
-                VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_expedition))
-            }
-            item(key = "vitrina_expedition_grid") {
-                MedalGrid(
-                    cells = achievementCells,
-                    selectedBadgeId = selectedBadgeId,
-                    onSelect = { id ->
-                        haptics.toggle(on = selectedBadgeId != id)
-                        selectedBadgeId = if (selectedBadgeId == id) null else id
-                    },
-                )
-            }
-            item(key = "vitrina_criteria") {
-                AnimatedVisibility(visible = selectedBadgeId != null, enter = fadeIn()) {
-                    val criteria = selectedBadgeId?.let { badgeCriteria(it) } ?: ""
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(Dimens.cardCorner),
-                    ) {
-                        Text(
-                            text = criteria,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(Dimens.cardPadding),
+                if (recent.isNotEmpty()) {
+                    item(key = "vitrina_recent_title") {
+                        VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_recent))
+                    }
+                    item(key = "vitrina_recent_grid") {
+                        MedalGrid(
+                            cells = recent.map { it.toVitrinaCell() },
+                            selectedBadgeId = selectedBadgeId,
+                            onSelect = { id ->
+                                haptics.toggle(on = selectedBadgeId != id)
+                                selectedBadgeId = if (selectedBadgeId == id) null else id
+                            },
                         )
                     }
+                }
+                item(key = "vitrina_regions_title") {
+                    VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_regions))
+                }
+                item(key = "vitrina_provinces_grid") {
+                    MedalGrid(
+                        cells = PassportCatalog.provinces.map { it.toVitrinaCell(earnedById) },
+                        selectedBadgeId = selectedBadgeId,
+                        onSelect = { id ->
+                            haptics.toggle(on = selectedBadgeId != id)
+                            selectedBadgeId = if (selectedBadgeId == id) null else id
+                        },
+                    )
+                }
+                item(key = "vitrina_comarcas_grid") {
+                    MedalGrid(
+                        cells = PassportCatalog.comarcas.map { it.toVitrinaCell(earnedById) },
+                        selectedBadgeId = selectedBadgeId,
+                        onSelect = { id ->
+                            haptics.toggle(on = selectedBadgeId != id)
+                            selectedBadgeId = if (selectedBadgeId == id) null else id
+                        },
+                    )
+                }
+                item(key = "vitrina_expedition_title") {
+                    VitrinaSectionTitle(text = stringResource(R.string.profile_badges_section_expedition))
+                }
+                item(key = "vitrina_expedition_grid") {
+                    MedalGrid(
+                        cells = achievementCells,
+                        selectedBadgeId = selectedBadgeId,
+                        onSelect = { id ->
+                            haptics.toggle(on = selectedBadgeId != id)
+                            selectedBadgeId = if (selectedBadgeId == id) null else id
+                        },
+                    )
                 }
             }
         }
@@ -1085,10 +1334,17 @@ private fun MedalCellView(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        Color.Transparent
+    }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(Dimens.innerCorner))
-            .clickable(onClick = onClick),
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Contenedor cuadrado: la insignia nunca se deforma ni se recorta.
@@ -1144,8 +1400,17 @@ private fun MedalCellView(
             },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
+        )
+        Text(
+            text = badgeCriteria(cell.id),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp),
         )
         if (cell.count > 0) {
             Text(
@@ -1259,7 +1524,83 @@ private fun badgeCriteria(badgeId: String): String {
     }
 }
 
-/** Barra de afinidad por ecosistema; tocarla lleva al explorador. */
+/** Hoja informativa de «Tu afinidad»: explica los porcentajes sin salir de Perfil. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AffinityDetailSheet(
+    shares: List<EcosystemShareUi>,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.primaryContainer,
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = Dimens.cardPadding)
+                .padding(bottom = Dimens.sectionGap),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            Text(
+                text = stringResource(R.string.profile_ecosystem_eyebrow),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.profile_affinity_sheet_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            shares.forEachIndexed { index, share ->
+                val percent = (share.share * 100f).roundToInt()
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = share.ecosystem.displayName(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "$percent%",
+                            style = MetricType.Small,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(share.share.coerceIn(0.04f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors[index % colors.size]),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Barra de afinidad por ecosistema; tocarla abre su desglose dentro de Perfil. */
 @Composable
 private fun EcosystemBar(
     shares: List<EcosystemShareUi>,
@@ -1528,63 +1869,57 @@ private fun ProfilePostRow(
 }
 
 @Composable
-private fun RouteList(routes: List<ProfileRouteUi>) {
-    if (routes.isEmpty()) {
-        EmptyState(
-            title = stringResource(R.string.profile_routes_empty_title),
-            body = stringResource(R.string.profile_routes_empty_body),
-        )
-        return
-    }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(
-            start = Dimens.cardPadding,
-            end = Dimens.cardPadding,
-            top = Dimens.itemGap,
-            bottom = Dimens.sectionGap,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+private fun ProfileRouteRow(
+    route: ProfileRouteUi,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.innerCorner),
     ) {
-        items(routes, key = { it.id }) { route ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(Dimens.innerCorner),
-            ) {
-                Column(modifier = Modifier.padding(Dimens.cardPadding)) {
+        Row(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = route.name.ifBlank {
+                        stringResource(R.string.profile_route_free)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.profile_route_meta,
+                        distanceLabel(route.distanceMeters),
+                        dateLabel(route.finishedAtEpochMillis),
+                    ),
+                    style = MetricType.Small,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
                     Text(
-                        text = route.name.ifBlank {
-                            stringResource(R.string.profile_route_free)
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.profile_route_meta,
-                            distanceLabel(route.distanceMeters),
-                            dateLabel(route.finishedAtEpochMillis),
-                        ),
+                        text = elevationLabel(route.elevationGainMeters),
                         style = MetricType.Small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-                        Text(
-                            text = elevationLabel(route.elevationGainMeters),
-                            style = MetricType.Small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = speedLabel(route.averageSpeedKmh),
-                            style = MetricType.Small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = speedLabel(route.averageSpeedKmh),
+                        style = MetricType.Small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+            Icon(
+                imageVector = PanamaIcons.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(Dimens.iconSize),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

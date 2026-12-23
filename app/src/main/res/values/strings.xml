@@ -111,10 +111,11 @@
 
     <!-- Comentarios -->
     <string name="comments_sheet_title">Comentarios</string>
-    <string name="comments_sheet_quick_chips">Estado de la vía</string>
-    <string name="comments_sheet_placeholder">Cuenta cómo está el camino…</string>
+    <string name="comments_sheet_quick_chips">Estado de la vía (opcional)</string>
+    <string name="comments_sheet_placeholder">Escribe un comentario…</string>
     <string name="comments_sheet_send">Enviar comentario</string>
-    <string name="comments_sheet_empty">Sé el primero en reportar el estado de la vía.</string>
+    <string name="comments_sheet_empty">Sé el primero en comentar o reportar el estado de la vía.</string>
+    <string name="comments_chip_clear">Quitar estado de vía</string>
 
     <!-- Mi Ruta -->
     <string name="route_eyebrow">LOGÍSTICA</string>
@@ -703,7 +704,7 @@
     <!-- v0.7: Configuración (tema y bloque Actualizar) -->
     <string name="settings_theme_title">Tema de la app</string>
     <string name="settings_theme_light">Claro</string>
-    <string name="settings_theme_night">Noche</string>
+    <string name="settings_theme_night">Oscuro</string>
     <string name="settings_theme_system">Según sistema</string>
     <string name="settings_emoji_title">Estilo de emojis</string>
     <string name="settings_emoji_system">Sistema</string>
@@ -736,6 +737,7 @@
 
     <!-- Tipo de recorrido del grabador: se elige antes de iniciar. -->
     <string name="recorder_activity_title">Tipo de recorrido</string>
+    <string name="recorder_activity_primary_badge">Principal</string>
     <string name="recorder_activity_caminata">Caminata</string>
     <string name="recorder_activity_bicicleta">Bicicleta</string>
     <string name="recorder_activity_vehiculo_4x4">Vehículo 4x4</string>
@@ -769,4 +771,7 @@
     <string name="map_route_saved">Ruta de referencia guardada</string>
     <string name="map_route_save_error">No se pudo guardar la ruta</string>
     <string name="map_reference_route_name">Ruta dibujada a mano</string>
+    <!-- Perfil: afinidad y vitrina de insignias -->
+    <string name="profile_affinity_sheet_body">Tu afinidad refleja los ecosistemas que más guardas, exploras y disfrutas. Usamos este balance para priorizar aventuras parecidas en tu feed.</string>
+    <string name="profile_badges_tap_hint">Toca cualquier insignia para ver cómo se desbloquea.</string>
 </resources>

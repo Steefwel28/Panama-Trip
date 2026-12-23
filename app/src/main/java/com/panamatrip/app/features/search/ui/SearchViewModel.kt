@@ -18,6 +18,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -52,10 +53,12 @@ class SearchViewModel(
     locationSource: suspend () -> GeoPoint? = { null },
 ) : ViewModel() {
 
-    private val query = MutableStateFlow("")
+    private val _query = MutableStateFlow("")
+    /** Texto inmediato del buscador: nunca se pierde durante el debounce ni en NoMatches. */
+    val query: StateFlow<String> = _query.asStateFlow()
     private val userLocation = MutableStateFlow<GeoPoint?>(null)
 
-    val state: StateFlow<SearchUiState> = query
+    val state: StateFlow<SearchUiState> = _query
         .debounce(QUERY_DEBOUNCE_MILLIS)
         .flatMapLatest { text ->
             if (text.isBlank()) {
@@ -92,11 +95,11 @@ class SearchViewModel(
     }
 
     fun updateQuery(text: String) {
-        query.value = text
+        _query.value = text
     }
 
     companion object {
-        private const val QUERY_DEBOUNCE_MILLIS = 250L
+        private const val QUERY_DEBOUNCE_MILLIS = 150L
         private const val STOP_TIMEOUT_MILLIS = 5_000L
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {

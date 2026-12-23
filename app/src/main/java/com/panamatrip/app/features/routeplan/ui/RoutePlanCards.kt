@@ -1,5 +1,9 @@
 package com.panamatrip.app.features.routeplan.ui
 
+import android.view.ViewTreeObserver
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,12 +12,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -23,17 +31,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.InfoNotice
 import com.panamatrip.app.core.designsystem.component.OverlayTag
@@ -57,6 +77,12 @@ import com.panamatrip.app.core.designsystem.labels.usdLabel
 import com.panamatrip.app.core.designsystem.labels.walkLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.ui.BindMapViewLifecycle
+import com.panamatrip.app.core.ui.ESRI_SATELLITE_STYLE_JSON
+import com.panamatrip.app.core.ui.OPENFREEMAP_LIBERTY_STYLE_URL
+import com.panamatrip.app.core.ui.createTextureMapView
+import com.panamatrip.app.core.ui.isMapNetworkAvailable
+import com.panamatrip.app.core.ui.mapLibreStyleBuilder
 import com.panamatrip.app.domain.logistics.FoodStopSuggestion
 import com.panamatrip.app.domain.logistics.FuelCalculator
 import com.panamatrip.app.domain.logistics.FuelType
@@ -67,9 +93,63 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+
+private enum class RouteMapEngine { CHECKING, READY, OFFLINE }
+
+private enum class RouteMapLayer(val styleSpec: String, val labelRes: Int) {
+    STREET(OPENFREEMAP_LIBERTY_STYLE_URL, R.string.recorder_layer_street),
+    SATELLITE(ESRI_SATELLITE_STYLE_JSON, R.string.recorder_layer_satellite),
+}
+
+private data class RouteMapHandle(
+    val layer: RouteMapLayer,
+    val map: MapLibreMap,
+    val markerSource: GeoJsonSource,
+    val legSource: GeoJsonSource,
+)
 
 @Composable
 internal fun ParkingMapPanel(destination: Destination) {
+    val context = LocalContext.current
+    val haptics = rememberPanamaHaptics()
+    var layer by rememberSaveable { mutableStateOf(RouteMapLayer.STREET) }
+    var engine by remember { mutableStateOf(RouteMapEngine.CHECKING) }
+    var composeRealMap by remember { mutableStateOf(false) }
+    var styleAttempt by remember { mutableStateOf<CompletableDeferred<RouteMapHandle>?>(null) }
+    val parkingColor = MaterialTheme.colorScheme.primary
+    val attractionColor = MaterialTheme.colorScheme.tertiary
+
+    LaunchedEffect(layer) {
+        engine = RouteMapEngine.CHECKING
+        if (!isMapNetworkAvailable(context)) {
+            engine = RouteMapEngine.OFFLINE
+            return@LaunchedEffect
+        }
+        composeRealMap = true
+        val attempt = CompletableDeferred<RouteMapHandle>()
+        styleAttempt = attempt
+        val loaded = withTimeoutOrNull(ROUTE_MAP_TIMEOUT_MILLIS) { attempt.await() }
+        engine = if (loaded != null) RouteMapEngine.READY else RouteMapEngine.OFFLINE
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -77,15 +157,87 @@ internal fun ParkingMapPanel(destination: Destination) {
             .clip(RoundedCornerShape(Dimens.cardCorner))
             .background(tonalGradient("parking-${destination.id}")),
     ) {
-        TopographicContours(
-            color = MaterialTheme.colorScheme.primary.copy(alpha = CONTOUR_ALPHA),
-            modifier = Modifier.matchParentSize(),
-        )
+        if (composeRealMap) {
+            RealRouteMap(
+                destination = destination,
+                layer = layer,
+                parkingColor = parkingColor,
+                attractionColor = attractionColor,
+                visible = engine == RouteMapEngine.READY,
+                onStyleReady = { loaded ->
+                    if (loaded.layer == layer) {
+                        styleAttempt?.complete(loaded)
+                        engine = RouteMapEngine.READY
+                    }
+                },
+            )
+        }
+        if (engine != RouteMapEngine.READY) {
+            ParkingMapFallback(
+                destination = destination,
+                loading = engine == RouteMapEngine.CHECKING,
+            )
+        }
         OverlayTag(
             text = stringResource(R.string.route_parking_label),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(Dimens.itemGap),
+        )
+        val layerRotation by animateFloatAsState(
+            targetValue = if (layer == RouteMapLayer.SATELLITE) 180f else 0f,
+            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+            label = "routeLayerIcon",
+        )
+        FilledIconButton(
+            onClick = {
+                haptics.toggle(true)
+                layer = if (layer == RouteMapLayer.STREET) {
+                    RouteMapLayer.SATELLITE
+                } else {
+                    RouteMapLayer.STREET
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(Dimens.tightGap)
+                .size(40.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Layers,
+                contentDescription = stringResource(R.string.recorder_layer_toggle) +
+                    " " + stringResource(R.string.separator_dot) + " " +
+                    stringResource(layer.labelRes),
+                modifier = Modifier.rotate(layerRotation),
+            )
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = RoundedCornerShape(Dimens.innerCorner),
+            tonalElevation = Dimens.raisedElevation,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(Dimens.tightGap),
+        ) {
+            Text(
+                text = destination.parking.formatted,
+                style = MetricType.Small,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = Dimens.itemGap, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParkingMapFallback(
+    destination: Destination,
+    loading: Boolean,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        TopographicContours(
+            color = MaterialTheme.colorScheme.primary.copy(alpha = CONTOUR_ALPHA),
+            modifier = Modifier.matchParentSize(),
         )
         Column(
             modifier = Modifier.align(Alignment.Center),
@@ -93,7 +245,7 @@ internal fun ParkingMapPanel(destination: Destination) {
             verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = RoundedCornerShape(Dimens.innerCorner),
                 tonalElevation = Dimens.raisedElevation,
             ) {
@@ -107,13 +259,169 @@ internal fun ParkingMapPanel(destination: Destination) {
                 )
             }
             Text(
-                text = destination.parking.formatted,
+                text = if (loading) {
+                    stringResource(R.string.map_loading)
+                } else {
+                    destination.parking.formatted
+                },
                 style = MetricType.Small,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
 }
+
+@Composable
+private fun RealRouteMap(
+    destination: Destination,
+    layer: RouteMapLayer,
+    parkingColor: Color,
+    attractionColor: Color,
+    visible: Boolean,
+    onStyleReady: (RouteMapHandle) -> Unit,
+) {
+    var mapView by remember { mutableStateOf<MapView?>(null) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var handle by remember { mutableStateOf<RouteMapHandle?>(null) }
+    var pendingBounds by remember { mutableStateOf<LatLngBounds?>(null) }
+
+    AndroidView(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = if (visible) 1f else 0f },
+        factory = { ctx ->
+            createTextureMapView(ctx).also { view ->
+                mapView = view
+                view.getMapAsync { loaded -> map = loaded }
+            }
+        },
+    )
+
+    LaunchedEffect(map, layer, parkingColor, attractionColor) {
+        val activeMap = map ?: return@LaunchedEffect
+        activeMap.setStyle(mapLibreStyleBuilder(layer.styleSpec)) { style ->
+            val sources = installRoutePlanLayers(style, parkingColor, attractionColor)
+            if (sources != null) {
+                val built = RouteMapHandle(
+                    layer = layer,
+                    map = activeMap,
+                    markerSource = sources.first,
+                    legSource = sources.second,
+                )
+                handle = built
+                onStyleReady(built)
+            }
+        }
+    }
+
+    LaunchedEffect(handle, destination.id) {
+        val active = handle ?: return@LaunchedEffect
+        val parkingPt = Point.fromLngLat(destination.parking.longitude, destination.parking.latitude)
+        val attractionPt = Point.fromLngLat(destination.attraction.longitude, destination.attraction.latitude)
+        val markers = FeatureCollection.fromFeatures(
+            listOf(
+                Feature.fromGeometry(parkingPt).apply { addStringProperty(ROLE_KEY, ROLE_PARKING) },
+                Feature.fromGeometry(attractionPt).apply { addStringProperty(ROLE_KEY, ROLE_ATTRACTION) },
+            ),
+        )
+        active.markerSource.setGeoJson(markers)
+        active.legSource.setGeoJson(
+            Feature.fromGeometry(LineString.fromLngLats(listOf(parkingPt, attractionPt))),
+        )
+        val parkingLatLng = LatLng(destination.parking.latitude, destination.parking.longitude)
+        val attractionLatLng = LatLng(destination.attraction.latitude, destination.attraction.longitude)
+        val samePoint = destination.parking.latitude == destination.attraction.latitude &&
+            destination.parking.longitude == destination.attraction.longitude
+        if (samePoint) {
+            active.map.moveCamera(CameraUpdateFactory.newLatLngZoom(parkingLatLng, 14.5))
+        } else {
+            val bounds = LatLngBounds.Builder()
+                .include(parkingLatLng)
+                .include(attractionLatLng)
+                .build()
+            val view = mapView
+            if (view != null && view.width > 0 && view.height > 0) {
+                active.map.moveCamera(
+                    CameraUpdateFactory.newLatLngBounds(bounds, ROUTE_MAP_PADDING_PX),
+                )
+            } else {
+                pendingBounds = bounds
+            }
+        }
+    }
+
+    DisposableEffect(mapView) {
+        val view = mapView
+        if (view == null) {
+            onDispose { }
+        } else {
+            val listener = ViewTreeObserver.OnGlobalLayoutListener {
+                val bounds = pendingBounds ?: return@OnGlobalLayoutListener
+                if (view.width > 0 && view.height > 0) {
+                    map?.moveCamera(
+                        CameraUpdateFactory.newLatLngBounds(bounds, ROUTE_MAP_PADDING_PX),
+                    )
+                    pendingBounds = null
+                }
+            }
+            view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+            onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+        }
+    }
+
+    BindMapViewLifecycle(mapView)
+}
+
+private fun installRoutePlanLayers(
+    style: Style,
+    parkingColor: Color,
+    attractionColor: Color,
+): Pair<GeoJsonSource, GeoJsonSource>? = runCatching {
+    val legSource = GeoJsonSource(ROUTE_LEG_SOURCE_ID)
+    val markerSource = GeoJsonSource(ROUTE_MARKER_SOURCE_ID)
+    style.addSource(legSource)
+    style.addSource(markerSource)
+    style.addLayer(
+        LineLayer(ROUTE_LEG_LAYER_ID, ROUTE_LEG_SOURCE_ID).withProperties(
+            PropertyFactory.lineColor(parkingColor.toArgb()),
+            PropertyFactory.lineWidth(3.5f),
+            PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(ROUTE_PARKING_LAYER_ID, ROUTE_MARKER_SOURCE_ID)
+            .withFilter(Expression.eq(Expression.get(ROLE_KEY), Expression.literal(ROLE_PARKING)))
+            .withProperties(
+                PropertyFactory.circleRadius(8f),
+                PropertyFactory.circleColor(parkingColor.toArgb()),
+                PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+                PropertyFactory.circleStrokeWidth(2.5f),
+            ),
+    )
+    style.addLayer(
+        CircleLayer(ROUTE_ATTRACTION_LAYER_ID, ROUTE_MARKER_SOURCE_ID)
+            .withFilter(Expression.eq(Expression.get(ROLE_KEY), Expression.literal(ROLE_ATTRACTION)))
+            .withProperties(
+                PropertyFactory.circleRadius(8f),
+                PropertyFactory.circleColor(attractionColor.toArgb()),
+                PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+                PropertyFactory.circleStrokeWidth(2.5f),
+            ),
+    )
+    markerSource to legSource
+}.getOrNull()
+
+private const val ROUTE_MAP_TIMEOUT_MILLIS = 6_000L
+private const val ROUTE_MAP_PADDING_PX = 96
+private const val ROUTE_LEG_SOURCE_ID = "route-plan-leg-source"
+private const val ROUTE_MARKER_SOURCE_ID = "route-plan-marker-source"
+private const val ROUTE_LEG_LAYER_ID = "route-plan-leg-layer"
+private const val ROUTE_PARKING_LAYER_ID = "route-plan-parking-layer"
+private const val ROUTE_ATTRACTION_LAYER_ID = "route-plan-attraction-layer"
+private const val ROLE_KEY = "role"
+private const val ROLE_PARKING = "parking"
+private const val ROLE_ATTRACTION = "attraction"
 
 @Composable
 internal fun OriginSelector(

@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoutePlanViewModel(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val destinationRepository: DestinationRepository,
     private val preferencesRepository: PreferencesRepository,
     private val routePlanRepository: RoutePlanRepository,
@@ -54,8 +54,14 @@ class RoutePlanViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
-    private val requestedDestinationId: String? =
-        savedStateHandle.get<String>(ARG_DESTINATION_ID)?.takeIf { it.isNotBlank() }
+    /**
+     * Destino solicitado vía argumento de navegación. Mutable para que
+     * `clearRoute()` pueda volver al buscador de destinos aunque se haya
+     * llegado desde "Planificar ruta".
+     */
+    private val requestedDestinationId = MutableStateFlow(
+        savedStateHandle.get<String>(ARG_DESTINATION_ID)?.takeIf { it.isNotBlank() },
+    )
     private val retryTrigger = MutableStateFlow(0)
     private val fuelOverride = MutableStateFlow<FuelType?>(null)
     private val surchargeOverride = MutableStateFlow<Boolean?>(null)
@@ -79,8 +85,9 @@ class RoutePlanViewModel(
         combine(
             destinationRepository.observeDestinations(),
             preferencesRepository.preferences,
-        ) { destinations, preferences ->
-            val destinationId = requestedDestinationId ?: preferences.activeRouteDestinationId
+            requestedDestinationId,
+        ) { destinations, preferences, requestedId ->
+            val destinationId = requestedId ?: preferences.activeRouteDestinationId
             destinations.firstOrNull { it.id == destinationId } to preferences
         }.flatMapLatest { (destination, preferences) ->
             if (destination == null) {
@@ -96,7 +103,7 @@ class RoutePlanViewModel(
     )
 
     init {
-        requestedDestinationId?.let(::persistRoute)
+        requestedDestinationId.value?.let(::persistRoute)
         // Al entrar al picker sin destino, «Mi ubicación» se consulta sola y en
         // silencio: mientras llega el fix la lista usa el origen guardado y el
         // re-orden al llegar es silencioso (pickerFlow ya lo hace). Sin permiso
@@ -111,8 +118,9 @@ class RoutePlanViewModel(
             combine(
                 destinationRepository.observeDestinations(),
                 preferencesRepository.preferences,
-            ) { destinations, preferences ->
-                requestedDestinationId ?: preferences.activeRouteDestinationId
+                requestedDestinationId,
+            ) { _, preferences, requestedId ->
+                requestedId ?: preferences.activeRouteDestinationId
             }
                 .distinctUntilChanged()
                 .collect { destinationId ->
@@ -211,6 +219,8 @@ class RoutePlanViewModel(
 
     /** Elige el destino del picker: persiste y dispara el cálculo logístico. */
     fun selectPick(destinationId: String) {
+        requestedDestinationId.value = null
+        savedStateHandle[ARG_DESTINATION_ID] = null
         persistRoute(destinationId)
     }
 
@@ -231,6 +241,8 @@ class RoutePlanViewModel(
     }
 
     fun clearRoute() {
+        requestedDestinationId.value = null
+        savedStateHandle[ARG_DESTINATION_ID] = null
         viewModelScope.launch {
             runCatching { preferencesRepository.setActiveRoute(null) }
         }

@@ -62,8 +62,8 @@ fun CommentsSheet(
     onToggleCommentLike: (PostComment) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var draft by rememberSaveable { mutableStateOf("") }
-    var terrainName by rememberSaveable { mutableStateOf<String?>(null) }
+    var draft by rememberSaveable(sheet.postId) { mutableStateOf("") }
+    var terrainName by rememberSaveable(sheet.postId) { mutableStateOf<String?>(null) }
     val terrain = terrainName?.let { runCatching { TerrainStatus.valueOf(it) }.getOrNull() }
 
     ModalBottomSheet(
@@ -110,7 +110,10 @@ fun CommentsSheet(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     TerrainStatus.entries.forEach { status ->
                         TerrainStatusChip(
                             status = status,

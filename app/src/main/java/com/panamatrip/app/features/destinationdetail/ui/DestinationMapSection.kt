@@ -67,6 +67,9 @@ import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.ui.BindMapViewLifecycle
+import com.panamatrip.app.core.ui.createTextureMapView
+import com.panamatrip.app.core.ui.mapLibreStyleBuilder
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.repository.ReferenceRoute
 import com.panamatrip.app.domain.repository.ReferenceRouteStatus
@@ -165,6 +168,7 @@ fun DestinationMapSection(
                         // Un cambio tardío de un estilo anterior no interrumpe al actual.
                         if (loaded.layer == layer) {
                             styleAttempt?.complete(loaded)
+                            engine = DestinationMapEngine.READY
                         }
                     },
                 )
@@ -538,8 +542,7 @@ private fun RealDestinationDetailMap(
             .fillMaxSize()
             .graphicsLayer { alpha = if (visible) 1f else 0f },
         factory = { ctx ->
-            MapLibre.getInstance(ctx)
-            MapView(ctx).also { view ->
+            createTextureMapView(ctx).also { view ->
                 mapView = view
                 view.getMapAsync { loaded -> map = loaded }
             }
@@ -550,7 +553,7 @@ private fun RealDestinationDetailMap(
     LaunchedEffect(map, layer, parkingColor, attractionColor, verifiedColor, referenceColor) {
         val activeMap = map ?: return@LaunchedEffect
         activeMap.setStyle(
-            Style.Builder().fromJson(layer.styleJson),
+            mapLibreStyleBuilder(layer.styleJson),
         ) { loadedStyle ->
             val installed = installDestinationLayers(
                 style = loadedStyle,
@@ -644,23 +647,7 @@ private fun RealDestinationDetailMap(
         }
     }
 
-    DisposableEffect(mapView, lifecycleOwner) {
-        val view = mapView
-        val observer = object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                view?.onStart()
-            }
-
-            override fun onStop(owner: LifecycleOwner) {
-                view?.onStop()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            view?.onDestroy()
-        }
-    }
+    BindMapViewLifecycle(mapView)
 }
 
 /**

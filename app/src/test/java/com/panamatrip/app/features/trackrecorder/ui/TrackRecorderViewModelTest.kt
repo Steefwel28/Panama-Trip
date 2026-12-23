@@ -64,12 +64,28 @@ class TrackRecorderViewModelTest {
 
         assertNull((viewModel.state.value as TrackRecorderUiState.Content).resumable)
 
-        repository.resumable = listOf(track(id = "track-orphan", status = TrackStatus.IN_PROGRESS))
+        repository.resumable = listOf(
+            track(id = "track-orphan", status = TrackStatus.IN_PROGRESS, distanceMeters = 320, pointCount = 6),
+        )
         controller.session.value = RecorderSession.Idle
         advanceUntilIdle()
 
         val content = viewModel.state.value as TrackRecorderUiState.Content
         assertEquals("track-orphan", content.resumable?.id)
+    }
+
+    @Test
+    fun `sesiones fantasma de 0 metros se purgan y no aparecen como recuperables`() = runTest {
+        val ghost = track(id = "track-ghost", status = TrackStatus.IN_PROGRESS, distanceMeters = 0, pointCount = 0)
+        val repository = FakeTrackRepository(resumable = listOf(ghost))
+        val controller = FakeTrackRecorderController(RecorderSession.Idle)
+        val viewModel = createViewModel(controller, repository)
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as TrackRecorderUiState.Content
+        assertNull(content.resumable)
+        assertEquals(listOf("track-ghost"), repository.discarded)
     }
 
     @Test
@@ -160,17 +176,22 @@ class TrackRecorderViewModelTest {
         activity = activity,
     )
 
-    private fun track(id: String, status: TrackStatus): RecordedTrack = RecordedTrack(
+    private fun track(
+        id: String,
+        status: TrackStatus,
+        distanceMeters: Int = 150,
+        pointCount: Int = 3,
+    ): RecordedTrack = RecordedTrack(
         id = id,
         destinationId = null,
         destinationName = null,
         startedAtEpochMillis = 1_700_000_000_000L,
         finishedAtEpochMillis = 0L,
-        distanceMeters = 0,
+        distanceMeters = distanceMeters,
         activeDurationMillis = 0L,
         averageSpeedKmh = 0.0,
         elevationGainMeters = 0,
-        pointCount = 0,
+        pointCount = pointCount,
         status = status,
     )
 
@@ -200,6 +221,8 @@ class TrackRecorderViewModelTest {
     private class FakeTrackRepository(
         var resumable: List<RecordedTrack> = emptyList(),
     ) : TrackRepository, TrackExportRepository {
+        val discarded = mutableListOf<String>()
+
         override fun observeTracks(): Flow<List<RecordedTrack>> = flowOf(emptyList())
 
         override fun observeTrackPoints(trackId: String): Flow<List<TrackPoint>> =
@@ -219,7 +242,9 @@ class TrackRecorderViewModelTest {
 
         override suspend fun findResumable(): List<RecordedTrack> = resumable
 
-        override suspend fun discard(trackId: String) = Unit
+        override suspend fun discard(trackId: String) {
+            discarded += trackId
+        }
 
         override suspend fun exportTrack(trackId: String, format: ExportFormat): File =
             File("track_$trackId.${format.fileExtension}")

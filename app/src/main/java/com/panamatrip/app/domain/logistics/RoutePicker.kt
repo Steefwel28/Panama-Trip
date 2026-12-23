@@ -3,6 +3,7 @@ package com.panamatrip.app.domain.logistics
 import com.panamatrip.app.domain.geo.GeoCalculator
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.search.SearchMatcher
 
 /**
  * Recomendación del selector de destino de «Mi Ruta»: destino + distancia
@@ -35,7 +36,7 @@ object RoutePicker {
         val radiusMeters = radiusKm
             ?.coerceIn(MIN_RADIUS_KM, MAX_RADIUS_KM)
             ?.times(1_000)
-        val normalizedQuery = query.trim().lowercase()
+        val normalizedQuery = SearchMatcher.normalize(query)
         return destinations.asSequence()
             .map { destination ->
                 val distance = GeoCalculator.distanceMeters(origin, destination.parking)
@@ -56,7 +57,10 @@ object RoutePicker {
             .toList()
     }
 
-    private fun matches(destination: Destination, normalizedQuery: String): Boolean =
-        destination.name.lowercase().contains(normalizedQuery) ||
-            destination.province.lowercase().contains(normalizedQuery)
+    private fun matches(destination: Destination, normalizedQuery: String): Boolean {
+        val haystack = SearchMatcher.normalize(
+            "${destination.name} ${destination.province} ${destination.summary}",
+        )
+        return haystack.contains(normalizedQuery)
+    }
 }

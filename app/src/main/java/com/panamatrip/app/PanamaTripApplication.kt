@@ -11,6 +11,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.panamatrip.app.di.AppContainer
 import okio.Path.Companion.toOkioPath
+import org.maplibre.android.MapLibre
 
 class PanamaTripApplication : Application(), SingletonImageLoader.Factory {
 
@@ -19,6 +20,7 @@ class PanamaTripApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        MapLibre.getInstance(this)
         container = AppContainer(this)
         container.warmUp()
     }

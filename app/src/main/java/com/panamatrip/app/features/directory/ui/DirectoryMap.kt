@@ -61,6 +61,9 @@ import com.panamatrip.app.core.designsystem.labels.distanceFromYouLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.domain.geo.GeoBounds
+import com.panamatrip.app.core.ui.BindMapViewLifecycle
+import com.panamatrip.app.core.ui.createTextureMapView
+import com.panamatrip.app.core.ui.mapLibreStyleBuilder
 import com.panamatrip.app.domain.geo.GeoCalculator
 import com.panamatrip.app.domain.model.GeoPoint
 import kotlinx.coroutines.CompletableDeferred
@@ -251,6 +254,7 @@ private fun DirectoryPinsMap(
                     if (loaded.layer == layer) {
                         styleAttempt?.complete(loaded)
                         handle = loaded
+                        engine = DirectoryMapEngine.READY
                     }
                 },
             )
@@ -511,8 +515,7 @@ private fun RealDirectoryMap(
             .fillMaxSize()
             .graphicsLayer { alpha = if (visible) 1f else 0f },
         factory = { ctx ->
-            MapLibre.getInstance(ctx)
-            MapView(ctx).also { view ->
+            createTextureMapView(ctx).also { view ->
                 mapView = view
                 view.getMapAsync { loaded -> map = loaded }
             }
@@ -524,7 +527,7 @@ private fun RealDirectoryMap(
     LaunchedEffect(map, layer, pinColor, fadedColor, userColor) {
         val activeMap = map ?: return@LaunchedEffect
         activeMap.setStyle(
-            Style.Builder().fromJson(layer.styleJson),
+            mapLibreStyleBuilder(layer.styleJson),
         ) { loadedStyle ->
             val installed = installDirectoryLayers(loadedStyle, pinColor, fadedColor, userColor)
             if (installed != null) {
@@ -593,23 +596,7 @@ private fun RealDirectoryMap(
         }
     }
 
-    DisposableEffect(mapView, lifecycleOwner) {
-        val view = mapView
-        val observer = object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                view?.onStart()
-            }
-
-            override fun onStop(owner: LifecycleOwner) {
-                view?.onStop()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            view?.onDestroy()
-        }
-    }
+    BindMapViewLifecycle(mapView)
 }
 
 /**

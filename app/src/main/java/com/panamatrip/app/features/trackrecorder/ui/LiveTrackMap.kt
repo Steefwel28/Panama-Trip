@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path as AndroidPath
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.view.ViewTreeObserver
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -54,25 +55,28 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.ui.BindMapViewLifecycle
+import com.panamatrip.app.core.ui.ESRI_SATELLITE_STYLE_JSON
+import com.panamatrip.app.core.ui.OPENFREEMAP_LIBERTY_STYLE_URL
+import com.panamatrip.app.core.ui.createTextureMapView
+import com.panamatrip.app.core.ui.isMapNetworkAvailable
+import com.panamatrip.app.core.ui.mapLibreStyleBuilder
 import com.panamatrip.app.domain.model.GeoPoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
-import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -96,8 +100,8 @@ private enum class LiveMapEngine { CHECKING, READY, OFFLINE }
  * OpenFreeMap y satelital raster de Esri sin API key. Cada uno carga con su
  * propio timeout de 4 s; si falla, el respaldo `Canvas` toma el mando.
  */
-private enum class LiveMapLayer(val styleJson: String, val labelRes: Int) {
-    STREET(OPENFREEMAP_STYLE_URL, R.string.recorder_layer_street),
+private enum class LiveMapLayer(val styleSpec: String, val labelRes: Int) {
+    STREET(OPENFREEMAP_LIBERTY_STYLE_URL, R.string.recorder_layer_street),
     SATELLITE(ESRI_SATELLITE_STYLE_JSON, R.string.recorder_layer_satellite),
 }
 
@@ -105,6 +109,7 @@ private enum class LiveMapLayer(val styleJson: String, val labelRes: Int) {
 private data class RealMapHandle(
     val layer: LiveMapLayer,
     val map: MapLibreMap,
+    val mapView: MapView,
     val routeSource: GeoJsonSource,
     val endpointSource: GeoJsonSource,
 )
@@ -113,14 +118,15 @@ private data class RealMapHandle(
  * Mapa vivo del grabador sobre el mapa real de Panamá (MapLibre + OpenFreeMap
  * o teselas satelitales de Esri). Respaldo offline automático: sin conexión o
  * si el estilo elegido no carga en 4 s, la retícula `Canvas` toma el mando
- * mientras ese estilo sigue intentando en el mismo `MapView`. La polilínea
- * vive en el `StateFlow` del servicio, así que ningún motor es dueño de los
- * puntos y no se pierde un metro.
+ * mientras ese estilo sigue intentando en el mismo `MapView`. Cuando
+ * [fitFullPath] es `true`, encuadra la ruta completa (ideal para detalle de
+ * pistas guardadas).
  */
 @Composable
 fun LiveTrackMap(
     path: List<GeoPoint>,
     modifier: Modifier = Modifier,
+    fitFullPath: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptics = rememberPanamaHaptics()
@@ -131,12 +137,13 @@ fun LiveTrackMap(
     var composeRealMap by remember { mutableStateOf(false) }
     /** Intento vigente: un deferred fresco por cada estilo elegido. */
     var styleAttempt by remember { mutableStateOf<CompletableDeferred<RealMapHandle>?>(null) }
+    var pendingBounds by remember { mutableStateOf<LatLngBounds?>(null) }
     val routeColor = MaterialTheme.colorScheme.primary
 
     // Timeout estricto por estilo: en la montaña no se cuelga el arranque.
     LaunchedEffect(layer) {
         engine = LiveMapEngine.CHECKING
-        if (!isNetworkAvailable(context)) {
+        if (!isMapNetworkAvailable(context)) {
             engine = LiveMapEngine.OFFLINE
             return@LaunchedEffect
         }
@@ -144,19 +151,65 @@ fun LiveTrackMap(
         val attempt = CompletableDeferred<RealMapHandle>()
         styleAttempt = attempt
         val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MILLIS) { attempt.await() }
-        realMap = loaded
-        engine = if (loaded == null) LiveMapEngine.OFFLINE else LiveMapEngine.READY
+        if (loaded != null) {
+            realMap = loaded
+            engine = LiveMapEngine.READY
+        } else if (realMap?.layer == layer) {
+            engine = LiveMapEngine.READY
+        } else {
+            engine = LiveMapEngine.OFFLINE
+        }
+    }
+
+    // Encuadra límites diferidos cuando el MapView alcanza dimensiones reales.
+    DisposableEffect(realMap?.mapView) {
+        val handle = realMap
+        if (handle == null) {
+            onDispose { }
+        } else {
+            val view = handle.mapView
+            val listener = ViewTreeObserver.OnGlobalLayoutListener {
+                val bounds = pendingBounds ?: return@OnGlobalLayoutListener
+                if (view.width > 0 && view.height > 0) {
+                    handle.map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX))
+                    pendingBounds = null
+                }
+            }
+            view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+            onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+        }
     }
 
     // La polilínea GPS y sus extremos se redibujan sobre el estilo que esté vivo.
-    LaunchedEffect(path, realMap) {
+    LaunchedEffect(path, realMap, fitFullPath) {
         val handle = realMap ?: return@LaunchedEffect
-        if (path.isEmpty()) return@LaunchedEffect
+        if (path.isEmpty()) {
+            handle.map.moveCamera(
+                CameraUpdateFactory.newLatLngZoom(
+                    LatLng(PANAMA_DEFAULT_LAT, PANAMA_DEFAULT_LNG),
+                    PANAMA_DEFAULT_ZOOM,
+                ),
+            )
+            return@LaunchedEffect
+        }
         val line = LineString.fromLngLats(
             path.map { point -> Point.fromLngLat(point.longitude, point.latitude) },
         )
         handle.routeSource.setGeoJson(Feature.fromGeometry(line))
         handle.endpointSource.setGeoJson(endpointFeatures(path))
+        if (fitFullPath && path.size >= 2) {
+            val bounds = buildBounds(path)
+            if (bounds != null) {
+                if (handle.mapView.width > 0 && handle.mapView.height > 0) {
+                    handle.map.moveCamera(
+                        CameraUpdateFactory.newLatLngBounds(bounds, TRACK_FIT_PADDING_PX),
+                    )
+                } else {
+                    pendingBounds = bounds
+                }
+                return@LaunchedEffect
+            }
+        }
         val last = path.last()
         handle.map.moveCamera(
             CameraUpdateFactory.newLatLngZoom(
@@ -184,10 +237,11 @@ fun LiveTrackMap(
                     routeColor = routeColor,
                     visible = engine == LiveMapEngine.READY,
                     onStyleReady = { handle ->
-                        // Un cambio tardío de un estilo anterior no interrumpe al actual.
+                        // Incluso si llegó tras el timeout, activar el mapa real.
                         if (handle.layer == layer) {
                             styleAttempt?.complete(handle)
                             realMap = handle
+                            engine = LiveMapEngine.READY
                         }
                     },
                 )
@@ -255,7 +309,6 @@ private fun RealTrackMap(
     visible: Boolean,
     onStyleReady: (RealMapHandle) -> Unit,
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     val currentColor by rememberUpdatedState(routeColor)
@@ -265,22 +318,21 @@ private fun RealTrackMap(
             .fillMaxSize()
             .graphicsLayer { alpha = if (visible) 1f else 0f },
         factory = { ctx ->
-            MapLibre.getInstance(ctx)
-            MapView(ctx).also { view ->
+            createTextureMapView(ctx).also { view ->
                 mapView = view
                 view.getMapAsync { loaded -> map = loaded }
             }
         },
     )
 
-    // Cada cambio de capa base recarga el estilo en el mismo MapView; al
-    // terminar reinstala la ruta y avisa a la pantalla con el handle nuevo.
-    // `installRouteLayers` devuelve null ante cualquier estilo hostil: sin crash.
-    LaunchedEffect(map, layer) {
+    // Cada cambio de capa base recarga el estilo en el mismo MapView usando
+    // fromUri para URLs de OpenFreeMap y fromJson para JSON satelital.
+    LaunchedEffect(map, mapView, layer) {
         val activeMap = map ?: return@LaunchedEffect
+        val activeView = mapView ?: return@LaunchedEffect
         val color = currentColor
         activeMap.setStyle(
-            Style.Builder().fromJson(layer.styleJson),
+            mapLibreStyleBuilder(layer.styleSpec),
         ) { loadedStyle ->
             val refs = installRouteLayers(loadedStyle, color)
             if (refs != null) {
@@ -289,6 +341,7 @@ private fun RealTrackMap(
                     RealMapHandle(
                         layer = layer,
                         map = activeMap,
+                        mapView = activeView,
                         routeSource = routeSource,
                         endpointSource = endpointSource,
                     ),
@@ -297,23 +350,17 @@ private fun RealTrackMap(
         }
     }
 
-    DisposableEffect(mapView, lifecycleOwner) {
-        val view = mapView
-        val observer = object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                view?.onStart()
-            }
+    BindMapViewLifecycle(mapView)
+}
 
-            override fun onStop(owner: LifecycleOwner) {
-                view?.onStop()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            view?.onDestroy()
-        }
-    }
+private fun buildBounds(path: List<GeoPoint>): LatLngBounds? {
+    val distinct = path.distinctBy { it.latitude to it.longitude }
+    if (distinct.size < 2) return null
+    return runCatching {
+        LatLngBounds.Builder().apply {
+            distinct.forEach { pt -> include(LatLng(pt.latitude, pt.longitude)) }
+        }.build()
+    }.getOrNull()
 }
 
 /**
@@ -589,8 +636,12 @@ private val MAP_BUTTON_SIZE = 40.dp
 private const val GRID_DIVISIONS = 8f
 private const val MAP_PADDING_FRACTION = 0.12f
 private const val MIN_SPAN = 0.0004
-private const val LOAD_TIMEOUT_MILLIS = 4_000L
+private const val LOAD_TIMEOUT_MILLIS = 6_000L
 private const val FOLLOW_ZOOM = 15.5
+private const val PANAMA_DEFAULT_LAT = 8.9824
+private const val PANAMA_DEFAULT_LNG = -79.5199
+private const val PANAMA_DEFAULT_ZOOM = 8.5
+private const val TRACK_FIT_PADDING_PX = 96
 private const val ROUTE_LINE_WIDTH = 4f
 private const val ROUTE_SOURCE_ID = "panama-trip-route"
 private const val ROUTE_LAYER_ID = "panama-trip-route-layer"

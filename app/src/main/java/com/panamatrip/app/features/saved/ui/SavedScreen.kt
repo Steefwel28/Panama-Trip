@@ -19,10 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,6 +85,7 @@ fun SavedRoute(
     val scope = rememberCoroutineScope()
     val shareTrack = rememberTrackShareLauncher()
     var exportTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openedTrackId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.notices.collect { notice ->
@@ -116,8 +116,27 @@ fun SavedRoute(
         onOpenDestination = onOpenDestination,
         onExplore = onExplore,
         onExportTrack = { trackId -> exportTrackId = trackId },
+        onOpenTrack = { track -> openedTrackId = track.id },
         showHeader = showHeader,
     )
+
+    val openedTrack = (state as? SavedUiState.Content)
+        ?.tracks
+        ?.firstOrNull { it.id == openedTrackId }
+    if (openedTrack != null) {
+        val pointsFlow = remember(openedTrack.id) {
+            container.trackRepository.observeTrackPoints(openedTrack.id)
+        }
+        TrackDetailSheet(
+            track = openedTrack,
+            pointsFlow = pointsFlow,
+            onExport = { id ->
+                openedTrackId = null
+                exportTrackId = id
+            },
+            onDismiss = { openedTrackId = null },
+        )
+    }
 
     if (exportTrackId != null) {
         TrackExportSheet(
@@ -143,61 +162,37 @@ fun SavedScreen(
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
     onExportTrack: (String) -> Unit = {},
+    onOpenTrack: (RecordedTrack) -> Unit = {},
 ) {
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = Dimens.sectionGap),
+        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+    ) {
         if (showHeader) {
-            SavedHeader(
-                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
-                onCreateCollection = { showCreateDialog = true },
-            )
-        } else {
-            // Dentro de Perfil la cabecera se oculta, pero crear colecciones
-            // debe seguir siendo una acción visible y no un gesto escondido.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimens.cardPadding, vertical = Dimens.tightGap),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = { showCreateDialog = true }) {
-                    Icon(
-                        imageVector = PanamaIcons.Plus,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.saved_new_collection))
-                }
+            item(key = "saved-header") {
+                SavedHeader(
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                    onCreateCollection = { showCreateDialog = true },
+                )
             }
         }
-
-        when (state) {
-            SavedUiState.Loading -> ScreenLoading()
-            is SavedUiState.Error -> ErrorState(
-                title = stringResource(R.string.error_title),
-                body = stringResource(R.string.error_body),
-                retryLabel = stringResource(R.string.error_retry),
-                onRetry = onRetry,
-                modifier = Modifier.padding(top = Dimens.sectionGap),
-            )
-            SavedUiState.Empty -> EmptyState(
-                title = stringResource(R.string.saved_empty_title),
-                body = stringResource(R.string.saved_empty_body),
-                actionLabel = stringResource(R.string.saved_empty_action),
-                onAction = onExplore,
-                modifier = Modifier.padding(top = Dimens.sectionGap),
-            )
-            is SavedUiState.Content -> SavedContent(
-                state = state,
-                onSelectCollection = onSelectCollection,
-                onUnsave = onUnsave,
-                onOpenDestination = onOpenDestination,
-                onExplore = onExplore,
-                onExportTrack = onExportTrack,
-            )
-        }
+        savedTabItems(
+            state = state,
+            showNewCollectionButton = !showHeader,
+            onRequestNewCollection = { showCreateDialog = true },
+            onSelectCollection = onSelectCollection,
+            onUnsave = onUnsave,
+            onRetry = onRetry,
+            onOpenDestination = onOpenDestination,
+            onExplore = onExplore,
+            onExportTrack = onExportTrack,
+            onOpenTrack = onOpenTrack,
+        )
     }
 
     if (showCreateDialog) {
@@ -209,6 +204,184 @@ fun SavedScreen(
             },
         )
     }
+}
+
+/**
+ * Ítems de «Por visitar» insertables directamente en cualquier [LazyColumn]
+ * padre (usado tanto en Perfil con scroll unificado como en [SavedScreen]).
+ * Mantiene el scroll horizontal para colecciones y cuadrícula de 2 columnas.
+ */
+fun LazyListScope.savedTabItems(
+    state: SavedUiState,
+    showNewCollectionButton: Boolean,
+    onRequestNewCollection: () -> Unit,
+    onSelectCollection: (String?) -> Unit,
+    onUnsave: (CommunityPost, String) -> Unit,
+    onRetry: () -> Unit,
+    onOpenDestination: (String) -> Unit,
+    onExplore: () -> Unit,
+    onExportTrack: (String) -> Unit,
+    onOpenTrack: (RecordedTrack) -> Unit,
+) {
+    if (showNewCollectionButton) {
+        item(key = "saved-new-collection") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.cardPadding, vertical = Dimens.tightGap),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onRequestNewCollection) {
+                    Icon(
+                        imageVector = PanamaIcons.Plus,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.saved_new_collection))
+                }
+            }
+        }
+    }
+
+    when (state) {
+        SavedUiState.Loading -> item(key = "saved-loading") { ScreenLoading() }
+        is SavedUiState.Error -> item(key = "saved-error") {
+            ErrorState(
+                title = stringResource(R.string.error_title),
+                body = stringResource(R.string.error_body),
+                retryLabel = stringResource(R.string.error_retry),
+                onRetry = onRetry,
+                modifier = Modifier.padding(top = Dimens.sectionGap),
+            )
+        }
+        SavedUiState.Empty -> item(key = "saved-empty") {
+            EmptyState(
+                title = stringResource(R.string.saved_empty_title),
+                body = stringResource(R.string.saved_empty_body),
+                actionLabel = stringResource(R.string.saved_empty_action),
+                onAction = onExplore,
+                modifier = Modifier.padding(top = Dimens.sectionGap),
+            )
+        }
+        is SavedUiState.Content -> {
+            // Fila horizontal de colecciones estilo Instagram + «Ver todos».
+            item(key = "saved-collections-row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = Dimens.cardPadding),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    if (state.collections.isEmpty()) {
+                        item(key = "collections-empty") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.saved_collections_hint),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                ViewAllTile(
+                                    selected = state.selectedCollectionId == null,
+                                    postCount = 0,
+                                    onClick = { onSelectCollection(null) },
+                                )
+                            }
+                        }
+                    } else {
+                        items(items = state.collections, key = { it.id }) { collection ->
+                            CollectionTile(
+                                collection = collection,
+                                onClick = { onSelectCollection(collection.id) },
+                            )
+                        }
+                        item(key = "view-all") {
+                            ViewAllTile(
+                                selected = state.selectedCollectionId == null,
+                                postCount = state.collections.sumOf { it.postCount },
+                                onClick = { onSelectCollection(null) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Pistas GPS grabadas: abrir al tocar para ver mapa/métricas, o exportar directo.
+            if (state.tracks.isNotEmpty()) {
+                item(key = "saved-tracks-header") {
+                    Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                        SectionHeader(
+                            title = stringResource(R.string.saved_tracks_title),
+                            eyebrow = null,
+                            subtitle = null,
+                        )
+                    }
+                }
+                items(
+                    items = state.tracks.take(RECENT_TRACKS_COUNT),
+                    key = { "saved-track-${it.id}" },
+                ) { track ->
+                    Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                        SavedTrackRow(
+                            track = track,
+                            onOpen = { onOpenTrack(track) },
+                            onExport = { onExportTrack(track.id) },
+                        )
+                    }
+                }
+            }
+
+            if (!state.hasSavedPosts) {
+                item(key = "saved-no-posts") {
+                    EmptyState(
+                        title = stringResource(R.string.saved_no_posts_title),
+                        body = stringResource(R.string.saved_no_posts_body),
+                        actionLabel = stringResource(R.string.saved_empty_action),
+                        onAction = onExplore,
+                    )
+                }
+            } else {
+                val rows = state.posts.chunked(SAVED_GRID_COLUMNS)
+                items(
+                    items = rows,
+                    key = { row -> "saved-grid-row-${row.first().id}" },
+                ) { rowPosts ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.cardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                    ) {
+                        rowPosts.forEach { post ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                SavedGridCard(
+                                    post = post,
+                                    onOpen = { onOpenDestination(post.destination.id) },
+                                    onUnsave = {
+                                        val collectionId = state.selectedCollectionId
+                                            ?: post.savedCollectionIds.firstOrNull()
+                                        if (collectionId != null) onUnsave(post, collectionId)
+                                    },
+                                )
+                            }
+                        }
+                        repeat(SAVED_GRID_COLUMNS - rowPosts.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CreateCollectionDialogPublic(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    CreateCollectionDialog(onDismiss = onDismiss, onConfirm = onConfirm)
 }
 
 @Composable
@@ -241,120 +414,6 @@ private fun SavedHeader(
                 modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.onSurface,
             )
-        }
-    }
-}
-
-@Composable
-private fun SavedContent(
-    state: SavedUiState.Content,
-    onSelectCollection: (String?) -> Unit,
-    onUnsave: (CommunityPost, String) -> Unit,
-    onOpenDestination: (String) -> Unit,
-    onExplore: () -> Unit,
-    onExportTrack: (String) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Fila de colecciones estilo Instagram: las suyas + «Ver todos» al
-        // final. «Ver todos» quita el filtro y revela el historial completo.
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = Dimens.cardPadding),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-        ) {
-            if (state.collections.isEmpty()) {
-                item(key = "collections-empty") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.saved_collections_hint),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        ViewAllTile(
-                            selected = state.selectedCollectionId == null,
-                            postCount = 0,
-                            onClick = { onSelectCollection(null) },
-                        )
-                    }
-                }
-            } else {
-                items(items = state.collections, key = { it.id }) { collection ->
-                    CollectionTile(
-                        collection = collection,
-                        onClick = { onSelectCollection(collection.id) },
-                    )
-                }
-                item(key = "view-all") {
-                    ViewAllTile(
-                        selected = state.selectedCollectionId == null,
-                        postCount = state.collections.sumOf { it.postCount },
-                        onClick = { onSelectCollection(null) },
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(Dimens.itemGap))
-
-        // Pistas GPS recientes: exportación directa sin salir de guardados.
-        if (state.tracks.isNotEmpty()) {
-            Column(
-                modifier = Modifier.padding(horizontal = Dimens.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
-            ) {
-                SectionHeader(
-                    title = stringResource(R.string.saved_tracks_title),
-                    eyebrow = null,
-                    subtitle = null,
-                )
-                state.tracks
-                    .take(RECENT_TRACKS_COUNT)
-                    .forEach { track ->
-                        SavedTrackRow(
-                            track = track,
-                            onExport = { onExportTrack(track.id) },
-                        )
-                    }
-            }
-            Spacer(modifier = Modifier.height(Dimens.itemGap))
-        }
-
-        if (!state.hasSavedPosts) {
-            EmptyState(
-                title = stringResource(R.string.saved_no_posts_title),
-                body = stringResource(R.string.saved_no_posts_body),
-                actionLabel = stringResource(R.string.saved_empty_action),
-                onAction = onExplore,
-            )
-        } else {
-            // Historial cronológico de guardados (más reciente primero): miniatura
-            // grande arriba y título corto debajo, para deslizar de un vistazo.
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(SAVED_GRID_COLUMNS),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(
-                    start = Dimens.cardPadding,
-                    end = Dimens.cardPadding,
-                    bottom = Dimens.sectionGap,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-                verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-            ) {
-                items(items = state.posts, key = { it.id }) { post ->
-                    SavedGridCard(
-                        post = post,
-                        onOpen = { onOpenDestination(post.destination.id) },
-                        onUnsave = {
-                            val collectionId = state.selectedCollectionId
-                                ?: post.savedCollectionIds.firstOrNull()
-                            if (collectionId != null) onUnsave(post, collectionId)
-                        },
-                    )
-                }
-            }
         }
     }
 }
@@ -563,13 +622,15 @@ private fun CreateCollectionDialog(
     )
 }
 
-/** Fila compacta de pista grabada, con exportar a un toque. */
+/** Fila compacta de pista grabada: se abre al tocarla y permite exportar a un toque. */
 @Composable
 private fun SavedTrackRow(
     track: RecordedTrack,
+    onOpen: () -> Unit,
     onExport: () -> Unit,
 ) {
     Surface(
+        onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),

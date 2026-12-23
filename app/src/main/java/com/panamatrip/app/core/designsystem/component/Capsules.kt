@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -16,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.semanticTone
 import com.panamatrip.app.core.designsystem.theme.Dimens
@@ -118,7 +124,7 @@ fun TonalTag(
     }
 }
 
-/** Chip rápido de estado de vía: verde si la condición es favorable, rojo si es adversa. */
+/** Chip rápido opcional de estado de vía: verde favorable, rojo adverso y desmarcable al tocar. */
 @Composable
 fun TerrainStatusChip(
     status: TerrainStatus,
@@ -131,9 +137,21 @@ fun TerrainStatusChip(
         onClick = onClick,
         modifier = modifier,
         label = { Text(status.displayName()) },
+        trailingIcon = if (selected) {
+            {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.comments_chip_clear),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            null
+        },
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = status.semanticTone().containerColor(),
             selectedLabelColor = status.semanticTone().contentColor(),
+            selectedTrailingIconColor = status.semanticTone().contentColor(),
         ),
     )
 }

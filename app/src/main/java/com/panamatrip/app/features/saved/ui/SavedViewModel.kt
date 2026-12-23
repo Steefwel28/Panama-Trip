@@ -11,6 +11,7 @@ import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.SavedCollection
+import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.ExportFormat
@@ -134,7 +135,12 @@ class SavedViewModel(
         tracks: List<RecordedTrack>,
     ): SavedUiState {
         val savedPosts = posts.filter { it.savedCollectionIds.isNotEmpty() }
-        if (savedPosts.isEmpty() && collections.isEmpty() && tracks.isEmpty()) {
+        val validTracks = tracks
+            .filter {
+                it.status == TrackStatus.COMPLETED && (it.distanceMeters > 0 || it.pointCount > 0)
+            }
+            .sortedByDescending { it.finishedAtEpochMillis }
+        if (savedPosts.isEmpty() && collections.isEmpty() && validTracks.isEmpty()) {
             return SavedUiState.Empty
         }
 
@@ -156,7 +162,7 @@ class SavedViewModel(
             },
             posts = visiblePosts,
             selectedCollectionId = selectedId,
-            tracks = tracks.sortedByDescending { it.finishedAtEpochMillis },
+            tracks = validTracks,
         )
     }
 

@@ -3,6 +3,7 @@ package com.panamatrip.app.features.profile.ui
 import com.panamatrip.app.core.ui.UiError
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.CommunityPost
+import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.passport.BadgeAchievement
 import com.panamatrip.app.domain.passport.PassportBadge
@@ -65,6 +66,8 @@ sealed interface ProfileUiState {
         val posts: List<CommunityPost>,
         val routes: List<ProfileRouteUi>,
         val likes: List<CommunityPost>,
+        /** Pistas completadas reales para abrir su detalle con mapa y métricas. */
+        val completedTracks: List<RecordedTrack> = emptyList(),
         val preferredVehicle: VehicleType?,
         val preferredFuelType: FuelType? = null,
         val cashAlertsEnabled: Boolean,

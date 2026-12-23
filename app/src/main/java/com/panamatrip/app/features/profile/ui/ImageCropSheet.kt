@@ -37,9 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -169,6 +173,7 @@ fun ImageCropSheet(
                         CropCanvas(
                             bitmap = current,
                             aspectRatio = request.target.aspectRatio,
+                            circular = request.target == ImageCropper.Target.AVATAR,
                             gesture = gesture,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -283,6 +288,7 @@ private class CropGestureState {
 private fun CropCanvas(
     bitmap: Bitmap,
     aspectRatio: Float,
+    circular: Boolean,
     gesture: CropGestureState,
     modifier: Modifier = Modifier,
 ) {
@@ -330,31 +336,72 @@ private fun CropCanvas(
                         (bitmapHeight * gesture.scale).roundToInt(),
                     ),
                 )
-                // Cuadrícula guía de tercios sobre la imagen encuadrada.
-                repeat(GRID_DIVISIONS - 1) { index ->
-                    val fraction = (index + 1) / GRID_DIVISIONS.toFloat()
-                    val x = size.width * fraction
-                    val y = size.height * fraction
-                    drawLine(
-                        color = GRID_COLOR,
-                        start = Offset(x, 0f),
-                        end = Offset(x, size.height),
-                        strokeWidth = GRID_STROKE_PX,
+                if (circular) {
+                    val bounds = Rect(Offset.Zero, size)
+                    val circlePath = Path().apply { addOval(bounds) }
+                    // Cuadrícula guía de tercios confinada al círculo del avatar.
+                    clipPath(circlePath) {
+                        repeat(GRID_DIVISIONS - 1) { index ->
+                            val fraction = (index + 1) / GRID_DIVISIONS.toFloat()
+                            val x = size.width * fraction
+                            val y = size.height * fraction
+                            drawLine(
+                                color = GRID_COLOR,
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = GRID_STROKE_PX,
+                            )
+                            drawLine(
+                                color = GRID_COLOR,
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = GRID_STROKE_PX,
+                            )
+                        }
+                    }
+                    // Máscara oscura exterior para previsualizar exactamente el recorte circular.
+                    val scrimPath = Path().apply {
+                        fillType = PathFillType.EvenOdd
+                        addRect(bounds)
+                        addOval(bounds)
+                    }
+                    drawPath(
+                        path = scrimPath,
+                        color = Color.Black.copy(alpha = 0.62f),
                     )
-                    drawLine(
-                        color = GRID_COLOR,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = GRID_STROKE_PX,
+                    drawOval(
+                        color = Color.White.copy(alpha = 0.9f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        style = Stroke(width = MASK_STROKE_PX),
+                    )
+                } else {
+                    // Cuadrícula guía de tercios sobre la imagen encuadrada (portada 16:9).
+                    repeat(GRID_DIVISIONS - 1) { index ->
+                        val fraction = (index + 1) / GRID_DIVISIONS.toFloat()
+                        val x = size.width * fraction
+                        val y = size.height * fraction
+                        drawLine(
+                            color = GRID_COLOR,
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = GRID_STROKE_PX,
+                        )
+                        drawLine(
+                            color = GRID_COLOR,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = GRID_STROKE_PX,
+                        )
+                    }
+                    // Borde blanco sutil: guía visual de la máscara rectangular.
+                    drawRect(
+                        color = Color.White.copy(alpha = 0.85f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        style = Stroke(width = MASK_STROKE_PX),
                     )
                 }
-                // Borde blanco sutil: guía visual de la máscara sólida.
-                drawRect(
-                    color = Color.White.copy(alpha = 0.85f),
-                    topLeft = Offset.Zero,
-                    size = size,
-                    style = Stroke(width = MASK_STROKE_PX),
-                )
             }
         }
     }
