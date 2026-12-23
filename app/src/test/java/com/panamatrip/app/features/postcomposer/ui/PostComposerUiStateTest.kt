@@ -93,4 +93,12 @@ class PostComposerUiStateTest {
         assertTrue(first.linkedTrackId != replaced.linkedTrackId)
         assertTrue(replaced.canPublish)
     }
+
+    @Test
+    fun `tipo por defecto es Senderismo y publica con titulo aunque la descripcion este vacia`() {
+        val withTitleOnly = content(caption = "   ").copy(title = "Amanecer en La Silampa")
+        assertTrue(withTitleOnly.activityType == com.panamatrip.app.domain.model.TrackActivity.CAMINATA)
+        assertTrue(withTitleOnly.difficulty == PerceivedDifficulty.MODERATE)
+        assertTrue(withTitleOnly.canPublish)
+    }
 }

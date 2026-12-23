@@ -4,6 +4,7 @@ import com.panamatrip.app.core.datastore.ThemeMode
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.core.testing.MainDispatcherRule
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
+import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.Destination
@@ -52,21 +53,25 @@ class SettingsViewModelTest {
         vm.selectThemeMode(ThemeMode.NIGHT)
         vm.selectThemeStyle(AppThemeStyle.SKEUOMORPHISM)
         vm.selectLanguage(AppLanguage.ENGLISH)
+        vm.selectCurrency(AppCurrency.EUR)
 
         val edited = vm.state.value as SettingsUiState.Content
         assertTrue(edited.hasPendingChanges)
-        assertEquals(3, edited.pendingChangesCount)
+        assertEquals(4, edited.pendingChangesCount)
+        assertEquals(AppCurrency.EUR, edited.preferredCurrency)
 
         vm.discardPendingChanges()
         val discarded = vm.state.value as SettingsUiState.Content
         assertFalse(discarded.hasPendingChanges)
         assertEquals(ThemeMode.SYSTEM, discarded.themeMode)
         assertEquals(AppThemeStyle.NEOMORPHISM, discarded.themeStyle)
+        assertEquals(AppCurrency.USD, discarded.preferredCurrency)
 
         vm.selectThemeMode(ThemeMode.OLED)
         vm.selectThemeStyle(AppThemeStyle.SKEUOMORPHISM) // bloqueado por OLED
+        vm.selectCurrency(AppCurrency.MXN)
         val withOled = vm.state.value as SettingsUiState.Content
-        assertEquals(1, withOled.pendingChangesCount)
+        assertEquals(2, withOled.pendingChangesCount)
         assertEquals(AppThemeStyle.NEOMORPHISM, withOled.themeStyle)
 
         vm.applyPendingChanges()
@@ -74,6 +79,7 @@ class SettingsViewModelTest {
         assertFalse(applied.hasPendingChanges)
         assertEquals(ThemeMode.OLED, applied.themeMode)
         assertEquals(AppThemeStyle.NEOMORPHISM, applied.themeStyle)
+        assertEquals(AppCurrency.MXN, applied.preferredCurrency)
 
         collectJob.cancel()
     }
@@ -91,6 +97,7 @@ class SettingsViewModelTest {
             themeMode: ThemeMode,
             themeStyle: AppThemeStyle,
             appLanguage: AppLanguage,
+            preferredCurrency: AppCurrency,
             preferredVehicle: VehicleType?,
             preferredFuelType: FuelType?,
             cashAlertsEnabled: Boolean,
@@ -99,6 +106,7 @@ class SettingsViewModelTest {
                 themeMode = themeMode,
                 themeStyle = themeStyle,
                 appLanguage = appLanguage,
+                preferredCurrency = preferredCurrency,
                 preferredVehicle = preferredVehicle,
                 preferredFuelType = preferredFuelType,
                 cashAlertsEnabled = cashAlertsEnabled,

@@ -1,6 +1,8 @@
 package com.panamatrip.app.features.onboarding.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,21 +20,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -40,39 +37,24 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
-import kotlin.math.sqrt
 import com.panamatrip.app.R
-import com.panamatrip.app.core.designsystem.component.rememberArtworkBitmap
-import com.panamatrip.app.core.designsystem.haptic.rememberElasticSplashHaptics
+import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
+import com.panamatrip.app.core.designsystem.theme.LocalResolvedTheme
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Los tres actos del splash: puente â†’ Ã¡guila harpÃ­a â†’ volcÃ¡n BarÃº. */
-private enum class SplashAct { BRIDGE, EAGLE, VOLCANO }
-
-private val acts = SplashAct.entries.toList()
-
 /**
- * Splash Bento mutante: una Ãºnica ventana central grande rodeada de dos
- * anillos concÃ©ntricos finos que muta en tres actos (~1.4 s cada uno) con
- * resortes [PanamaMotion.bouncy] y hÃ¡ptica en crescendo. Se ejecuta una sola
- * vez por arranque de Activity (lo controla `rememberSaveable` en Main) y un
- * toque en cualquier parte lo salta al instante.
- *
- * `full = true` (primer arranque tras instalar o actualizar) recorre los tres
- * actos (~4.5 s) para apreciar las tres ilustraciones; los arranques diarios
- * ejecutan un acto corto (~1.6 s) con el wordmark.
+ * Splash navideño corto y limpio (~1.9 s, saltable al instante):
+ * - Respeta estrictamente `#000000` puro cuando el modo OLED está activo.
+ * - Dibuja un emblema navideño minimalista (pino geométrico, estrella dorada y
+ *   destellos suaves de nieve) con animación fluida.
+ * - Cierra con **Panamá Trip** y **"Con paso firme"**.
  */
 @Composable
 fun PanamaSplash(
@@ -80,35 +62,50 @@ fun PanamaSplash(
     full: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = rememberElasticSplashHaptics()
-    val scope = rememberCoroutineScope()
-    val act = remember { Animatable(0f) }
-    val wordmark = remember { Animatable(0f) }
+    val resolvedTheme = LocalResolvedTheme.current
+    val haptics = rememberPanamaHaptics()
+    val emblemReveal = remember { Animatable(0f) }
+    val snowDrift = remember { Animatable(0f) }
+    val closingReveal = remember { Animatable(0f) }
     var skipped by rememberSaveable { mutableStateOf(false) }
-    // Objetivo del resorte en curso: fija el acto saliente aunque el spring
-    // haga overshoot, para que la mutacion no de un salto en el pico.
-    var actTarget by remember { mutableStateOf(1f) }
     val skipHint = stringResource(R.string.splash_skip_hint)
-    val performedActs = if (full) acts else listOf(SplashAct.VOLCANO)
 
     LaunchedEffect(Unit) {
-        // Rotar a mitad del splash no lo reinicia: si ya se saltÃ³, se cierra al instante.
         if (skipped) {
             onFinished()
             return@LaunchedEffect
         }
-        haptics.play(scope)
-        // Tres actos completos (~1.4 s cada uno) o el acto corto del día a día.
-        performedActs.forEachIndexed { index, _ ->
-            if (skipped) return@LaunchedEffect
-            actTarget = index + 1f
-            act.animateTo(targetValue = index + 1f, animationSpec = PanamaMotion.bouncy())
-            delay(if (full) ACT_HOLD_MILLIS else SHORT_ACT_HOLD_MILLIS)
+        // Caída suave de copos en paralelo durante toda la secuencia corta.
+        launch {
+            snowDrift.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = if (full) FULL_SNOW_MILLIS else SHORT_SNOW_MILLIS,
+                    easing = LinearEasing,
+                ),
+            )
         }
-        // Remate: el wordmark emerge con el THUD final de la coreografÃ­a.
-        wordmark.animateTo(1f, animationSpec = tween(durationMillis = WORDMARK_TWEEN_MILLIS))
-        delay(if (full) WORDMARK_HOLD_MILLIS else SHORT_WORDMARK_HOLD_MILLIS)
+        emblemReveal.animateTo(
+            targetValue = 1f,
+            animationSpec = PanamaMotion.bouncy(),
+        )
+        delay(if (full) FULL_EMBLEM_HOLD_MILLIS else SHORT_EMBLEM_HOLD_MILLIS)
+        if (skipped) return@LaunchedEffect
+
+        haptics.confirm()
+        closingReveal.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = CLOSING_TWEEN_MILLIS, easing = FastOutSlowInEasing),
+        )
+        delay(if (full) FULL_CLOSING_HOLD_MILLIS else SHORT_CLOSING_HOLD_MILLIS)
         if (!skipped) onFinished()
+    }
+
+    // OLED aislado: fondo #000000 puro garantizado.
+    val surfaceColor = if (resolvedTheme.isOled) {
+        Color.Black
+    } else {
+        MaterialTheme.colorScheme.surface
     }
 
     Surface(
@@ -118,298 +115,199 @@ fun PanamaSplash(
                 detectTapGestures {
                     if (!skipped) {
                         skipped = true
-                        haptics.cancel()
                         onFinished()
                     }
                 }
             }
             .semantics { contentDescription = skipHint },
-        color = MaterialTheme.colorScheme.surface,
+        color = surfaceColor,
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            MorphingSplashWindow(act = act.value, actTarget = actTarget, sequence = performedActs)
-            Spacer(modifier = Modifier.height(28.dp))
+            HolidaySplashEmblem(
+                reveal = emblemReveal.value,
+                snowProgress = snowDrift.value,
+                isDarkOrOled = resolvedTheme.darkTheme || resolvedTheme.isOled,
+            )
+            Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.home_brand),
-                style = MaterialTheme.typography.displayMedium.copy(
+                text = stringResource(R.string.splash_brand_title),
+                style = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
-                    letterSpacing = (-1.4).sp,
+                    letterSpacing = (-1.1).sp,
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (resolvedTheme.isOled) Color.White else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.graphicsLayer {
-                    alpha = wordmark.value
-                    translationY = (1f - wordmark.value) * 18.dp.toPx()
+                    alpha = closingReveal.value
+                    translationY = (1f - closingReveal.value) * 14.dp.toPx()
                 },
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.splash_tagline),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.graphicsLayer { alpha = wordmark.value },
+                style = MaterialTheme.typography.titleSmall,
+                color = HolidayGold,
+                modifier = Modifier.graphicsLayer {
+                    alpha = closingReveal.value
+                    translationY = (1f - closingReveal.value) * 8.dp.toPx()
+                },
             )
         }
     }
 }
 
-/**
- * Ventana central + dos anillos concéntricos finos. El arte oficial de cada
- * acto (puente, águila, volcán) vive enmarcado dentro de la geometría Pixel.
- * Entre actos la geometría MUTA de verdad: se interpola el radio de ambas
- * formas (todas son estelarmente convexas) punto a punto, con el arte
- * encadenándose en crossfade dentro de la misma ventana. Nunca un corte seco.
- */
 @Composable
-private fun MorphingSplashWindow(
-    act: Float,
-    actTarget: Float,
-    sequence: List<SplashAct>,
+private fun HolidaySplashEmblem(
+    reveal: Float,
+    snowProgress: Float,
+    isDarkOrOled: Boolean,
 ) {
-    val background = MaterialTheme.colorScheme.primaryContainer
-    val ringColor = MaterialTheme.colorScheme.tertiary
-    val ringOutline = MaterialTheme.colorScheme.outlineVariant
-    // Arte oficial decodificado fuera del hilo principal con submuestreo.
-    val bridgeArt = rememberArtworkBitmap(R.drawable.badge_puente_americas)
-    val eagleArt = rememberArtworkBitmap(R.drawable.badge_aguila_harpia)
-    val volcanoArt = rememberArtworkBitmap(R.drawable.badge_volcan_baru)
-    val artwork = mapOf(
-        SplashAct.BRIDGE to bridgeArt.value,
-        SplashAct.EAGLE to eagleArt.value,
-        SplashAct.VOLCANO to volcanoArt.value,
-    )
+    val pinePrimary = MaterialTheme.colorScheme.primary
+    val pineHighlight = if (isDarkOrOled) Color(0xFF4F9D75) else Color(0xFF2B6F50)
+    val ringColor = if (isDarkOrOled) HolidayGold.copy(alpha = 0.55f) else HolidayGold.copy(alpha = 0.70f)
+    val snowColor = if (isDarkOrOled) Color.White.copy(alpha = 0.72f) else pinePrimary.copy(alpha = 0.35f)
 
-    Canvas(modifier = Modifier.size(SPLASH_WINDOW_SIZE)) {
+    Canvas(
+        modifier = Modifier
+            .size(EMBLEM_SIZE)
+            .graphicsLayer {
+                val s = 0.84f + 0.16f * reveal.coerceIn(0f, 1.12f)
+                scaleX = s
+                scaleY = s
+                alpha = reveal.coerceIn(0f, 1f)
+            },
+    ) {
         val w = size.width
         val h = size.height
         val center = Offset(w / 2f, h / 2f)
 
-        // Dos anillos concéntricos finos que respiran con el progreso del acto.
-        // Margen de 4 %: el pulso no debe rozar el borde del Canvas.
-        val pulse = 1f + 0.02f * kotlin.math.sin(act * PULSE_WAVES * Math.PI.toFloat())
-        val ringStroke = h * 0.008f
+        // Aro navideño limpio
         drawCircle(
-            color = ringOutline,
-            radius = w * 0.41f * pulse,
+            color = ringColor,
+            radius = w * 0.43f,
             center = center,
-            style = Stroke(width = ringStroke),
-        )
-        drawCircle(
-            color = ringColor.copy(alpha = 0.65f),
-            radius = w * 0.46f * pulse,
-            center = center,
-            style = Stroke(width = ringStroke * 0.8f),
+            style = Stroke(width = 2.4.dp.toPx()),
         )
 
-        // El objetivo del spring fija el acto saliente: el overshoot del
-        // resorte no hace saltar el índice ni el crossfade de golpe.
-        val index = (actTarget.toInt() - 1).coerceIn(0, sequence.size - 1)
-        val blend = (act - index).coerceIn(0f, 1f)
-        val incomingAct = sequence.getOrNull(index + 1)
-
-        val path = morphedWindowPath(sequence[index], incomingAct, blend, size)
-        val tilt = if (sequence[index] == SplashAct.BRIDGE) {
-            PILLED_TILT_DEGREES * (1f - blend)
-        } else {
-            0f
-        }
-
-        drawWindow(
-            path = path,
-            background = background,
-            artworkOut = artwork[sequence[index]],
-            artworkIn = incomingAct?.let { artwork[it] },
-            blend = blend,
-            tiltDegrees = tilt,
-        )
-    }
-}
-
-/** Pinta la ventana sólida y enmarca el arte del acto recortado dentro de ella. */
-private fun DrawScope.drawWindow(
-    path: Path,
-    background: Color,
-    artworkOut: ImageBitmap?,
-    artworkIn: ImageBitmap?,
-    blend: Float,
-    tiltDegrees: Float,
-) {
-    rotate(degrees = tiltDegrees, pivot = Offset(size.width / 2f, size.height / 2f)) {
-        clipPath(path) {
-            drawRect(color = background)
-            if (artworkOut != null && blend < 1f) {
-                drawArtworkInside(artworkOut, 1f - blend)
-            }
-            if (artworkIn != null && blend > 0f) {
-                drawArtworkInside(artworkIn, blend)
-            }
-        }
-    }
-}
-
-/** Arte centrado con sangrado leve: llena la ventana sin salirse del marco. */
-private fun DrawScope.drawArtworkInside(artwork: ImageBitmap, alpha: Float) {
-    if (artwork.width <= 0 || artwork.height <= 0) return
-    val scale = min(
-        size.width / artwork.width,
-        size.height / artwork.height,
-    ) * ARTWORK_BLEED
-    val dstWidth = artwork.width * scale
-    val dstHeight = artwork.height * scale
-    drawImage(
-        image = artwork,
-        srcOffset = IntOffset.Zero,
-        srcSize = IntSize(artwork.width, artwork.height),
-        dstOffset = IntOffset(
-            ((size.width - dstWidth) / 2f).toInt(),
-            ((size.height - dstHeight) / 2f).toInt(),
-        ),
-        dstSize = IntSize(dstWidth.toInt(), dstHeight.toInt()),
-        alpha = alpha,
-    )
-}
-
-/**
- * Geometría Pixel de la ventana por acto: píldora, trébol y sello festoneado.
- * Las tres son estelarmente convexas, así que la mutación interpola el radio
- * punto a punto en vez de hacer crossfade entre formas distintas.
- */
-private fun morphedWindowPath(
-    outgoing: SplashAct,
-    incoming: SplashAct?,
-    blend: Float,
-    size: Size,
-): Path = Path().apply {
-    fillType = PathFillType.NonZero
-    if (incoming == null || blend <= 0f) {
-        addPath(windowPath(outgoing, size))
-        return@apply
-    }
-    val steps = MORPH_SAMPLES
-    val centerX = size.width / 2f
-    val centerY = size.height / 2f
-    var i = 0
-    while (i < steps) {
-        val angle = (i.toFloat() / steps) * (2.0 * PI).toFloat()
-        val radius = lerp(
-            windowRadius(outgoing, angle, size),
-            windowRadius(incoming, angle, size),
-            blend,
-        )
-        val point = Offset(
-            centerX + cos(angle) * radius,
-            centerY + sin(angle) * radius,
-        )
-        if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
-        i++
-    }
-    close()
-}
-
-/** Distancia del centro al borde de la geometría del acto en el ángulo dado. */
-private fun windowRadius(act: SplashAct, angle: Float, size: Size): Float {
-    val m = size.minDimension
-    val dx = cos(angle)
-    val dy = sin(angle)
-    return when (act) {
-        SplashAct.BRIDGE -> stadiumRadius(dx, dy, m)
-
-        SplashAct.EAGLE -> {
-            // Trébol: unión de 4 círculos en las esquinas internas.
-            val radius = m * 0.27f
-            val offset = m * 0.18f
-            maxOf(
-                circleExitT(-offset, -offset, radius, dx, dy),
-                circleExitT(offset, -offset, radius, dx, dy),
-                circleExitT(-offset, offset, radius, dx, dy),
-                circleExitT(offset, offset, radius, dx, dy),
-            )
-        }
-
-        SplashAct.VOLCANO -> {
-            // Sello festoneado: óvalo central + 8 pétalos cada 45°.
-            var radius = m * 0.32f
-            val petalDistance = m * 0.26f
-            val petalRadius = m * 0.13f
-            repeat(8) { index ->
-                val anglePetal = (index * 45f) * (PI.toFloat() / 180f)
-                radius = maxOf(
-                    radius,
-                    circleExitT(
-                        cos(anglePetal) * petalDistance,
-                        sin(anglePetal) * petalDistance,
-                        petalRadius,
-                        dx,
-                        dy,
-                    ),
+        // Copos suaves cayendo dentro del emblema
+        snowSeeds.forEach { seed ->
+            val driftY = ((seed.y + snowProgress * seed.speed) % 0.78f) + 0.11f
+            val driftX = seed.x + sin((snowProgress * 2f * PI + seed.phase).toFloat()) * 0.025f
+            val pt = Offset(w * driftX, h * driftY)
+            if ((pt - center).getDistance() < w * 0.40f) {
+                drawCircle(
+                    color = snowColor,
+                    radius = seed.radiusDp.dp.toPx(),
+                    center = pt,
                 )
             }
-            radius
         }
-    }
-}
 
-/** Salida del rayo desde el centro a través de un círculo; -1 si no lo cruza. */
-private fun circleExitT(cx: Float, cy: Float, radius: Float, dx: Float, dy: Float): Float {
-    val projection = dx * cx + dy * cy
-    val discriminant = projection * projection + radius * radius - (cx * cx + cy * cy)
-    if (discriminant < 0f) return -1f
-    return projection + sqrt(discriminant)
-}
+        // Silueta geométrica limpia de pino navideño en 3 niveles
+        val tree = Path().apply {
+            moveTo(center.x, h * 0.25f)
+            lineTo(center.x + w * 0.13f, h * 0.44f)
+            lineTo(center.x + w * 0.07f, h * 0.44f)
+            lineTo(center.x + w * 0.19f, h * 0.60f)
+            lineTo(center.x + w * 0.11f, h * 0.60f)
+            lineTo(center.x + w * 0.24f, h * 0.75f)
+            lineTo(center.x - w * 0.24f, h * 0.75f)
+            lineTo(center.x - w * 0.11f, h * 0.60f)
+            lineTo(center.x - w * 0.19f, h * 0.60f)
+            lineTo(center.x - w * 0.07f, h * 0.44f)
+            lineTo(center.x - w * 0.13f, h * 0.44f)
+            close()
+        }
+        drawPath(path = tree, color = pinePrimary)
 
-/**
- * Píldora (stadium): rectángulo con extremos semicirculares. El Canvas del
- * splash es cuadrado, así que el radio sale de unir el rectángulo interior
- * (half-width `xc`) con los dos círculos de radio `r` en los extremos.
- */
-private fun stadiumRadius(dx: Float, dy: Float, m: Float): Float {
-    val xc = m * 0.17f
-    val r = m * 0.24f
-    val ax = abs(dx)
-    val ay = abs(dy)
-    var t = Float.POSITIVE_INFINITY
-    if (ax > 1e-6f) t = min(t, xc / ax)
-    if (ay > 1e-6f) t = min(t, r / ay)
-    val discriminant = r * r - xc * xc * ay * ay
-    if (discriminant >= 0f) {
-        t = maxOf(t, ax * xc + sqrt(discriminant))
-    }
-    return t
-}
+        // Brillo lateral sutil sobre el pino
+        val innerHighlight = Path().apply {
+            moveTo(center.x, h * 0.28f)
+            lineTo(center.x + w * 0.10f, h * 0.44f)
+            lineTo(center.x, h * 0.44f)
+            lineTo(center.x + w * 0.15f, h * 0.60f)
+            lineTo(center.x, h * 0.60f)
+            lineTo(center.x + w * 0.19f, h * 0.74f)
+            lineTo(center.x, h * 0.74f)
+            close()
+        }
+        drawPath(path = innerHighlight, color = pineHighlight.copy(alpha = 0.45f))
 
-/** Geometría Pixel de la ventana por acto (respaldo para un solo acto). */
-private fun windowPath(act: SplashAct, size: Size): Path = Path().apply {
-    fillType = PathFillType.NonZero
-    val steps = MORPH_SAMPLES
-    val centerX = size.width / 2f
-    val centerY = size.height / 2f
-    var i = 0
-    while (i < steps) {
-        val angle = (i.toFloat() / steps) * (2.0 * PI).toFloat()
-        val radius = windowRadius(act, angle, size)
-        val point = Offset(
-            centerX + cos(angle) * radius,
-            centerY + sin(angle) * radius,
+        // Esferas festivas minimalistas (rojo navideño + dorado)
+        drawCircle(color = HolidayCrimson, radius = 3.8.dp.toPx(), center = Offset(center.x - w * 0.06f, h * 0.52f))
+        drawCircle(color = HolidayGold, radius = 3.4.dp.toPx(), center = Offset(center.x + w * 0.07f, h * 0.56f))
+        drawCircle(color = HolidayCrimson, radius = 4.0.dp.toPx(), center = Offset(center.x + w * 0.09f, h * 0.69f))
+        drawCircle(color = HolidayGold, radius = 3.6.dp.toPx(), center = Offset(center.x - w * 0.10f, h * 0.67f))
+
+        // Sendero limpio al pie del pino ("Con paso firme")
+        drawLine(
+            color = HolidayGold.copy(alpha = 0.85f),
+            start = Offset(center.x - w * 0.12f, h * 0.80f),
+            end = Offset(center.x + w * 0.12f, h * 0.80f),
+            strokeWidth = 3.dp.toPx(),
+            cap = StrokeCap.Round,
         )
-        if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
-        i++
+
+        // Estrella dorada de 5 puntas en la cima
+        drawFivePointStar(
+            center = Offset(center.x, h * 0.21f),
+            outerRadius = w * 0.068f,
+            innerRadius = w * 0.030f,
+            color = HolidayGold,
+        )
     }
-    close()
 }
 
-private val SPLASH_WINDOW_SIZE = 260.dp
+private fun DrawScope.drawFivePointStar(
+    center: Offset,
+    outerRadius: Float,
+    innerRadius: Float,
+    color: Color,
+) {
+    val path = Path()
+    val startAngle = -PI / 2.0
+    for (i in 0 until 10) {
+        val radius = if (i % 2 == 0) outerRadius else innerRadius
+        val angle = startAngle + i * (PI / 5.0)
+        val x = center.x + (cos(angle) * radius).toFloat()
+        val y = center.y + (sin(angle) * radius).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path = path, color = color)
+}
 
-/** Respiración entre actos del splash completo (~1.4 s por acto). */
-private const val ACT_HOLD_MILLIS = 380L
-private const val SHORT_ACT_HOLD_MILLIS = 80L
-private const val WORDMARK_TWEEN_MILLIS = 360
-private const val WORDMARK_HOLD_MILLIS = 420L
-private const val SHORT_WORDMARK_HOLD_MILLIS = 300L
-private const val PULSE_WAVES = 3f
-private const val PILLED_TILT_DEGREES = -8f
-private const val ARTWORK_BLEED = 1.18f
-/** Muestras del radio al mutar la geometría: suficientes para verse liso. */
-private const val MORPH_SAMPLES = 120
+private data class SnowSeed(
+    val x: Float,
+    val y: Float,
+    val radiusDp: Float,
+    val speed: Float,
+    val phase: Float,
+)
+
+private val snowSeeds = listOf(
+    SnowSeed(0.24f, 0.18f, 2.2f, 0.42f, 0.3f),
+    SnowSeed(0.76f, 0.22f, 2.5f, 0.36f, 1.4f),
+    SnowSeed(0.32f, 0.45f, 1.9f, 0.48f, 2.1f),
+    SnowSeed(0.68f, 0.48f, 2.1f, 0.40f, 3.0f),
+    SnowSeed(0.20f, 0.62f, 2.4f, 0.34f, 4.2f),
+    SnowSeed(0.80f, 0.60f, 2.0f, 0.45f, 5.1f),
+    SnowSeed(0.42f, 0.20f, 1.8f, 0.50f, 0.9f),
+    SnowSeed(0.58f, 0.26f, 2.3f, 0.38f, 2.7f),
+)
+
+private val EMBLEM_SIZE = 200.dp
+private val HolidayGold = Color(0xFFE6B655)
+private val HolidayCrimson = Color(0xFFD64545)
+
+private const val FULL_SNOW_MILLIS = 2_100
+private const val SHORT_SNOW_MILLIS = 1_550
+private const val FULL_EMBLEM_HOLD_MILLIS = 420L
+private const val SHORT_EMBLEM_HOLD_MILLIS = 260L
+private const val CLOSING_TWEEN_MILLIS = 380
+private const val FULL_CLOSING_HOLD_MILLIS = 780L
+private const val SHORT_CLOSING_HOLD_MILLIS = 560L

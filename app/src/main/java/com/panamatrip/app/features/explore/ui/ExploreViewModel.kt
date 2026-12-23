@@ -21,6 +21,7 @@ import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
+import com.panamatrip.app.domain.track.CuratedTrailCatalog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -274,10 +275,20 @@ class ExploreViewModel(
             rankedPosts.sortedBy { position.getValue(it.id) }
         }
         val feedPosts = orderedPosts.map { post ->
+            val curatedPoints = CuratedTrailCatalog.tracksFor(post.destination.id)
+                .firstOrNull()
+                ?.points
+                ?.map { it.point }
+            val fallbackRoute = if (post.destination.parking != post.destination.attraction) {
+                listOf(post.destination.parking, post.destination.attraction)
+            } else {
+                emptyList()
+            }
             FeedPostUi(
                 post = post,
                 affinity = affinity.normalizedFor(post.destination),
                 distanceMeters = GeoCalculator.distanceMeters(userPoint, post.destination.parking),
+                trackPath = curatedPoints ?: fallbackRoute,
             )
         }
         val postsById = bundle.posts.associateBy { it.id }

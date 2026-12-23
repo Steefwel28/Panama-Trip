@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -45,6 +47,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,13 +86,18 @@ import com.panamatrip.app.core.designsystem.labels.speedLabel
 import com.panamatrip.app.core.designsystem.labels.trackTimestampLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.RecorderStatus
 import com.panamatrip.app.domain.model.TrackActivity
+import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.repository.ExportFormat
+import com.panamatrip.app.features.saved.ui.TrackDetailSheet
 import com.panamatrip.app.features.saved.ui.TrackExportSheet
 import com.panamatrip.app.features.saved.ui.rememberTrackShareLauncher
 import kotlinx.coroutines.flow.filterNotNull
@@ -122,6 +130,7 @@ fun TrackRecorderRoute(
     var postRouteSummary by remember { mutableStateOf<PostRouteSummary?>(null) }
     var pendingNavTrackId by remember { mutableStateOf<String?>(null) }
     var exportTrackId by remember { mutableStateOf<String?>(null) }
+    var openedTrack by remember { mutableStateOf<RecordedTrackUi?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.notices.collect { notice ->
@@ -259,7 +268,41 @@ fun TrackRecorderRoute(
         onRetry = viewModel::retry,
         onActivitySelected = viewModel::selectActivity,
         onExportTrack = { trackId -> exportTrackId = trackId },
+        onOpenTrack = { track -> openedTrack = track },
     )
+
+    openedTrack?.let { selected ->
+        val recorded = remember(selected.id) {
+            RecordedTrack(
+                id = selected.id,
+                destinationId = null,
+                destinationName = selected.destinationName,
+                startedAtEpochMillis = selected.startedAtEpochMillis,
+                finishedAtEpochMillis = selected.startedAtEpochMillis + selected.activeDurationMillis,
+                distanceMeters = selected.distanceMeters,
+                activeDurationMillis = selected.activeDurationMillis,
+                averageSpeedKmh = selected.averageSpeedKmh,
+                elevationGainMeters = selected.elevationGainMeters,
+                pointCount = 0,
+                status = TrackStatus.COMPLETED,
+                validWalkingDistanceMeters = selected.validWalkingDistanceMeters,
+                stepCount = selected.stepCount,
+                activity = selected.activity,
+            )
+        }
+        val pointsFlow = remember(selected.id) {
+            container.trackRepository.observeTrackPoints(selected.id)
+        }
+        TrackDetailSheet(
+            track = recorded,
+            pointsFlow = pointsFlow,
+            onExport = { id ->
+                openedTrack = null
+                exportTrackId = id
+            },
+            onDismiss = { openedTrack = null },
+        )
+    }
 
     // Hoja de resumen post-ruta: bento de métricas + exportar o continuar.
     val summary = postRouteSummary
@@ -302,13 +345,32 @@ fun TrackRecorderScreen(
     modifier: Modifier = Modifier,
     onActivitySelected: (TrackActivity) -> Unit = {},
     onExportTrack: (String) -> Unit = {},
+    onOpenTrack: (RecordedTrackUi) -> Unit = {},
 ) {
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
+    val mapController = rememberLiveTrackMapController()
+    val activeTrack = (state as? TrackRecorderUiState.Content)?.active
+
+    BackHandler(enabled = mapController.isExpanded) {
+        mapController.isExpanded = false
+    }
+
+    // Misma instancia de MapView entre la tarjeta compacta y pantalla completa.
+    val movableLiveMap = remember {
+        movableContentOf<List<GeoPoint>, Modifier> { path, slotModifier ->
+            LiveTrackMapViewport(
+                path = path,
+                controller = mapController,
+                expandable = true,
+                modifier = slotModifier,
+            )
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             TrackRecorderHeader(
-                active = (state as? TrackRecorderUiState.Content)?.active,
+                active = activeTrack,
                 onBack = onBack,
                 modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
             )
@@ -325,6 +387,8 @@ fun TrackRecorderScreen(
                 is TrackRecorderUiState.Content -> TrackRecorderContent(
                     content = state,
                     permissionDenied = permissionDenied,
+                    isMapExpanded = mapController.isExpanded,
+                    mapSlot = { path, slotModifier -> movableLiveMap(path, slotModifier) },
                     onStart = onStart,
                     onPause = onPause,
                     onResume = onResume,
@@ -334,10 +398,48 @@ fun TrackRecorderScreen(
                     onDiscardRecovered = onDiscardRecovered,
                     onActivitySelected = onActivitySelected,
                     onExportTrack = onExportTrack,
+                    onOpenTrack = onOpenTrack,
                 )
             }
         }
 
+        // Modo mapa expandido a pantalla completa sin perder cronómetro ni trazo.
+        if (mapController.isExpanded && activeTrack != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                movableLiveMap(activeTrack.path, Modifier.fillMaxSize())
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(Dimens.tightGap),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = RoundedCornerShape(50),
+                    tonalElevation = Dimens.raisedElevation,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = durationLabel(activeTrack.activeDurationMillis),
+                            style = MetricType.Small,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = distanceLabel(activeTrack.distanceMeters),
+                            style = MetricType.Small,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (showDiscardDialog) {
@@ -419,6 +521,8 @@ private fun TrackRecorderHeader(
 private fun TrackRecorderContent(
     content: TrackRecorderUiState.Content,
     permissionDenied: Boolean,
+    isMapExpanded: Boolean,
+    mapSlot: @Composable (List<GeoPoint>, Modifier) -> Unit,
     onStart: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -428,6 +532,7 @@ private fun TrackRecorderContent(
     onDiscardRecovered: () -> Unit,
     onActivitySelected: (TrackActivity) -> Unit,
     onExportTrack: (String) -> Unit,
+    onOpenTrack: (RecordedTrackUi) -> Unit,
 ) {
     val active = content.active
     val resumable = content.resumable
@@ -473,7 +578,26 @@ private fun TrackRecorderContent(
 
         if (active != null) {
             item(key = "map") {
-                LiveTrackMap(path = active.path)
+                if (!isMapExpanded) {
+                    ThemeAwareCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(Dimens.cardCorner),
+                    ) {
+                        mapSlot(
+                            active.path,
+                            Modifier
+                                .fillMaxWidth()
+                                .height(240.dp),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp),
+                    )
+                }
             }
             item(key = "controls") {
                 RecorderControls(
@@ -508,6 +632,7 @@ private fun TrackRecorderContent(
             items(items = content.history, key = { it.id }) { track ->
                 RecordedTrackRow(
                     track = track,
+                    onOpen = { onOpenTrack(track) },
                     onExport = { onExportTrack(track.id) },
                 )
             }
@@ -586,11 +711,10 @@ private fun RecorderIdleCard(
     onStart: () -> Unit,
 ) {
     val haptics = rememberPanamaHaptics()
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -727,11 +851,10 @@ private fun ActivityCapsule(
 
 @Composable
 private fun ActiveTrackCard(active: ActiveTrackUi) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -871,13 +994,14 @@ private fun RecorderControls(
 @Composable
 private fun RecordedTrackRow(
     track: RecordedTrackUi,
+    onOpen: () -> Unit,
     onExport: () -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
+        onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),

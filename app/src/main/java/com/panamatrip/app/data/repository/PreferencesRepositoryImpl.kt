@@ -39,10 +39,14 @@ class PreferencesRepositoryImpl(
     override suspend fun setAppLanguage(language: com.panamatrip.app.domain.i18n.AppLanguage) =
         store.setAppLanguage(language)
 
+    override suspend fun setPreferredCurrency(currency: com.panamatrip.app.domain.currency.AppCurrency) =
+        store.setPreferredCurrency(currency)
+
     override suspend fun applySettings(
         themeMode: com.panamatrip.app.core.datastore.ThemeMode,
         themeStyle: com.panamatrip.app.domain.theme.AppThemeStyle,
         appLanguage: com.panamatrip.app.domain.i18n.AppLanguage,
+        preferredCurrency: com.panamatrip.app.domain.currency.AppCurrency,
         preferredVehicle: VehicleType?,
         preferredFuelType: FuelType?,
         cashAlertsEnabled: Boolean,
@@ -50,6 +54,7 @@ class PreferencesRepositoryImpl(
         themeMode = themeMode,
         themeStyle = themeStyle,
         appLanguage = appLanguage,
+        preferredCurrency = preferredCurrency,
         preferredVehicle = preferredVehicle,
         preferredFuelType = preferredFuelType,
         cashAlertsEnabled = cashAlertsEnabled,

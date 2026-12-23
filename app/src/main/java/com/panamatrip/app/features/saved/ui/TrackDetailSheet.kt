@@ -2,6 +2,8 @@ package com.panamatrip.app.features.saved.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -36,9 +38,13 @@ import com.panamatrip.app.core.designsystem.labels.speedLabel
 import com.panamatrip.app.core.designsystem.labels.trackTimestampLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.TrackPoint
 import com.panamatrip.app.domain.track.CubittMetrics
+import com.panamatrip.app.domain.track.CuratedTrailCatalog
+import com.panamatrip.app.domain.track.TrailPoi
+import com.panamatrip.app.domain.track.TrailPoiKind
 import com.panamatrip.app.features.trackrecorder.ui.LiveTrackMap
 import kotlinx.coroutines.flow.Flow
 import java.text.NumberFormat
@@ -48,20 +54,33 @@ import java.text.NumberFormat
  * a la polilínea completa, métricas base, bloque opcional de telemetría Cubitt
  * con suavizado de altitud y exportación GPX / GeoJSON.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TrackDetailSheet(
     track: RecordedTrack,
     pointsFlow: Flow<List<TrackPoint>>,
     onExport: ((String) -> Unit)? = null,
     cubittMetrics: CubittMetrics? = null,
+    pois: List<TrailPoi> = emptyList(),
+    terrainTags: List<String> = emptyList(),
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val points by pointsFlow.collectAsStateWithLifecycle(initialValue = track.points)
     val path = points.map { it.point }
-    val resolvedMetrics = remember(track, points, cubittMetrics) {
-        CubittMetrics.resolve(track = track, points = points, override = cubittMetrics)
+    val effectiveCubitt = cubittMetrics ?: CuratedTrailCatalog.cubittForTrackId(track.id)
+    val effectivePois = remember(pois, track.destinationId) {
+        if (pois.isNotEmpty()) pois else track.destinationId?.let(CuratedTrailCatalog::poisFor).orEmpty()
+    }
+    val effectiveTerrain = remember(terrainTags, track.destinationId) {
+        if (terrainTags.isNotEmpty()) {
+            terrainTags
+        } else {
+            track.destinationId?.let(CuratedTrailCatalog::terrainTagsFor).orEmpty()
+        }
+    }
+    val resolvedMetrics = remember(track, points, effectiveCubitt) {
+        CubittMetrics.resolve(track = track, points = points, override = effectiveCubitt)
     }
 
     ModalBottomSheet(
@@ -91,10 +110,21 @@ fun TrackDetailSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TonalTag(
-                text = track.activity.displayName(),
-                tone = Tone.Secondary,
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                TonalTag(
+                    text = track.activity.displayName(),
+                    tone = Tone.Secondary,
+                )
+                effectiveTerrain.forEach { tag ->
+                    TonalTag(
+                        text = tag,
+                        tone = Tone.Neutral,
+                    )
+                }
+            }
 
             LiveTrackMap(
                 path = path,
@@ -219,6 +249,55 @@ fun TrackDetailSheet(
                 }
             }
 
+            if (effectivePois.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                    Text(
+                        text = stringResource(R.string.track_pois_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    effectivePois.forEach { poi ->
+                        val poiTitle = when (poi.kind) {
+                            TrailPoiKind.PARKING -> stringResource(R.string.map_poi_parking)
+                            TrailPoiKind.SHELTER -> stringResource(R.string.map_poi_shelter)
+                            TrailPoiKind.POOL -> stringResource(R.string.map_poi_pool)
+                        }
+                        ThemeAwareCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(Dimens.innerCorner),
+                            baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Dimens.itemGap, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = poiTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = poi.point.formatted,
+                                        style = MetricType.Small,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (poi.elevationMeters > 0) {
+                                    TonalTag(
+                                        text = stringResource(R.string.cubitt_elevation_max_value, poi.elevationMeters),
+                                        tone = Tone.Secondary,
+                                        style = MetricType.Small,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (onExport != null) {
                 PrimaryActionButton(
                     text = stringResource(R.string.track_export_title),
@@ -236,9 +315,9 @@ private fun TrackMetricTile(
     value: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(Dimens.innerCorner),
     ) {
         Column(

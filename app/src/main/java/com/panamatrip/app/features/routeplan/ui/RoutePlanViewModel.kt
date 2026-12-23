@@ -343,6 +343,7 @@ class RoutePlanViewModel(
                 surchargeEnabled = surcharge,
                 departureWindow = current.window,
                 cashAlertsEnabled = preferences.cashAlertsEnabled,
+                preferredCurrency = preferences.preferredCurrency,
                 plan = plan,
                 savedPlans = savedPlans.map { it.toUi() },
             )

@@ -18,6 +18,7 @@ import com.panamatrip.app.data.repository.RoomLocalDataWiper
 import com.panamatrip.app.data.photo.ImageCropper
 import com.panamatrip.app.data.photo.PhotoInspector
 import com.panamatrip.app.data.photo.RecentMediaScanner
+import com.panamatrip.app.data.track.AssetGpxTrackLoader
 import com.panamatrip.app.data.repository.PreferencesRepositoryImpl
 import com.panamatrip.app.data.repository.RoutePlanRepositoryImpl
 import com.panamatrip.app.data.repository.TrackRepositoryImpl
@@ -148,6 +149,10 @@ class AppContainer(context: Context) {
     val imageCropper: ImageCropper by lazy { ImageCropper(appContext) }
 
     val recentMediaScanner: RecentMediaScanner by lazy { RecentMediaScanner(appContext) }
+
+    val gpxTrackLoader: AssetGpxTrackLoader by lazy {
+        AssetGpxTrackLoader(context = appContext, ioDispatcher = Dispatchers.IO)
+    }
 
     val locationProvider: DeviceLocationProvider by lazy { DeviceLocationProvider(appContext) }
 

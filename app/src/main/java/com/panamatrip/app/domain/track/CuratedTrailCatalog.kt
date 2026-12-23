@@ -40,6 +40,7 @@ data class CuratedGpxTrack(
     val durationMillis: Long,
     val elevationGainMeters: Int,
     val cubittMetrics: CubittMetrics,
+    val cubittImageAssetPath: String? = null,
 ) {
     /** Convierte el trazo curado en [RecordedTrack] para abrirlo en `TrackDetailSheet`. */
     fun toRecordedTrack(baseEpochMillis: Long = DEFAULT_RECORDED_EPOCH): RecordedTrack {
@@ -139,7 +140,7 @@ object CuratedTrailCatalog {
         destinationId = LA_SILAMPA_ID,
         name = "La Silampa - Ida",
         direction = TrailDirection.OUTBOUND,
-        assetPath = "tracks/la_silampa_ida.gpx",
+        assetPath = "gpx/la-silampa/la_silampa_ida.gpx",
         points = laSilampaOutboundPoints,
         distanceMeters = 3_200,
         durationMillis = 4_806_000L, // 01:20:06
@@ -149,15 +150,16 @@ object CuratedTrailCatalog {
             durationMillis = 4_806_000L,
             maxElevationMeters = 703,
             elevationGainMeters = 511,
-            averagePaceSecPerKm = 1_502, // 25:02 /km
-            averageHeartRateBpm = 136,
-            minHeartRateBpm = 96,
-            maxHeartRateBpm = 168,
-            steps = 3_320,
-            caloriesKcal = 482,
-            averagePowerWatts = 214,
+            averagePaceSecPerKm = 1_498, // 24'58"/km
+            averageHeartRateBpm = 121,
+            minHeartRateBpm = 74,
+            maxHeartRateBpm = 170,
+            steps = 6_183,
+            caloriesKcal = 598,
+            averagePowerWatts = 88,
             elevationSmoothed = true,
         ),
+        cubittImageAssetPath = "cubitt/la-silampa/cubitt_ida_6352.jpg",
     )
 
     val laSilampaReturn = CuratedGpxTrack(
@@ -165,7 +167,7 @@ object CuratedTrailCatalog {
         destinationId = LA_SILAMPA_ID,
         name = "La Silampa - regreso",
         direction = TrailDirection.RETURN,
-        assetPath = "tracks/la_silampa_regreso.gpx",
+        assetPath = "gpx/la-silampa/la_silampa_regreso.gpx",
         points = laSilampaReturnPoints,
         distanceMeters = 2_940,
         durationMillis = 4_254_000L, // 01:10:54
@@ -175,15 +177,16 @@ object CuratedTrailCatalog {
             durationMillis = 4_254_000L,
             maxElevationMeters = 692,
             elevationGainMeters = 496,
-            averagePaceSecPerKm = 1_447, // 24:07 /km
-            averageHeartRateBpm = 124,
-            minHeartRateBpm = 91,
-            maxHeartRateBpm = 156,
-            steps = 2_880,
-            caloriesKcal = 398,
-            averagePowerWatts = 186,
+            averagePaceSecPerKm = 1_445, // 24'05"/km
+            averageHeartRateBpm = 151,
+            minHeartRateBpm = 81,
+            maxHeartRateBpm = 187,
+            steps = 5_826,
+            caloriesKcal = 624,
+            averagePowerWatts = 79,
             elevationSmoothed = true,
         ),
+        cubittImageAssetPath = "cubitt/la-silampa/cubitt_regreso_6607.jpg",
     )
 
     val laSilampaPois: List<TrailPoi> = listOf(
@@ -207,6 +210,11 @@ object CuratedTrailCatalog {
         ),
     )
 
+    val laSilampaTerrainTags: List<String> = listOf(
+        "Terreno rocoso",
+        "Sabana abierta",
+    )
+
     fun tracksFor(destinationId: String): List<CuratedGpxTrack> = when (destinationId) {
         LA_SILAMPA_ID -> listOf(laSilampaOutbound, laSilampaReturn)
         else -> emptyList()
@@ -215,5 +223,16 @@ object CuratedTrailCatalog {
     fun poisFor(destinationId: String): List<TrailPoi> = when (destinationId) {
         LA_SILAMPA_ID -> laSilampaPois
         else -> emptyList()
+    }
+
+    fun terrainTagsFor(destinationId: String): List<String> = when (destinationId) {
+        LA_SILAMPA_ID -> laSilampaTerrainTags
+        else -> emptyList()
+    }
+
+    fun cubittForTrackId(trackId: String): CubittMetrics? = when (trackId) {
+        laSilampaOutbound.id -> laSilampaOutbound.cubittMetrics
+        laSilampaReturn.id -> laSilampaReturn.cubittMetrics
+        else -> null
     }
 }

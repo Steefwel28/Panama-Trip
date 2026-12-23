@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -63,6 +64,7 @@ import com.panamatrip.app.core.designsystem.labels.durationLabel
 import com.panamatrip.app.core.designsystem.labels.trackTimestampLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
@@ -425,17 +427,15 @@ private fun ViewAllTile(
     postCount: Int,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .width(148.dp)
-            .clickable(onClick = onClick),
-        color = if (selected) {
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = Modifier.width(148.dp),
+        baseColor = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.height(132.dp),
@@ -470,13 +470,11 @@ private fun SavedGridCard(
     onOpen: () -> Unit,
     onUnsave: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ThemeAwareCard(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column {
             Box {
@@ -537,17 +535,15 @@ private fun CollectionTile(
     collection: SavedCollectionUi,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .width(148.dp)
-            .clickable(onClick = onClick),
-        color = if (collection.selected) {
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = Modifier.width(148.dp),
+        baseColor = if (collection.selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column {
             TonalImage(
@@ -622,19 +618,18 @@ private fun CreateCollectionDialog(
     )
 }
 
-/** Fila compacta de pista grabada: se abre al tocarla y permite exportar a un toque. */
+/** Fila compacta de pista grabada: se abre al tocarla para ver mapa/detalle y permite exportar. */
 @Composable
 private fun SavedTrackRow(
     track: RecordedTrack,
     onOpen: () -> Unit,
     onExport: () -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),
@@ -674,6 +669,14 @@ private fun SavedTrackRow(
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
+            IconButton(onClick = onOpen) {
+                Icon(
+                    imageVector = Icons.Rounded.Map,
+                    contentDescription = stringResource(R.string.saved_track_open_map),
+                    modifier = Modifier.size(Dimens.iconSize),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             IconButton(onClick = onExport) {
                 Icon(
                     imageVector = Icons.Rounded.Share,
@@ -689,5 +692,5 @@ private fun SavedTrackRow(
 private const val SAVED_GRID_COLUMNS = 2
 private const val SAVED_THUMB_RATIO = 4f / 3f
 
-/** Pistas visibles en guardados: las más recientes, el historial completo vive en el grabador. */
-private const val RECENT_TRACKS_COUNT = 3
+/** Pistas visibles en guardados: hasta 20 recientes, clicables para abrir mapa y detalle. */
+private const val RECENT_TRACKS_COUNT = 20

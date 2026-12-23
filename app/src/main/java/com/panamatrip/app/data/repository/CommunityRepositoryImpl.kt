@@ -159,7 +159,7 @@ class CommunityRepositoryImpl(
                     vehicleUsed = post.vehicleUsed.name,
                     walkDistanceMeters = post.walkDistanceMeters,
                     walkMinutes = post.walkMinutes,
-                    activityTag = null,
+                    activityTag = post.activityTag,
                     baseLikeCount = 0,
                     createdAt = clock(),
                     photoVerified = post.photoVerified,

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 
 @Composable
 fun ScreenLoading(modifier: Modifier = Modifier) {
@@ -88,18 +89,17 @@ fun ErrorState(
     )
 }
 
-/** Aviso informativo sin borde: elevación tonal con superficie baja. */
+/** Aviso informativo consciente del tema global (OLED plano / Neo / Skeuo). */
 @Composable
 fun InfoNotice(
     text: String,
     modifier: Modifier = Modifier,
     icon: ImageVector = PanamaIcons.Pin,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.innerCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.cardPadding),

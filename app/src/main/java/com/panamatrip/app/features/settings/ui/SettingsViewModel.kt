@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.panamatrip.app.core.datastore.ThemeMode
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
@@ -30,6 +31,7 @@ data class SettingsValues(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeStyle: AppThemeStyle = AppThemeStyle.NEOMORPHISM,
     val appLanguage: AppLanguage = AppLanguage.SPANISH,
+    val preferredCurrency: AppCurrency = AppCurrency.USD,
     val preferredVehicle: VehicleType? = null,
     val preferredFuelType: FuelType? = null,
     val cashAlertsEnabled: Boolean = true,
@@ -40,6 +42,7 @@ data class SettingsValues(
         if (themeMode != saved.themeMode) count++
         if (themeStyle != saved.themeStyle) count++
         if (appLanguage != saved.appLanguage) count++
+        if (preferredCurrency != saved.preferredCurrency) count++
         if (preferredVehicle != saved.preferredVehicle) count++
         if (preferredFuelType != saved.preferredFuelType) count++
         if (cashAlertsEnabled != saved.cashAlertsEnabled) count++
@@ -51,6 +54,7 @@ data class SettingsValues(
             themeMode = preferences.themeMode,
             themeStyle = preferences.themeStyle,
             appLanguage = preferences.appLanguage,
+            preferredCurrency = preferences.preferredCurrency,
             preferredVehicle = preferences.preferredVehicle,
             preferredFuelType = preferences.preferredFuelType,
             cashAlertsEnabled = preferences.cashAlertsEnabled,
@@ -72,6 +76,7 @@ sealed interface SettingsUiState {
         val themeMode: ThemeMode get() = current.themeMode
         val themeStyle: AppThemeStyle get() = current.themeStyle
         val appLanguage: AppLanguage get() = current.appLanguage
+        val preferredCurrency: AppCurrency get() = current.preferredCurrency
         val preferredVehicle: VehicleType? get() = current.preferredVehicle
         val preferredFuelType: FuelType? get() = current.preferredFuelType
         val cashAlertsEnabled: Boolean get() = current.cashAlertsEnabled
@@ -136,6 +141,10 @@ class SettingsViewModel(
         updateDraft { it.copy(appLanguage = language) }
     }
 
+    fun selectCurrency(currency: AppCurrency) {
+        updateDraft { it.copy(preferredCurrency = currency) }
+    }
+
     fun selectPreferredVehicle(vehicle: VehicleType) {
         updateDraft { it.copy(preferredVehicle = vehicle) }
     }
@@ -161,6 +170,7 @@ class SettingsViewModel(
                 themeMode = values.themeMode,
                 themeStyle = values.themeStyle,
                 appLanguage = values.appLanguage,
+                preferredCurrency = values.preferredCurrency,
                 preferredVehicle = values.preferredVehicle,
                 preferredFuelType = values.preferredFuelType,
                 cashAlertsEnabled = values.cashAlertsEnabled,

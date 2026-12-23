@@ -1,0 +1,79 @@
+{
+  "destinationId": "la-silampa",
+  "destinationName": "La Silampa (Calobre)",
+  "province": "Veraguas",
+  "terrainTags": [
+    "Terreno rocoso",
+    "Sabana abierta"
+  ],
+  "pois": [
+    {
+      "id": "poi-silampa-parking",
+      "kind": "PARKING",
+      "name": "Estacionamiento La Silampa",
+      "lat": 8.471275,
+      "lon": -80.900096,
+      "elevationMeters": 621
+    },
+    {
+      "id": "poi-silampa-shelter",
+      "kind": "SHELTER",
+      "name": "Refugio intermedio",
+      "lat": 8.468240,
+      "lon": -80.910420,
+      "elevationMeters": 552
+    },
+    {
+      "id": "poi-silampa-pool",
+      "kind": "POOL",
+      "name": "Poza La Silampa",
+      "lat": 8.464638,
+      "lon": -80.920643,
+      "elevationMeters": 372
+    }
+  ],
+  "tracks": [
+    {
+      "id": "gpx-la-silampa-ida",
+      "name": "La Silampa - Ida",
+      "direction": "OUTBOUND",
+      "gpxAssetPath": "gpx/la-silampa/la_silampa_ida.gpx",
+      "cubittImageAssetPath": "cubitt/la-silampa/cubitt_ida_6352.jpg",
+      "cubitt": {
+        "distanceMeters": 3200,
+        "durationMillis": 4806000,
+        "averagePaceSecPerKm": 1498,
+        "averageHeartRateBpm": 121,
+        "minHeartRateBpm": 74,
+        "maxHeartRateBpm": 170,
+        "maxElevationMeters": 703,
+        "elevationGainMeters": 511,
+        "steps": 6183,
+        "caloriesKcal": 598,
+        "averagePowerWatts": 88,
+        "elevationSmoothed": true
+      }
+    },
+    {
+      "id": "gpx-la-silampa-regreso",
+      "name": "La Silampa - regreso",
+      "direction": "RETURN",
+      "gpxAssetPath": "gpx/la-silampa/la_silampa_regreso.gpx",
+      "cubittImageAssetPath": "cubitt/la-silampa/cubitt_regreso_6607.jpg",
+      "cubitt": {
+        "distanceMeters": 2940,
+        "durationMillis": 4254000,
+        "averagePaceSecPerKm": 1445,
+        "averageHeartRateBpm": 151,
+        "minHeartRateBpm": 81,
+        "maxHeartRateBpm": 187,
+        "maxElevationMeters": 692,
+        "elevationGainMeters": 496,
+        "steps": 5826,
+        "caloriesKcal": 624,
+        "averagePowerWatts": 79,
+        "elevationSmoothed": true
+      }
+    }
+  ]
+}

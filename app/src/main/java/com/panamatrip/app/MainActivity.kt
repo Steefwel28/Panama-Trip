@@ -193,9 +193,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val SPLASH_WATCHDOG_MILLIS = 8_000L
-        const val SHORT_SPLASH_WATCHDOG_MILLIS = 4_000L
-        const val SPLASH_EXIT_FADE_MILLIS = 320
+        const val SPLASH_WATCHDOG_MILLIS = 4_200L
+        const val SHORT_SPLASH_WATCHDOG_MILLIS = 3_000L
+        const val SPLASH_EXIT_FADE_MILLIS = 300
         const val SPLASH_CACHE = "splash_cache"
         const val KEY_LAST_SPLASH_VERSION = "last_splash_version"
         const val KEY_THEME_MODE = "theme_mode"

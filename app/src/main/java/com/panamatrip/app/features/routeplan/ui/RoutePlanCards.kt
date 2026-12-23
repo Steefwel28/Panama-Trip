@@ -77,12 +77,15 @@ import com.panamatrip.app.core.designsystem.labels.usdLabel
 import com.panamatrip.app.core.designsystem.labels.walkLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareDivider
 import com.panamatrip.app.core.ui.BindMapViewLifecycle
 import com.panamatrip.app.core.ui.ESRI_SATELLITE_STYLE_JSON
 import com.panamatrip.app.core.ui.OPENFREEMAP_LIBERTY_STYLE_URL
 import com.panamatrip.app.core.ui.createTextureMapView
 import com.panamatrip.app.core.ui.isMapNetworkAvailable
 import com.panamatrip.app.core.ui.mapLibreStyleBuilder
+import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.logistics.FoodStopSuggestion
 import com.panamatrip.app.domain.logistics.FuelCalculator
 import com.panamatrip.app.domain.logistics.FuelType
@@ -698,14 +701,15 @@ private fun DepartureWindow.label(): String = stringResource(
 )
 
 @Composable
-internal fun FuelCard(plan: LogisticsPlan) {
+internal fun FuelCard(
+    plan: LogisticsPlan,
+    currency: AppCurrency = AppCurrency.USD,
+) {
     val fuel = plan.fuel
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        baseColor = MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -715,6 +719,7 @@ internal fun FuelCard(plan: LogisticsPlan) {
                 Icon(
                     imageVector = PanamaIcons.Fuel,
                     contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(modifier = Modifier.width(Dimens.tightGap))
@@ -722,10 +727,12 @@ internal fun FuelCard(plan: LogisticsPlan) {
                     Text(
                         text = stringResource(R.string.route_fuel_card_title),
                         style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Text(
                         text = fuel.fuelType.displayName(),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
                 if (fuel.surchargeApplied) {
@@ -735,10 +742,20 @@ internal fun FuelCard(plan: LogisticsPlan) {
                     )
                 }
             }
-            Text(
-                text = usdLabel(fuel.costCents),
-                style = MetricType.Large,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.route_cost_usd_base, usdLabel(fuel.costCents)),
+                    style = MetricType.Large,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                if (!currency.isBaseCurrency) {
+                    CurrencyConversionLine(
+                        usdCents = fuel.costCents,
+                        currency = currency,
+                        textColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.86f),
+                    )
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
                 FuelStat(
                     label = stringResource(R.string.route_fuel_round_trip),
@@ -771,6 +788,23 @@ internal fun FuelCard(plan: LogisticsPlan) {
 }
 
 @Composable
+private fun CurrencyConversionLine(
+    usdCents: Int,
+    currency: AppCurrency,
+    textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Text(
+        text = stringResource(
+            R.string.route_currency_conversion_offline,
+            currency.formatConvertedFromUsdCents(usdCents),
+            currency.code,
+        ),
+        style = MaterialTheme.typography.labelMedium,
+        color = textColor,
+    )
+}
+
+@Composable
 private fun FuelStat(
     label: String,
     value: String,
@@ -791,7 +825,11 @@ private fun FuelStat(
 }
 
 @Composable
-internal fun TollSection(plan: LogisticsPlan, showCashAlert: Boolean = true) {
+internal fun TollSection(
+    plan: LogisticsPlan,
+    showCashAlert: Boolean = true,
+    currency: AppCurrency = AppCurrency.USD,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
         if (plan.tollSegments.isEmpty()) {
             InfoNotice(
@@ -802,14 +840,13 @@ internal fun TollSection(plan: LogisticsPlan, showCashAlert: Boolean = true) {
         }
 
         if (showCashAlert && plan.cashOnlyRoundTripCents > 0) {
-            CashOnlyAlert(plan = plan)
+            CashOnlyAlert(plan = plan, currency = currency)
         }
 
-        Surface(
+        ThemeAwareCard(
             modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = RoundedCornerShape(Dimens.cardCorner),
-            tonalElevation = Dimens.tonalElevation,
         ) {
             Column(
                 modifier = Modifier.padding(Dimens.cardPadding),
@@ -839,6 +876,7 @@ internal fun TollSection(plan: LogisticsPlan, showCashAlert: Boolean = true) {
                         )
                     }
                 }
+                ThemeAwareDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.route_tolls_total),
@@ -846,11 +884,46 @@ internal fun TollSection(plan: LogisticsPlan, showCashAlert: Boolean = true) {
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = stringResource(
+                                R.string.route_cost_usd_base,
+                                usdLabel(plan.tollRoundTripCents),
+                            ),
+                            style = MetricType.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (!currency.isBaseCurrency) {
+                            CurrencyConversionLine(
+                                usdCents = plan.tollRoundTripCents,
+                                currency = currency,
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = usdLabel(plan.tollRoundTripCents),
-                        style = MetricType.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = stringResource(R.string.route_total_trip_cost),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = stringResource(
+                                R.string.route_cost_usd_base,
+                                usdLabel(plan.totalRoundTripCents),
+                            ),
+                            style = MetricType.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (!currency.isBaseCurrency) {
+                            CurrencyConversionLine(
+                                usdCents = plan.totalRoundTripCents,
+                                currency = currency,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -858,15 +931,16 @@ internal fun TollSection(plan: LogisticsPlan, showCashAlert: Boolean = true) {
 }
 
 @Composable
-private fun CashOnlyAlert(plan: LogisticsPlan) {
+private fun CashOnlyAlert(
+    plan: LogisticsPlan,
+    currency: AppCurrency = AppCurrency.USD,
+) {
     val separator = stringResource(R.string.route_cash_alert_names_separator)
     val names = plan.cashOnlyTollSegments.joinToString(separator = separator) { it.name }
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        baseColor = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -876,6 +950,7 @@ private fun CashOnlyAlert(plan: LogisticsPlan) {
                 Icon(
                     imageVector = PanamaIcons.Pin,
                     contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(modifier = Modifier.width(Dimens.tightGap))
@@ -883,6 +958,7 @@ private fun CashOnlyAlert(plan: LogisticsPlan) {
                     text = stringResource(R.string.route_cash_alert_title),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
                 )
                 AlertTag(text = stringResource(R.string.route_cash_alert_tag))
             }
@@ -893,7 +969,15 @@ private fun CashOnlyAlert(plan: LogisticsPlan) {
                     usdLabel(plan.cashOnlyRoundTripCents),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
             )
+            if (!currency.isBaseCurrency) {
+                CurrencyConversionLine(
+                    usdCents = plan.cashOnlyRoundTripCents,
+                    currency = currency,
+                    textColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                )
+            }
         }
     }
 }
@@ -916,11 +1000,10 @@ private fun AlertTag(text: String) {
 
 @Composable
 internal fun WeatherCard(weather: WeatherOutlook) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -1000,11 +1083,10 @@ internal fun FoodStopsSection(suggestions: List<FoodStopSuggestion>) {
 @Composable
 private fun FoodStopCard(suggestion: FoodStopSuggestion) {
     val stop = suggestion.stop
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),
@@ -1077,6 +1159,7 @@ private fun FoodStopCard(suggestion: FoodStopSuggestion) {
 @Composable
 internal fun SavedPlansSection(
     savedPlans: List<SavedPlanUi>,
+    currency: AppCurrency = AppCurrency.USD,
     onSavePlan: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
@@ -1093,18 +1176,20 @@ internal fun SavedPlansSection(
             return@Column
         }
         savedPlans.forEach { plan ->
-            SavedPlanRow(plan = plan)
+            SavedPlanRow(plan = plan, currency = currency)
         }
     }
 }
 
 @Composable
-private fun SavedPlanRow(plan: SavedPlanUi) {
-    Surface(
+private fun SavedPlanRow(
+    plan: SavedPlanUi,
+    currency: AppCurrency = AppCurrency.USD,
+) {
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.innerCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),
@@ -1142,6 +1227,12 @@ private fun SavedPlanRow(plan: SavedPlanUi) {
                     style = MetricType.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                if (!currency.isBaseCurrency) {
+                    CurrencyConversionLine(
+                        usdCents = plan.totalCents,
+                        currency = currency,
+                    )
+                }
                 if (plan.cashOnlyCents > 0) {
                     Text(
                         text = stringResource(
@@ -1159,11 +1250,10 @@ private fun SavedPlanRow(plan: SavedPlanUi) {
 
 @Composable
 internal fun RecorderEntryCard(onOpenRecorder: () -> Unit) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.raisedElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),

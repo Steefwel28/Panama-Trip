@@ -65,6 +65,7 @@ data class NewCommunityPost(
     val exifCapturedAtEpochMillis: Long?,
     val media: List<PostMediaItem> = emptyList(),
     val trackId: String? = null,
+    val activityTag: String? = null,
 )
 
 /** Comentario con chip rápido de terreno opcional y like por autor local. */

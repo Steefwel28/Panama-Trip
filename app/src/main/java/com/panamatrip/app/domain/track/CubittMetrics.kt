@@ -81,7 +81,7 @@ data class CubittMetrics(
             val safe = secPerKm.coerceAtLeast(0)
             val minutes = safe / 60
             val seconds = safe % 60
-            return String.format(Locale.US, "%d:%02d", minutes, seconds)
+            return String.format(Locale.US, "%d'%02d\"", minutes, seconds)
         }
 
         private const val MIN_PACE_DISTANCE_METERS = 50

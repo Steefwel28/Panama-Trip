@@ -6,44 +6,59 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,22 +66,27 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
-import com.panamatrip.app.core.designsystem.component.InfoNotice
 import com.panamatrip.app.core.designsystem.component.PrimaryActionButton
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
 import com.panamatrip.app.core.designsystem.component.SecondaryActionButton
 import com.panamatrip.app.core.designsystem.component.TonalImage
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
+import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
+import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.PostMediaType
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.photo.ExifCheck
 import com.panamatrip.app.domain.photo.ExifVerification
+import kotlinx.coroutines.delay
 
 @Composable
 fun PostComposerRoute(
@@ -100,8 +120,6 @@ fun PostComposerRoute(
     ) { uris ->
         viewModel.addMedia(uris)
     }
-    // ACCESS_MEDIA_LOCATION es permiso runtime: sin él MediaStore entrega la copia
-    // redactada y el EXIF GPS desaparece. Si se niega, el picker sigue funcionando.
     val mediaLocationPermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
@@ -131,10 +149,15 @@ fun PostComposerRoute(
         onSelectDestination = viewModel::selectDestination,
         onAddMedia = openPicker,
         onRemoveMedia = viewModel::removeMedia,
+        onTitleChange = viewModel::updateTitle,
         onCaptionChange = viewModel::updateCaption,
+        onInsertMention = viewModel::insertMention,
+        onSelectActivityType = viewModel::selectActivityType,
+        onSelectDifficulty = viewModel::selectDifficulty,
         onSearchChange = viewModel::updateSearch,
         onSelectTrack = viewModel::selectTrack,
-        onPublish = viewModel::publish,
+        onPublish = { tagLabel -> viewModel.publish(tagLabel) },
+        onFinishSummary = viewModel::finishAfterSummary,
     )
 }
 
@@ -146,45 +169,63 @@ fun PostComposerScreen(
     onSelectDestination: (String) -> Unit,
     onAddMedia: () -> Unit,
     onRemoveMedia: (String) -> Unit,
+    onTitleChange: (String) -> Unit = {},
     onCaptionChange: (String) -> Unit,
+    onInsertMention: (String) -> Unit = {},
+    onSelectActivityType: (TrackActivity) -> Unit = {},
+    onSelectDifficulty: (PerceivedDifficulty) -> Unit = {},
     onSearchChange: (String) -> Unit,
     onSelectTrack: (String) -> Unit,
-    onPublish: () -> Unit,
+    onPublish: (String?) -> Unit,
+    onFinishSummary: () -> Unit = onBack,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ComposerHeader(
-                onBack = onBack,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
-            )
+    val savedSummary = (state as? PostComposerUiState.Content)?.savedSummary
 
-            when (state) {
-                PostComposerUiState.Loading -> ScreenLoading()
-                is PostComposerUiState.Error -> ErrorState(
-                    title = stringResource(R.string.error_title),
-                    body = stringResource(R.string.error_body),
-                    retryLabel = stringResource(R.string.error_retry),
-                    onRetry = onRetry,
-                    modifier = Modifier.padding(top = Dimens.sectionGap),
+    Box(modifier = modifier.fillMaxSize()) {
+        if (savedSummary != null) {
+            SavedActivityClosingStage(
+                summary = savedSummary,
+                onContinue = onFinishSummary,
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ComposerHeader(
+                    onBack = onBack,
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
                 )
-                PostComposerUiState.Empty -> EmptyState(
-                    title = stringResource(R.string.composer_empty_title),
-                    body = stringResource(R.string.composer_empty_body),
-                    actionLabel = stringResource(R.string.action_back),
-                    onAction = onBack,
-                    modifier = Modifier.padding(top = Dimens.sectionGap),
-                )
-                is PostComposerUiState.Content -> ComposerContent(
-                    content = state,
-                    onSelectDestination = onSelectDestination,
-                    onAddMedia = onAddMedia,
-                    onRemoveMedia = onRemoveMedia,
-                    onCaptionChange = onCaptionChange,
-                    onSearchChange = onSearchChange,
-                    onSelectTrack = onSelectTrack,
-                    onPublish = onPublish,
-                )
+
+                when (state) {
+                    PostComposerUiState.Loading -> ScreenLoading()
+                    is PostComposerUiState.Error -> ErrorState(
+                        title = stringResource(R.string.error_title),
+                        body = stringResource(R.string.error_body),
+                        retryLabel = stringResource(R.string.error_retry),
+                        onRetry = onRetry,
+                        modifier = Modifier.padding(top = Dimens.sectionGap),
+                    )
+                    PostComposerUiState.Empty -> EmptyState(
+                        title = stringResource(R.string.composer_empty_title),
+                        body = stringResource(R.string.composer_empty_body),
+                        actionLabel = stringResource(R.string.action_back),
+                        onAction = onBack,
+                        modifier = Modifier.padding(top = Dimens.sectionGap),
+                    )
+                    is PostComposerUiState.Content -> ComposerContent(
+                        content = state,
+                        onSelectDestination = onSelectDestination,
+                        onAddMedia = onAddMedia,
+                        onRemoveMedia = onRemoveMedia,
+                        onTitleChange = onTitleChange,
+                        onCaptionChange = onCaptionChange,
+                        onInsertMention = onInsertMention,
+                        onSelectActivityType = onSelectActivityType,
+                        onSelectDifficulty = onSelectDifficulty,
+                        onSearchChange = onSearchChange,
+                        onSelectTrack = onSelectTrack,
+                        onPublish = onPublish,
+                    )
+                }
             }
         }
     }
@@ -224,19 +265,31 @@ private fun ComposerHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ComposerContent(
     content: PostComposerUiState.Content,
     onSelectDestination: (String) -> Unit,
     onAddMedia: () -> Unit,
     onRemoveMedia: (String) -> Unit,
+    onTitleChange: (String) -> Unit,
     onCaptionChange: (String) -> Unit,
+    onInsertMention: (String) -> Unit,
+    onSelectActivityType: (TrackActivity) -> Unit,
+    onSelectDifficulty: (PerceivedDifficulty) -> Unit,
     onSearchChange: (String) -> Unit,
     onSelectTrack: (String) -> Unit,
-    onPublish: () -> Unit,
+    onPublish: (String?) -> Unit,
 ) {
+    val haptics = rememberPanamaHaptics()
+    val activityLabel = content.activityType.displayName()
+    val difficultyLabel = content.difficulty.displayName()
+    val composedActivityTag = "$activityLabel · $difficultyLabel"
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = Dimens.cardPadding,
             end = Dimens.cardPadding,
@@ -251,27 +304,138 @@ private fun ComposerContent(
             }
         }
 
-        item(key = "intro") {
-            InfoNotice(
-                text = stringResource(R.string.composer_intro),
-                icon = PanamaIcons.Camera,
-            )
+        // 1. Título y descripción con soporte de menciones `@`
+        item(key = "title-and-description") {
+            ThemeAwareCard(
+                modifier = Modifier.fillMaxWidth(),
+                baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(Dimens.cardCorner),
+            ) {
+                Column(
+                    modifier = Modifier.padding(Dimens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                ) {
+                    OutlinedTextField(
+                        value = content.title,
+                        onValueChange = onTitleChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.composer_activity_title_label)) },
+                        placeholder = { Text(stringResource(R.string.composer_activity_title_placeholder)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(Dimens.innerCorner),
+                    )
+                    OutlinedTextField(
+                        value = content.caption,
+                        onValueChange = onCaptionChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.composer_caption_label)) },
+                        placeholder = { Text(stringResource(R.string.composer_caption_placeholder)) },
+                        shape = RoundedCornerShape(Dimens.innerCorner),
+                        minLines = 3,
+                        maxLines = 5,
+                    )
+                    if (content.mentionSuggestions.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        ) {
+                            items(content.mentionSuggestions, key = { it }) { mention ->
+                                AssistChip(
+                                    onClick = {
+                                        haptics.segment()
+                                        onInsertMention(mention)
+                                    },
+                                    label = { Text(mention) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AlternateEmail,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        item(key = "destination") {
-            DestinationSection(
-                content = content,
-                onSelectDestination = onSelectDestination,
-                onSearchChange = onSearchChange,
-            )
+        // 2. Tipo de actividad (Senderismo por defecto) + Dificultad percibida
+        item(key = "type-and-difficulty") {
+            ThemeAwareCard(
+                modifier = Modifier.fillMaxWidth(),
+                baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(Dimens.cardCorner),
+            ) {
+                Column(
+                    modifier = Modifier.padding(Dimens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                        Text(
+                            text = stringResource(R.string.composer_activity_type_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TrackActivity.entries.forEach { option ->
+                                FilterChip(
+                                    selected = content.activityType == option,
+                                    onClick = {
+                                        haptics.segment()
+                                        onSelectActivityType(option)
+                                    },
+                                    label = { Text(option.displayName()) },
+                                )
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                        Text(
+                            text = stringResource(R.string.composer_difficulty_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            PerceivedDifficulty.entries.forEach { level ->
+                                FilterChip(
+                                    selected = content.difficulty == level,
+                                    onClick = {
+                                        haptics.segment()
+                                        onSelectDifficulty(level)
+                                    },
+                                    label = { Text(level.displayName()) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
+        // 3. Fotos y video
         item(key = "media") {
             MediaCarouselCard(
                 media = content.media,
                 enabled = !content.isBusy,
                 onAddMedia = onAddMedia,
                 onRemoveMedia = onRemoveMedia,
+            )
+        }
+
+        // 4. Destino (compacto) y ruta vinculada si existe
+        item(key = "destination") {
+            DestinationSection(
+                content = content,
+                onSelectDestination = onSelectDestination,
+                onSearchChange = onSearchChange,
             )
         }
 
@@ -284,43 +448,162 @@ private fun ComposerContent(
             }
         }
 
-        item(key = "caption") {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-                Text(
-                    text = stringResource(R.string.composer_caption_label),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                TextField(
-                    value = content.caption,
-                    onValueChange = onCaptionChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.composer_caption_placeholder)) },
-                    shape = RoundedCornerShape(Dimens.innerCorner),
-                    minLines = 3,
-                    maxLines = 6,
-                )
-            }
-        }
-
         item(key = "publish") {
             PrimaryActionButton(
                 text = stringResource(R.string.composer_publish),
-                onClick = onPublish,
+                onClick = {
+                    haptics.confirm()
+                    onPublish(composedActivityTag)
+                },
                 enabled = content.canPublish,
                 icon = PanamaIcons.Check,
-            )
-        }
-
-        item(key = "hint") {
-            InfoNotice(
-                text = stringResource(R.string.composer_publish_hint),
-                icon = PanamaIcons.Verified,
             )
         }
     }
 }
 
+/**
+ * Animación corta de cierre (~850 ms) con resorte expresivo antes de mostrar
+ * la tarjeta de resumen de la actividad guardada.
+ */
+@Composable
+private fun SavedActivityClosingStage(
+    summary: SavedActivitySummary,
+    onContinue: () -> Unit,
+) {
+    val haptics = rememberPanamaHaptics()
+    var showSummaryCard by remember(summary) { mutableStateOf(false) }
+    val checkScale = remember(summary) { Animatable(0.55f) }
+
+    LaunchedEffect(summary) {
+        haptics.confirm()
+        checkScale.animateTo(1f, animationSpec = PanamaMotion.bouncy())
+        delay(CLOSING_ANIMATION_HOLD_MILLIS)
+        showSummaryCard = true
+    }
+
+    AnimatedContent(
+        targetState = showSummaryCard,
+        transitionSpec = {
+            fadeIn(tween(260)) togetherWith fadeOut(tween(200))
+        },
+        label = "savedActivityTransition",
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .navigationBarsPadding(),
+    ) { ready ->
+        if (!ready) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(Dimens.sectionGap),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .graphicsLayer {
+                            scaleX = checkScale.value
+                            scaleY = checkScale.value
+                        },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.composer_saving_done_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(Dimens.cardPadding),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ThemeAwareCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(Dimens.cardCorner),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Dimens.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.composer_summary_heading),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = summary.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (summary.description.isNotBlank()) {
+                            Text(
+                                text = summary.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        ) {
+                            TonalTag(text = summary.activityType.displayName(), tone = Tone.Primary)
+                            TonalTag(text = summary.difficulty.displayName(), tone = Tone.Tertiary)
+                            TonalTag(text = summary.destinationName, tone = Tone.Secondary)
+                            TonalTag(
+                                text = stringResource(R.string.composer_media_count, summary.mediaCount),
+                                tone = Tone.Neutral,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        PrimaryActionButton(
+                            text = stringResource(R.string.composer_summary_continue),
+                            onClick = {
+                                haptics.segment()
+                                onContinue()
+                            },
+                            icon = PanamaIcons.Check,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PerceivedDifficulty.displayName(): String = stringResource(
+    when (this) {
+        PerceivedDifficulty.EASY -> R.string.composer_difficulty_easy
+        PerceivedDifficulty.MODERATE -> R.string.composer_difficulty_moderate
+        PerceivedDifficulty.CHALLENGING -> R.string.composer_difficulty_challenging
+        PerceivedDifficulty.EPIC -> R.string.composer_difficulty_epic
+    },
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DestinationSection(
     content: PostComposerUiState.Content,
@@ -333,7 +616,7 @@ private fun DestinationSection(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        TextField(
+        OutlinedTextField(
             value = content.searchQuery,
             onValueChange = onSearchChange,
             modifier = Modifier.fillMaxWidth(),
@@ -348,7 +631,6 @@ private fun DestinationSection(
             singleLine = true,
             shape = RoundedCornerShape(Dimens.innerCorner),
         )
-        // El chip cercano se destaca, pero nunca selecciona el destino solo.
         content.nearby?.let { nearby ->
             FilterChip(
                 selected = content.selectedDestination?.id == nearby.destination.id,
@@ -400,11 +682,10 @@ private fun MediaCarouselCard(
     onAddMedia: () -> Unit,
     onRemoveMedia: (String) -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(vertical = Dimens.itemGap),
@@ -559,6 +840,7 @@ private fun VerificationSummary(media: List<ComposerMediaUi>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrackSection(
     content: PostComposerUiState.Content,
@@ -569,11 +851,6 @@ private fun TrackSection(
             text = stringResource(R.string.composer_track_label),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.composer_track_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
@@ -621,3 +898,4 @@ private fun VerificationTag(check: ExifCheck) {
 }
 
 private const val MAX_MEDIA_ITEMS = 10
+private const val CLOSING_ANIMATION_HOLD_MILLIS = 680L

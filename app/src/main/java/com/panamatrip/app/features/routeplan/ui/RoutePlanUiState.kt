@@ -1,6 +1,7 @@
 package com.panamatrip.app.features.routeplan.ui
 
 import com.panamatrip.app.core.ui.UiError
+import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsPlan
 import com.panamatrip.app.domain.logistics.RoutePick
@@ -51,6 +52,7 @@ sealed interface RoutePlanUiState {
         val surchargeEnabled: Boolean,
         val departureWindow: DepartureWindow,
         val cashAlertsEnabled: Boolean,
+        val preferredCurrency: AppCurrency = AppCurrency.USD,
         val plan: LogisticsPlan,
         val savedPlans: List<SavedPlanUi>,
     ) : RoutePlanUiState

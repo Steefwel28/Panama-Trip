@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.panamatrip.app.domain.affinity.AffinityCodec
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.affinity.AffinityWeights
+import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
@@ -76,6 +77,8 @@ data class UserPreferences(
     val themeStyle: AppThemeStyle = AppThemeStyle.NEOMORPHISM,
     /** Idioma elegido por el usuario; ES y EN activos con respaldo hacia EN. */
     val appLanguage: AppLanguage = AppLanguage.SPANISH,
+    /** Moneda de referencia para mostrar conversión offline en Planificar. */
+    val preferredCurrency: AppCurrency = AppCurrency.USD,
     /** Última verificación de versiones; nulo = nunca se ha comprobado. */
     val updateInfo: UpdateInfo? = null,
     /** Versión del modal «Más tarde»: no vuelve a molestar para esa versión. */
@@ -133,6 +136,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
                 ?.let { runCatching { AppThemeStyle.valueOf(it) }.getOrNull() }
                 ?: AppThemeStyle.NEOMORPHISM,
             appLanguage = AppLanguage.fromStorage(prefs[KEY_APP_LANGUAGE]),
+            preferredCurrency = AppCurrency.fromStorage(prefs[KEY_PREFERRED_CURRENCY]),
             updateInfo = readUpdateInfo(prefs),
             dismissedUpdateVersion = prefs[KEY_DISMISSED_UPDATE],
         )
@@ -313,6 +317,10 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs -> prefs[KEY_APP_LANGUAGE] = language.name }
     }
 
+    suspend fun setPreferredCurrency(currency: AppCurrency) {
+        dataStore.edit { prefs -> prefs[KEY_PREFERRED_CURRENCY] = currency.name }
+    }
+
     /**
      * Aplica en una sola escritura atómica todos los ajustes editados en la
      * pantalla de Configuración. Cambiar a OLED nunca borra `themeStyle`.
@@ -321,6 +329,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         themeMode: ThemeMode,
         themeStyle: AppThemeStyle,
         appLanguage: AppLanguage,
+        preferredCurrency: AppCurrency = AppCurrency.USD,
         preferredVehicle: VehicleType?,
         preferredFuelType: FuelType?,
         cashAlertsEnabled: Boolean,
@@ -329,6 +338,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_THEME_MODE] = themeMode.name
             prefs[KEY_THEME_STYLE] = themeStyle.name
             prefs[KEY_APP_LANGUAGE] = appLanguage.name
+            prefs[KEY_PREFERRED_CURRENCY] = preferredCurrency.name
             if (preferredVehicle == null) {
                 prefs.remove(KEY_PREFERRED_VEHICLE)
             } else {
@@ -419,6 +429,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_THEME_STYLE = stringPreferencesKey("theme_style")
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
+        val KEY_PREFERRED_CURRENCY = stringPreferencesKey("preferred_currency")
         val KEY_UPDATE_LATEST = stringPreferencesKey("update_latest_version")
         val KEY_UPDATE_NOTES = stringPreferencesKey("update_notes")
         val KEY_UPDATE_URL = stringPreferencesKey("update_url")

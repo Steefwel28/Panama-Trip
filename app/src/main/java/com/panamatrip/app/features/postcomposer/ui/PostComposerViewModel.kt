@@ -16,6 +16,7 @@ import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.NewCommunityPost
 import com.panamatrip.app.domain.model.PostMediaItem
 import com.panamatrip.app.domain.model.PostMediaType
+import com.panamatrip.app.domain.model.TrackActivity
 import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.photo.ExifCheck
 import com.panamatrip.app.domain.photo.ExifLocationVerifier
@@ -68,12 +69,17 @@ class PostComposerViewModel(
 ) : ViewModel() {
 
     private val selectedDestinationId = MutableStateFlow<String?>(null)
+    private val title = MutableStateFlow("")
     private val caption = MutableStateFlow("")
+    /** Por defecto: Senderismo (TrackActivity.CAMINATA). */
+    private val activityType = MutableStateFlow(TrackActivity.CAMINATA)
+    private val difficulty = MutableStateFlow(PerceivedDifficulty.MODERATE)
     private val media = MutableStateFlow<List<ComposerMediaUi>>(emptyList())
     private val searchQuery = MutableStateFlow("")
     private val linkedTrackId = MutableStateFlow<String?>(null)
     private val userLocation = MutableStateFlow<GeoPoint?>(null)
     private val busy = MutableStateFlow(false)
+    private val savedSummary = MutableStateFlow<SavedActivitySummary?>(null)
     private val retryTrigger = MutableStateFlow(0)
 
     private val noticeChannel = MutableSharedFlow<UiNotice>(
@@ -88,15 +94,37 @@ class PostComposerViewModel(
     )
     val events: SharedFlow<PostComposerEvent> = eventChannel.asSharedFlow()
 
+    private val draftFlow = combine(
+        title,
+        caption,
+        activityType,
+        difficulty,
+        savedSummary,
+    ) { draftTitle, draftCaption, activity, diff, summary ->
+        DraftDetails(
+            title = draftTitle,
+            caption = draftCaption,
+            activityType = activity,
+            difficulty = diff,
+            savedSummary = summary,
+        )
+    }
+
     val state: StateFlow<PostComposerUiState> = retryTrigger.flatMapLatest {
         combine(
             destinationRepository.observeDestinations(),
             trackRepository.observeTracks(),
             selectedDestinationId,
-            caption,
+            draftFlow,
             media,
         ) { destinations, tracks, destinationId, draft, selectedMedia ->
-            Bundle(destinations, tracks, destinationId, draft, selectedMedia)
+            Bundle(
+                destinations = destinations,
+                tracks = tracks,
+                destinationId = destinationId,
+                draft = draft,
+                media = selectedMedia,
+            )
         }
             .combine(searchQuery) { bundle, query -> bundle.copy(query = query) }
             .combine(linkedTrackId) { bundle, trackId -> bundle.copy(trackId = trackId) }
@@ -122,7 +150,15 @@ class PostComposerViewModel(
                         .firstOrNull { it.id == requestedTrackId }
                 }.getOrNull()
                 linkedTrackId.value = requestedTrackId
-                // Sin ventana del track no se adivina: se abre el compositor vacío.
+                if (track != null) {
+                    activityType.value = track.activity
+                    if (!track.destinationId.isNullOrBlank()) {
+                        selectedDestinationId.value = track.destinationId
+                    }
+                    if (!track.destinationName.isNullOrBlank() && title.value.isBlank()) {
+                        title.value = track.destinationName
+                    }
+                }
                 val startedAt = track?.startedAtEpochMillis ?: return@launch
                 val finishedAt = track.finishedAtEpochMillis.takeIf { it > startedAt } ?: clock()
                 val captured = runCatching { recentMediaSource(startedAt, finishedAt) }
@@ -144,15 +180,41 @@ class PostComposerViewModel(
         }
     }
 
+    fun updateTitle(value: String) {
+        title.value = value.take(MAX_TITLE_LENGTH)
+    }
+
     fun updateCaption(value: String) {
         caption.value = value.take(MAX_CAPTION_LENGTH)
+    }
+
+    /** Inserta o completa una mención `@` limpia dentro de la descripción. */
+    fun insertMention(handle: String) {
+        val normalized = if (handle.startsWith("@")) handle else "@$handle"
+        val current = caption.value
+        val activeAtIndex = current.lastIndexOf('@')
+        val updated = if (activeAtIndex >= 0 && !current.substring(activeAtIndex).contains(' ')) {
+            current.substring(0, activeAtIndex) + "$normalized "
+        } else if (current.isEmpty() || current.endsWith(' ') || current.endsWith('\n')) {
+            "$current$normalized "
+        } else {
+            "$current $normalized "
+        }
+        caption.value = updated.take(MAX_CAPTION_LENGTH)
+    }
+
+    fun selectActivityType(activity: TrackActivity) {
+        activityType.value = activity
+    }
+
+    fun selectDifficulty(level: PerceivedDifficulty) {
+        difficulty.value = level
     }
 
     fun updateSearch(value: String) {
         searchQuery.value = value
     }
 
-    /** Añade fotos y videos; cada uno se copia al almacenamiento interno. */
     fun addMedia(uris: List<Uri>) {
         if (uris.isEmpty()) return
         if (!busy.compareAndSet(expect = false, update = true)) return
@@ -180,12 +242,11 @@ class PostComposerViewModel(
         media.update { items -> items.filterNot { it.id == id } }
     }
 
-    /** Máximo una ruta: elegir otra reemplaza la anterior; repetir la quita. */
     fun selectTrack(trackId: String) {
         linkedTrackId.value = if (linkedTrackId.value == trackId) null else trackId
     }
 
-    fun publish() {
+    fun publish(activityTagLabel: String? = null) {
         val content = state.value as? PostComposerUiState.Content ?: return
         val destination = content.selectedDestination ?: return
         if (!content.canPublish || busy.value) return
@@ -199,12 +260,19 @@ class PostComposerViewModel(
             val capturedAt = firstPhoto?.capturedAtEpochMillis
             val visit = Instant.ofEpochMilli(capturedAt ?: clock())
                 .atZone(ZoneId.systemDefault())
+            val cleanTitle = content.title.trim()
+            val cleanCaption = content.caption.trim()
+            val composedBody = when {
+                cleanTitle.isNotEmpty() && cleanCaption.isNotEmpty() -> "$cleanTitle\n$cleanCaption"
+                cleanTitle.isNotEmpty() -> cleanTitle
+                else -> cleanCaption
+            }
             val newPost = NewCommunityPost(
                 destinationId = destination.id,
                 authorName = authorName,
                 authorRole = authorRole,
                 authorInitials = authorInitials,
-                caption = content.caption,
+                caption = composedBody,
                 imageUrl = content.media.first().fileUri,
                 visitedYear = visit.year,
                 visitedMonth = visit.monthValue,
@@ -226,12 +294,29 @@ class PostComposerViewModel(
                     )
                 },
                 trackId = content.linkedTrackId,
+                activityTag = activityTagLabel?.takeIf { it.isNotBlank() },
             )
             runCatching { communityRepository.publishPost(newPost) }
-                .onSuccess { eventChannel.tryEmit(PostComposerEvent.PUBLISHED) }
+                .onSuccess {
+                    savedSummary.value = SavedActivitySummary(
+                        title = cleanTitle.ifBlank { destination.name },
+                        description = cleanCaption,
+                        destinationName = destination.name,
+                        activityType = content.activityType,
+                        difficulty = content.difficulty,
+                        mediaCount = content.media.size,
+                        hasLinkedTrack = content.linkedTrackId != null,
+                    )
+                }
                 .onFailure { noticeChannel.tryEmit(UiNotice.ACTION_FAILED) }
             busy.value = false
         }
+    }
+
+    /** Cierra el resumen post-guardado y notifica a la navegación para volver al feed. */
+    fun finishAfterSummary() {
+        savedSummary.value = null
+        eventChannel.tryEmit(PostComposerEvent.PUBLISHED)
     }
 
     fun retry() {
@@ -278,9 +363,33 @@ class PostComposerViewModel(
         destination?.let { ExifLocationVerifier.verify(metadata, it.attraction) }
             ?: ExifCheck(ExifVerification.NO_GPS)
 
+    private fun buildMentionSuggestions(
+        captionText: String,
+        selectedDestination: Destination?,
+    ): List<String> {
+        val base = buildList {
+            selectedDestination?.let { dest ->
+                val slug = dest.id.replace("-", "")
+                add("@$slug")
+            }
+            add("@panamatrip")
+            add("@calobre")
+            add("@senderismo")
+            add("@conpasofirme")
+        }.distinct()
+
+        val lastAt = captionText.lastIndexOf('@')
+        if (lastAt < 0) return base.take(4)
+        val token = captionText.substring(lastAt)
+        if (token.contains(' ') || token.contains('\n')) return base.take(4)
+        val filtered = base.filter { it.startsWith(token, ignoreCase = true) }
+        return if (filtered.isNotEmpty()) filtered else base.take(4)
+    }
+
     private fun toUiState(bundle: Bundle): PostComposerUiState {
         if (bundle.destinations.isEmpty()) return PostComposerUiState.Empty
         val selected = bundle.destinations.firstOrNull { it.id == bundle.destinationId }
+            ?: bundle.destinations.firstOrNull()
         val query = bundle.query.trim()
         val visibleDestinations = if (query.isEmpty()) {
             bundle.destinations
@@ -316,21 +425,34 @@ class PostComposerViewModel(
         return PostComposerUiState.Content(
             destinations = visibleDestinations,
             selectedDestination = selected,
-            caption = bundle.caption,
+            title = bundle.draft.title,
+            caption = bundle.draft.caption,
+            activityType = bundle.draft.activityType,
+            difficulty = bundle.draft.difficulty,
+            mentionSuggestions = buildMentionSuggestions(bundle.draft.caption, selected),
             media = bundle.media,
             searchQuery = bundle.query,
             nearby = nearby,
             tracks = tracks,
             linkedTrackId = bundle.trackId,
             isBusy = bundle.isBusy,
+            savedSummary = bundle.draft.savedSummary,
         )
     }
+
+    private data class DraftDetails(
+        val title: String,
+        val caption: String,
+        val activityType: TrackActivity,
+        val difficulty: PerceivedDifficulty,
+        val savedSummary: SavedActivitySummary?,
+    )
 
     private data class Bundle(
         val destinations: List<Destination>,
         val tracks: List<com.panamatrip.app.domain.model.RecordedTrack>,
         val destinationId: String?,
-        val caption: String,
+        val draft: DraftDetails,
         val media: List<ComposerMediaUi>,
         val query: String = "",
         val trackId: String? = null,
@@ -341,6 +463,7 @@ class PostComposerViewModel(
     companion object {
         private const val STOP_TIMEOUT_MILLIS = 5_000L
         private const val NOTICE_BUFFER = 4
+        private const val MAX_TITLE_LENGTH = 90
         private const val MAX_CAPTION_LENGTH = 600
         private const val MAX_MEDIA_ITEMS = 10
         private const val MAX_TRACK_OPTIONS = 20

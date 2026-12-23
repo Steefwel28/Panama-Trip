@@ -364,7 +364,10 @@ private fun RoutePlanContent(
         }
 
         item(key = "fuel") {
-            FuelCard(plan = content.plan)
+            FuelCard(
+                plan = content.plan,
+                currency = content.preferredCurrency,
+            )
         }
 
         item(key = "fuel_note") {
@@ -392,6 +395,7 @@ private fun RoutePlanContent(
             TollSection(
                 plan = content.plan,
                 showCashAlert = content.cashAlertsEnabled,
+                currency = content.preferredCurrency,
             )
         }
 
@@ -427,6 +431,7 @@ private fun RoutePlanContent(
         item(key = "saved") {
             SavedPlansSection(
                 savedPlans = content.savedPlans,
+                currency = content.preferredCurrency,
                 onSavePlan = onSavePlan,
             )
         }

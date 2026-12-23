@@ -345,8 +345,8 @@
     <string name="route_recorder_action">Abrir grabador</string>
 
     <!-- Compositor de publicaciones -->
-    <string name="composer_eyebrow">COMUNIDAD</string>
-    <string name="composer_title">Nueva publicación</string>
+    <string name="composer_eyebrow">ACTIVIDAD</string>
+    <string name="composer_title">Guardar actividad</string>
     <string name="composer_intro">Elige una foto original de tu galería. Leemos su GPS y fecha EXIF para verificar la visita sin bloquear las pruebas desde el emulador.</string>
     <string name="composer_destination_label">Destino visitado</string>
     <string name="composer_photo_label">Foto de la expedición</string>
@@ -354,9 +354,9 @@
     <string name="composer_photo_pick">Elegir foto</string>
     <string name="composer_photo_change">Cambiar foto</string>
     <string name="composer_photo_selected">Foto seleccionada para la publicación</string>
-    <string name="composer_caption_label">Cuéntanos de la ruta</string>
-    <string name="composer_caption_placeholder">Qué viste, cómo estaba la vía, qué llevar…</string>
-    <string name="composer_publish">Publicar en la comunidad</string>
+    <string name="composer_caption_label">Descripción (usa @ para mencionar)</string>
+    <string name="composer_caption_placeholder">Cómo estuvo el sendero, clima o menciona con @…</string>
+    <string name="composer_publish">Guardar actividad</string>
     <string name="composer_publish_hint">La insignia «Foto verificada en sitio» aparece cuando las coordenadas EXIF caen a menos de 5 km del atractivo. Sin metadatos, la publicación sigue disponible sin verificación.</string>
     <string name="composer_distance_to_destination">A %1$s del atractivo</string>
     <string name="composer_exif_date">Capturada el %1$s</string>
@@ -493,7 +493,7 @@
     <string name="video_close">Cerrar video</string>
 
     <!-- Splash -->
-    <string name="splash_tagline">Panamá a puro pulmón</string>
+    <string name="splash_tagline">Con paso firme</string>
 
     <!-- Onboarding / cuenta local -->
     <string name="onboarding_eyebrow">BIENVENIDO A CASA</string>
@@ -778,7 +778,7 @@
     <!-- Tipo de recorrido del grabador: se elige antes de iniciar. -->
     <string name="recorder_activity_title">Tipo de recorrido</string>
     <string name="recorder_activity_primary_badge">Principal</string>
-    <string name="recorder_activity_caminata">Caminata</string>
+    <string name="recorder_activity_caminata">Senderismo</string>
     <string name="recorder_activity_bicicleta">Bicicleta</string>
     <string name="recorder_activity_vehiculo_4x4">Vehículo 4x4</string>
     <string name="recorder_activity_kayak">Kayak</string>
@@ -850,4 +850,40 @@
     <string name="cubitt_hr_range_value">%1$d–%2$d ppm</string>
     <string name="cubitt_calories_value">%1$d kcal</string>
     <string name="cubitt_power_value">%1$d W</string>
+
+    <!-- v0.12.2-alpha: Moneda, conversión offline, grabación en segundo plano, feed y splash -->
+    <string name="track_pois_title">Puntos clave del recorrido</string>
+    <string name="saved_track_open_map">Ver mapa y detalle</string>
+    <string name="settings_currency_title">Moneda</string>
+    <string name="settings_currency_summary">%1$s · %2$s</string>
+    <string name="settings_currency_offline_note">Los costos base se muestran siempre en USD (Panamá). Las conversiones usan tasas referenciales sin conexión.</string>
+    <string name="settings_currency_base_tag">Base</string>
+    <string name="settings_review_item_currency">· Moneda: %1$s</string>
+    <string name="currency_usd">USD / PAB (Dólar / Balboa)</string>
+    <string name="currency_eur">EUR (Euro)</string>
+    <string name="currency_brl">BRL (Real brasileño)</string>
+    <string name="currency_cad">CAD (Dólar canadiense)</string>
+    <string name="currency_mxn">MXN (Peso mexicano)</string>
+    <string name="currency_cop">COP (Peso colombiano)</string>
+    <string name="currency_gbp">GBP (Libra esterlina)</string>
+    <string name="route_cost_usd_base">%1$s USD</string>
+    <string name="route_currency_conversion_offline">≈ %1$s %2$s · tasa referencial sin conexión</string>
+    <string name="route_total_trip_cost">Total estimado (combustible + peajes)</string>
+    <string name="recorder_banner_active">Grabando recorrido en segundo plano</string>
+    <string name="recorder_banner_paused">Recorrido pausado en segundo plano</string>
+    <string name="recorder_banner_return">Ver mapa</string>
+    <string name="feed_route_trace_label">MAPA Y TRAZO</string>
+    <string name="feed_route_trace_open">Ver ruta</string>
+    <string name="composer_activity_title_label">Título</string>
+    <string name="composer_activity_title_placeholder">Ej. Amanecer en La Silampa</string>
+    <string name="composer_activity_type_label">Tipo de actividad</string>
+    <string name="composer_difficulty_label">Dificultad percibida</string>
+    <string name="composer_difficulty_easy">Fácil</string>
+    <string name="composer_difficulty_moderate">Moderada</string>
+    <string name="composer_difficulty_challenging">Exigente</string>
+    <string name="composer_difficulty_epic">Épica</string>
+    <string name="composer_saving_done_title">Actividad guardada</string>
+    <string name="composer_summary_heading">Resumen de actividad</string>
+    <string name="composer_summary_continue">Listo</string>
+    <string name="splash_brand_title">Panamá Trip</string>
 </resources>

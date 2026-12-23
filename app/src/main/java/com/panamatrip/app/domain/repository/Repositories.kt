@@ -152,12 +152,14 @@ interface PreferencesRepository {
     suspend fun setThemeMode(mode: com.panamatrip.app.core.datastore.ThemeMode) = Unit
     suspend fun setThemeStyle(style: com.panamatrip.app.domain.theme.AppThemeStyle) = Unit
     suspend fun setAppLanguage(language: com.panamatrip.app.domain.i18n.AppLanguage) = Unit
+    suspend fun setPreferredCurrency(currency: com.panamatrip.app.domain.currency.AppCurrency) = Unit
 
     /** Aplica en una sola escritura atómica los cambios pendientes de Ajustes. */
     suspend fun applySettings(
         themeMode: com.panamatrip.app.core.datastore.ThemeMode,
         themeStyle: com.panamatrip.app.domain.theme.AppThemeStyle,
         appLanguage: com.panamatrip.app.domain.i18n.AppLanguage,
+        preferredCurrency: com.panamatrip.app.domain.currency.AppCurrency = com.panamatrip.app.domain.currency.AppCurrency.USD,
         preferredVehicle: VehicleType?,
         preferredFuelType: FuelType?,
         cashAlertsEnabled: Boolean,

@@ -5,7 +5,7 @@ plugins {
 }
 
 /** Versión única de la app: build.gradle, APK y etiqueta siempre alineados. */
-val APP_VERSION = "0.12.1-alpha"
+val APP_VERSION = "0.12.2-alpha"
 
 android {
     namespace = "com.panamatrip.app"
@@ -15,7 +15,7 @@ android {
         applicationId = "com.panamatrip.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
+        versionCode = 15
         versionName = APP_VERSION
     }
 

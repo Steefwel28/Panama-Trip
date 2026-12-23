@@ -57,24 +57,46 @@ class CuratedTrailAndCubittTest {
     }
 
     @Test
-    fun `CubittMetrics resuelve ritmo promedio y conserva telemetria del reloj`() {
+    fun `CubittMetrics resuelve ritmo promedio y conserva telemetria exacta de ida y regreso`() {
         val outbound = CuratedTrailCatalog.laSilampaOutbound
-        val recorded = outbound.toRecordedTrack()
-        val resolved = CubittMetrics.resolve(
-            track = recorded,
-            points = recorded.points,
+        val recordedOut = outbound.toRecordedTrack()
+        val resolvedOut = CubittMetrics.resolve(
+            track = recordedOut,
+            points = recordedOut.points,
             override = outbound.cubittMetrics,
         )
 
-        assertEquals(3_200, resolved.distanceMeters)
-        assertEquals(703, resolved.maxElevationMeters)
-        assertEquals(136, resolved.averageHeartRateBpm)
-        assertEquals(96, resolved.minHeartRateBpm)
-        assertEquals(168, resolved.maxHeartRateBpm)
-        assertEquals(3_320, resolved.steps)
-        assertEquals(482, resolved.caloriesKcal)
-        assertEquals(214, resolved.averagePowerWatts)
-        assertEquals("25:02", CubittMetrics.formatPace(resolved.averagePaceSecPerKm!!))
-        assertTrue(resolved.hasWatchTelemetry)
+        assertEquals(3_200, resolvedOut.distanceMeters)
+        assertEquals(4_806_000L, resolvedOut.durationMillis)
+        assertEquals(703, resolvedOut.maxElevationMeters)
+        assertEquals(511, resolvedOut.elevationGainMeters)
+        assertEquals(121, resolvedOut.averageHeartRateBpm)
+        assertEquals(74, resolvedOut.minHeartRateBpm)
+        assertEquals(170, resolvedOut.maxHeartRateBpm)
+        assertEquals(6_183, resolvedOut.steps)
+        assertEquals(598, resolvedOut.caloriesKcal)
+        assertEquals(88, resolvedOut.averagePowerWatts)
+        assertEquals("24'58\"", CubittMetrics.formatPace(resolvedOut.averagePaceSecPerKm!!))
+        assertTrue(resolvedOut.hasWatchTelemetry)
+
+        val ret = CuratedTrailCatalog.laSilampaReturn
+        val recordedRet = ret.toRecordedTrack()
+        val resolvedRet = CubittMetrics.resolve(
+            track = recordedRet,
+            points = recordedRet.points,
+            override = ret.cubittMetrics,
+        )
+
+        assertEquals(2_940, resolvedRet.distanceMeters)
+        assertEquals(4_254_000L, resolvedRet.durationMillis)
+        assertEquals(692, resolvedRet.maxElevationMeters)
+        assertEquals(496, resolvedRet.elevationGainMeters)
+        assertEquals(151, resolvedRet.averageHeartRateBpm)
+        assertEquals(81, resolvedRet.minHeartRateBpm)
+        assertEquals(187, resolvedRet.maxHeartRateBpm)
+        assertEquals(5_826, resolvedRet.steps)
+        assertEquals(624, resolvedRet.caloriesKcal)
+        assertEquals(79, resolvedRet.averagePowerWatts)
+        assertEquals("24'05\"", CubittMetrics.formatPace(resolvedRet.averagePaceSecPerKm!!))
     }
 }

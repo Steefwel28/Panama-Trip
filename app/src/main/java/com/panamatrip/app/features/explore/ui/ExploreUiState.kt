@@ -2,12 +2,15 @@ package com.panamatrip.app.features.explore.ui
 
 import com.panamatrip.app.core.ui.UiError
 import com.panamatrip.app.domain.model.CommunityPost
+import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.PostComment
 
 data class FeedPostUi(
     val post: CommunityPost,
     val affinity: Float,
     val distanceMeters: Int,
+    /** Trazo de la ruta asociada (curada o destino) mostrado debajo de las fotos. */
+    val trackPath: List<GeoPoint> = emptyList(),
 )
 
 data class CollectionOptionUi(

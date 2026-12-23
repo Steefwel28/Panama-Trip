@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -62,10 +64,15 @@ import androidx.navigation.navOptions
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
+import com.panamatrip.app.core.designsystem.labels.distanceLabel
+import com.panamatrip.app.core.designsystem.labels.durationLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.model.RecorderStatus
 import com.panamatrip.app.features.destinationdetail.ui.DestinationDetailRoute
 import com.panamatrip.app.features.directory.ui.DirectoryRoute
 import com.panamatrip.app.features.explore.ui.ExploreRoute
@@ -77,6 +84,7 @@ import com.panamatrip.app.features.routeplan.ui.RoutePlanRoute
 import com.panamatrip.app.features.saved.ui.SavedRoute
 import com.panamatrip.app.features.search.ui.SearchRoute
 import com.panamatrip.app.features.settings.ui.SettingsRoute
+import com.panamatrip.app.features.trackrecorder.service.RecorderSession
 import com.panamatrip.app.features.trackrecorder.ui.TrackRecorderRoute
 import com.panamatrip.app.features.update.ui.UpdateGateState
 import com.panamatrip.app.features.update.ui.UpdateGateOverlay
@@ -153,6 +161,11 @@ fun PanamaTripApp(container: AppContainer) {
     val updateGateVisible = updateState is UpdateGateState.Visible &&
         (updateState as UpdateGateState.Visible).showGate
 
+    // Sesión GPS global: sigue activa en segundo plano al cambiar entre pestañas.
+    val recorderSession by container.trackRecorderController.session.collectAsStateWithLifecycle()
+    val activeRecording = recorderSession as? RecorderSession.Active
+    val isInRecorder = currentRoute?.startsWith(Routes.TRACK_RECORDER_BASE) == true
+
     Box(modifier = Modifier.fillMaxSize()) {
         // Desenfoque nativo solo sobre el contenido subyacente (API 31+);
         // en API 26–30 el blur es no-op y el scrim del modal hace el trabajo.
@@ -166,11 +179,27 @@ fun PanamaTripApp(container: AppContainer) {
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
-                    if (isTopLevel) {
-                        PanamaBottomBar(
-                            currentRoute = currentRoute,
-                            onNavigate = { route -> navController.navigateToTab(route) },
-                        )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (activeRecording != null && !isInRecorder) {
+                            ActiveRecordingBanner(
+                                session = activeRecording,
+                                onOpenRecorder = {
+                                    navController.navigate(Routes.trackRecorder(activeRecording.destinationId)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Dimens.cardPadding, vertical = 6.dp)
+                                    .then(if (!isTopLevel) Modifier.navigationBarsPadding() else Modifier),
+                            )
+                        }
+                        if (isTopLevel) {
+                            PanamaBottomBar(
+                                currentRoute = currentRoute,
+                                onNavigate = { route -> navController.navigateToTab(route) },
+                            )
+                        }
                     }
                 },
             ) { innerPadding ->
@@ -362,6 +391,65 @@ fun PanamaTripApp(container: AppContainer) {
             UpdateGateOverlay(
                 state = updateState,
                 onDismiss = updateViewModel::dismissUpdate,
+            )
+        }
+    }
+}
+
+/**
+ * Barra viva persistente mientras se graba un track y el usuario navega
+ * por otras pestañas: muestra cronómetro, distancia y abre el grabador en un toque.
+ */
+@Composable
+private fun ActiveRecordingBanner(
+    session: RecorderSession.Active,
+    onOpenRecorder: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberPanamaHaptics()
+    val recording = session.status == RecorderStatus.RECORDING
+    ThemeAwareCard(
+        onClick = {
+            haptics.segment()
+            onOpenRecorder()
+        },
+        modifier = modifier,
+        baseColor = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(Dimens.innerCorner),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = if (recording) Icons.Rounded.FiberManualRecord else Icons.Rounded.Pause,
+                contentDescription = null,
+                tint = if (recording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        if (recording) R.string.recorder_banner_active else R.string.recorder_banner_paused,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${durationLabel(session.snapshot.activeDurationMillis)} · ${distanceLabel(session.snapshot.distanceMeters)}",
+                    style = MetricType.Small,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = stringResource(R.string.recorder_banner_return),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

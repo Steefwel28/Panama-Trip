@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
@@ -87,8 +88,10 @@ import com.panamatrip.app.core.designsystem.labels.shortLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareDivider
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
@@ -101,6 +104,7 @@ import java.util.concurrent.TimeUnit
 private enum class SettingsSheet {
     APPEARANCE,
     LANGUAGE,
+    CURRENCY,
     ALERTS,
     PRIVACY,
 }
@@ -138,6 +142,7 @@ fun SettingsRoute(
         onSelectThemeMode = viewModel::selectThemeMode,
         onSelectThemeStyle = viewModel::selectThemeStyle,
         onSelectLanguage = viewModel::selectLanguage,
+        onSelectCurrency = viewModel::selectCurrency,
         onSetPreferredVehicle = viewModel::selectPreferredVehicle,
         onSetPreferredFuel = viewModel::selectPreferredFuelType,
         onSetCashAlerts = viewModel::setCashAlerts,
@@ -158,6 +163,7 @@ fun SettingsScreen(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemeStyle: (AppThemeStyle) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
+    onSelectCurrency: (AppCurrency) -> Unit,
     onSetPreferredVehicle: (VehicleType) -> Unit,
     onSetPreferredFuel: (FuelType) -> Unit,
     onSetCashAlerts: (Boolean) -> Unit,
@@ -193,6 +199,11 @@ fun SettingsScreen(
                 R.string.settings_language_summary,
                 state.appLanguage.nativeName,
                 state.appLanguage.codeLabel,
+            )
+            val currencySummary = stringResource(
+                R.string.settings_currency_summary,
+                currencyNameLabel(state.preferredCurrency),
+                state.preferredCurrency.referenceRateLabel(),
             )
             val vehicleLabel = (state.preferredVehicle ?: VehicleType.SUV).displayName()
             val fuelLabel = (state.preferredFuelType ?: FuelType.GASOLINE_95).shortLabel()
@@ -320,9 +331,8 @@ fun SettingsScreen(
                                     activeSheet = SettingsSheet.APPEARANCE
                                 },
                             )
-                            HorizontalDivider(
+                            ThemeAwareDivider(
                                 modifier = Modifier.padding(horizontal = Dimens.cardPadding),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                             )
                             SettingsGroupRow(
                                 icon = Icons.Rounded.Language,
@@ -331,6 +341,18 @@ fun SettingsScreen(
                                 onClick = {
                                     haptics.segment()
                                     activeSheet = SettingsSheet.LANGUAGE
+                                },
+                            )
+                            ThemeAwareDivider(
+                                modifier = Modifier.padding(horizontal = Dimens.cardPadding),
+                            )
+                            SettingsGroupRow(
+                                icon = Icons.Rounded.CurrencyExchange,
+                                title = stringResource(R.string.settings_currency_title),
+                                subtitle = currencySummary,
+                                onClick = {
+                                    haptics.segment()
+                                    activeSheet = SettingsSheet.CURRENCY
                                 },
                             )
                         }
@@ -421,6 +443,14 @@ fun SettingsScreen(
                     onSelect = { language ->
                         haptics.segment()
                         onSelectLanguage(language)
+                    },
+                    onDismiss = { activeSheet = null },
+                )
+                SettingsSheet.CURRENCY -> CurrencySheet(
+                    selected = state.preferredCurrency,
+                    onSelect = { currency ->
+                        haptics.segment()
+                        onSelectCurrency(currency)
                     },
                     onDismiss = { activeSheet = null },
                 )
@@ -1079,6 +1109,15 @@ private fun ReviewChangesDialog(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+                if (current.preferredCurrency != saved.preferredCurrency) {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_review_item_currency,
+                            currencyNameLabel(current.preferredCurrency),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 if (current.preferredVehicle != saved.preferredVehicle && current.preferredVehicle != null) {
                     Text(
                         text = stringResource(
@@ -1192,6 +1231,100 @@ private fun UpdateBlock(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CurrencySheet(
+    selected: AppCurrency,
+    onSelect: (AppCurrency) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = Dimens.cardPadding)
+                .padding(bottom = Dimens.sectionGap),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_currency_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.settings_currency_offline_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            AppCurrency.entries.forEach { currency ->
+                val active = selected == currency
+                ThemeAwareCard(
+                    onClick = { onSelect(currency) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(Dimens.innerCorner),
+                    baseColor = if (active) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.itemGap, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                    ) {
+                        RadioButton(
+                            selected = active,
+                            onClick = { onSelect(currency) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = currencyNameLabel(currency),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = currency.referenceRateLabel(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (currency.isBaseCurrency) {
+                            TonalTag(
+                                text = stringResource(R.string.settings_currency_base_tag),
+                                tone = Tone.Primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun currencyNameLabel(currency: AppCurrency): String = stringResource(
+    when (currency) {
+        AppCurrency.USD -> R.string.currency_usd
+        AppCurrency.EUR -> R.string.currency_eur
+        AppCurrency.BRL -> R.string.currency_brl
+        AppCurrency.CAD -> R.string.currency_cad
+        AppCurrency.MXN -> R.string.currency_mxn
+        AppCurrency.COP -> R.string.currency_cop
+        AppCurrency.GBP -> R.string.currency_gbp
+    },
+)
 
 @Composable
 private fun themeModeLabel(mode: ThemeMode): String = stringResource(

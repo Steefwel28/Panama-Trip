@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,17 +29,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalThemeStyleTokens
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.designsystem.theme.themeAwareChrome
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Acción principal de pantalla: una sola por vista. */
+/** Acción principal de pantalla: consciente del estilo global (OLED / Neo / Skeuo). */
 @Composable
 fun PrimaryActionButton(
     text: String,
@@ -47,13 +51,42 @@ fun PrimaryActionButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
 ) {
+    val tokens = LocalThemeStyleTokens.current
+    val shape = RoundedCornerShape(Dimens.innerCorner)
+    val baseColor = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    }
+    val styledModifier = if (enabled && tokens.activeStyle != null) {
+        modifier
+            .fillMaxWidth()
+            .height(Dimens.buttonHeight)
+            .themeAwareChrome(shape = shape, baseColor = baseColor, elevation = tokens.buttonElevation)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .height(Dimens.buttonHeight)
+    }
     Button(
         onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(Dimens.buttonHeight),
+        modifier = styledModifier,
         enabled = enabled,
-        shape = RoundedCornerShape(Dimens.innerCorner),
+        shape = shape,
+        colors = if (enabled && tokens.activeStyle != null) {
+            ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+        } else {
+            ButtonDefaults.buttonColors()
+        },
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 0.dp,
+            focusedElevation = 0.dp,
+            hoveredElevation = 0.dp,
+        ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -67,7 +100,7 @@ fun PrimaryActionButton(
     }
 }
 
-/** Acción secundaria, elevación tonal sin bordes. */
+/** Acción secundaria, consciente del estilo global (OLED / Neo / Skeuo). */
 @Composable
 fun SecondaryActionButton(
     text: String,
@@ -76,13 +109,38 @@ fun SecondaryActionButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
 ) {
+    val tokens = LocalThemeStyleTokens.current
+    val shape = RoundedCornerShape(Dimens.innerCorner)
+    val baseColor = MaterialTheme.colorScheme.secondaryContainer
+    val styledModifier = if (enabled && tokens.activeStyle != null) {
+        modifier
+            .fillMaxWidth()
+            .height(Dimens.buttonHeight)
+            .themeAwareChrome(shape = shape, baseColor = baseColor, elevation = tokens.chipElevation)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .height(Dimens.buttonHeight)
+    }
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(Dimens.buttonHeight),
+        modifier = styledModifier,
         enabled = enabled,
-        shape = RoundedCornerShape(Dimens.innerCorner),
+        shape = shape,
+        colors = if (enabled && tokens.activeStyle != null) {
+            ButtonDefaults.filledTonalButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        } else {
+            ButtonDefaults.filledTonalButtonColors()
+        },
+        elevation = ButtonDefaults.filledTonalButtonElevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 0.dp,
+            focusedElevation = 0.dp,
+            hoveredElevation = 0.dp,
+        ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

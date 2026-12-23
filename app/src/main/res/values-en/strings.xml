@@ -359,7 +359,7 @@
     <string name="recorder_map_recenter">Recenter map</string>
     <string name="recorder_activity_title">Activity type</string>
     <string name="recorder_activity_primary_badge">Primary</string>
-    <string name="recorder_activity_caminata">Hike</string>
+    <string name="recorder_activity_caminata">Hiking</string>
     <string name="recorder_activity_bicicleta">Cycling</string>
     <string name="recorder_activity_vehiculo_4x4">4x4 Vehicle</string>
     <string name="recorder_activity_kayak">Kayak</string>
@@ -443,8 +443,8 @@
     <string name="cubitt_power_value">%1$d W</string>
 
     <!-- Post composer -->
-    <string name="composer_eyebrow">COMMUNITY</string>
-    <string name="composer_title">New post</string>
+    <string name="composer_eyebrow">ACTIVITY</string>
+    <string name="composer_title">Save activity</string>
     <string name="composer_intro">Pick an original photo from your gallery. We read EXIF GPS and date to verify your visit.</string>
     <string name="composer_destination_label">Visited destination</string>
     <string name="composer_photo_label">Expedition photo</string>
@@ -452,9 +452,9 @@
     <string name="composer_photo_pick">Choose photo</string>
     <string name="composer_photo_change">Change photo</string>
     <string name="composer_photo_selected">Selected photo for post</string>
-    <string name="composer_caption_label">Tell us about the trail</string>
-    <string name="composer_caption_placeholder">What you saw, road condition, what to pack…</string>
-    <string name="composer_publish">Publish to community</string>
+    <string name="composer_caption_label">Description (use @ to mention)</string>
+    <string name="composer_caption_placeholder">How was the trail, weather, or mention with @…</string>
+    <string name="composer_publish">Save activity</string>
     <string name="composer_publish_hint">The “Verified on-site photo” badge appears when EXIF coordinates fall within 5 km of the attraction.</string>
     <string name="composer_distance_to_destination">%1$s from attraction</string>
     <string name="composer_exif_date">Captured on %1$s</string>
@@ -755,7 +755,7 @@
     <string name="video_play">Play video</string>
     <string name="video_pause">Pause video</string>
     <string name="video_close">Close video</string>
-    <string name="splash_tagline">Panama on foot</string>
+    <string name="splash_tagline">Con paso firme</string>
     <string name="splash_skip_hint">Tap to skip intro</string>
     <string name="onboarding_eyebrow">WELCOME HOME</string>
     <string name="onboarding_title">Your trail log starts here</string>
@@ -780,4 +780,40 @@
     <string name="onboarding_privacy_view_policy">Read Privacy Policy</string>
     <string name="onboarding_privacy_view_terms">Read Terms of Use</string>
     <string name="onboarding_error_privacy">Please accept the policy and terms to continue.</string>
+
+    <!-- v0.12.2-alpha: Currency, offline conversion, background recording, feed & holiday splash -->
+    <string name="track_pois_title">Key trail waypoints</string>
+    <string name="saved_track_open_map">Open map and details</string>
+    <string name="settings_currency_title">Currency</string>
+    <string name="settings_currency_summary">%1$s · %2$s</string>
+    <string name="settings_currency_offline_note">Base costs are always shown in USD (Panama). Conversions use offline reference rates.</string>
+    <string name="settings_currency_base_tag">Base</string>
+    <string name="settings_review_item_currency">· Currency: %1$s</string>
+    <string name="currency_usd">USD / PAB (US Dollar / Balboa)</string>
+    <string name="currency_eur">EUR (Euro)</string>
+    <string name="currency_brl">BRL (Brazilian Real)</string>
+    <string name="currency_cad">CAD (Canadian Dollar)</string>
+    <string name="currency_mxn">MXN (Mexican Peso)</string>
+    <string name="currency_cop">COP (Colombian Peso)</string>
+    <string name="currency_gbp">GBP (British Pound)</string>
+    <string name="route_cost_usd_base">%1$s USD</string>
+    <string name="route_currency_conversion_offline">≈ %1$s %2$s · offline reference rate</string>
+    <string name="route_total_trip_cost">Estimated total (fuel + tolls)</string>
+    <string name="recorder_banner_active">Recording track in background</string>
+    <string name="recorder_banner_paused">Track paused in background</string>
+    <string name="recorder_banner_return">Open map</string>
+    <string name="feed_route_trace_label">MAP &amp; TRACE</string>
+    <string name="feed_route_trace_open">View route</string>
+    <string name="composer_activity_title_label">Title</string>
+    <string name="composer_activity_title_placeholder">e.g. Sunrise at La Silampa</string>
+    <string name="composer_activity_type_label">Activity type</string>
+    <string name="composer_difficulty_label">Perceived difficulty</string>
+    <string name="composer_difficulty_easy">Easy</string>
+    <string name="composer_difficulty_moderate">Moderate</string>
+    <string name="composer_difficulty_challenging">Challenging</string>
+    <string name="composer_difficulty_epic">Epic</string>
+    <string name="composer_saving_done_title">Activity saved</string>
+    <string name="composer_summary_heading">Activity summary</string>
+    <string name="composer_summary_continue">Done</string>
+    <string name="splash_brand_title">Panamá Trip</string>
 </resources>

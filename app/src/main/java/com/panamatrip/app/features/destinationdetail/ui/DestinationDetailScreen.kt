@@ -89,6 +89,7 @@ import com.panamatrip.app.core.intents.MapIntents
 import com.panamatrip.app.core.intents.WhatsAppIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
+import com.panamatrip.app.data.track.AssetGpxTrackLoader
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.Destination
@@ -145,6 +146,7 @@ fun DestinationDetailRoute(
         state = state,
         referenceRoutes = referenceRoutes,
         drawState = drawState,
+        gpxTrackLoader = container.gpxTrackLoader,
         onBack = onBack,
         onRetry = viewModel::retry,
         onWaze = { destination ->
@@ -196,6 +198,7 @@ fun DestinationDetailScreen(
     state: DestinationDetailUiState,
     referenceRoutes: List<ReferenceRoute> = emptyList(),
     drawState: ReferenceDrawState = ReferenceDrawState.Idle,
+    gpxTrackLoader: AssetGpxTrackLoader? = null,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onWaze: (Destination) -> Unit,
@@ -222,12 +225,26 @@ fun DestinationDetailScreen(
     }
 
     val contentState = state as? DestinationDetailUiState.Content
-    val curatedTracks = remember(contentState?.destination?.id) {
-        contentState?.destination?.id?.let(CuratedTrailCatalog::tracksFor).orEmpty()
+    val destinationId = contentState?.destination?.id
+    var loadedTracks by remember(destinationId) {
+        mutableStateOf(destinationId?.let(CuratedTrailCatalog::tracksFor).orEmpty())
     }
-    val trailPois = remember(contentState?.destination?.id) {
-        contentState?.destination?.id?.let(CuratedTrailCatalog::poisFor).orEmpty()
+    var loadedPois by remember(destinationId) {
+        mutableStateOf(destinationId?.let(CuratedTrailCatalog::poisFor).orEmpty())
     }
+    var loadedTerrainTags by remember(destinationId) {
+        mutableStateOf(destinationId?.let(CuratedTrailCatalog::terrainTagsFor).orEmpty())
+    }
+    LaunchedEffect(destinationId, gpxTrackLoader) {
+        val id = destinationId ?: return@LaunchedEffect
+        val loader = gpxTrackLoader ?: return@LaunchedEffect
+        val loaded = runCatching { loader.loadForDestination(id) }.getOrNull() ?: return@LaunchedEffect
+        if (loaded.tracks.isNotEmpty()) loadedTracks = loaded.tracks
+        if (loaded.pois.isNotEmpty()) loadedPois = loaded.pois
+        if (loaded.terrainTags.isNotEmpty()) loadedTerrainTags = loaded.terrainTags
+    }
+    val curatedTracks = loadedTracks
+    val trailPois = loadedPois
 
     // `movableContentOf` mueve la misma instancia de `MapView` entre el slot
     // compacto y pantalla completa sin reiniciar MapLibre ni perder el trazo.
@@ -353,12 +370,14 @@ fun DestinationDetailScreen(
         )
     }
     selectedCuratedTrack?.let { curated ->
-        val recorded = remember(curated.id) { curated.toRecordedTrack() }
-        val pointsFlow = remember(curated.id) { flowOf(recorded.points) }
+        val recorded = remember(curated.id, curated.points.size) { curated.toRecordedTrack() }
+        val pointsFlow = remember(curated.id, curated.points.size) { flowOf(recorded.points) }
         TrackDetailSheet(
             track = recorded,
             pointsFlow = pointsFlow,
             cubittMetrics = curated.cubittMetrics,
+            pois = trailPois,
+            terrainTags = loadedTerrainTags,
             onDismiss = { selectedCuratedTrack = null },
         )
     }

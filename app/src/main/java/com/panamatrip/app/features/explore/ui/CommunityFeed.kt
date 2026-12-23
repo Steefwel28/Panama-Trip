@@ -1,6 +1,7 @@
 package com.panamatrip.app.features.explore.ui
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,10 +36,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmptyState
@@ -47,20 +57,28 @@ import com.panamatrip.app.core.designsystem.component.MetricItem
 import com.panamatrip.app.core.designsystem.component.OverlayTag
 import com.panamatrip.app.core.designsystem.component.SocialAction
 import com.panamatrip.app.core.designsystem.component.TonalImage
+import com.panamatrip.app.core.designsystem.component.TonalTag
+import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.commentsLabel
 import com.panamatrip.app.core.designsystem.labels.distanceFromYouLabel
+import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.likesLabel
 import com.panamatrip.app.core.designsystem.labels.monthYearLabel
 import com.panamatrip.app.core.designsystem.labels.walkLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.Destination
+import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.PostMediaType
+import kotlin.math.cos
+import kotlin.math.min
 
 @Composable
 fun CommunityFeed(
@@ -206,8 +224,25 @@ private fun CommunityPostCard(
             modifier = Modifier.padding(horizontal = Dimens.overlayPadding, vertical = Dimens.itemGap),
             verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
         ) {
+            // Orden estricto en Inicio: primero las fotos arriba, luego el mapa/trazo.
+            if (item.trackPath.size >= 2) {
+                FeedRouteTraceCard(
+                    destinationName = destination.name,
+                    path = item.trackPath,
+                    walkDistanceMeters = post.walkDistanceMeters,
+                    elevationGainMeters = destination.elevationGainMeters,
+                    onClick = {
+                        haptics.segment()
+                        onOpenPost(post.id)
+                    },
+                )
+            }
+            val mentionColor = MaterialTheme.colorScheme.primary
+            val annotatedCaption = remember(post.caption, mentionColor) {
+                buildMentionAnnotatedString(post.caption, mentionColor)
+            }
             Text(
-                text = post.caption,
+                text = annotatedCaption,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = CAPTION_MAX_LINES,
@@ -420,6 +455,133 @@ private fun PlanRouteButton(onClick: () -> Unit) {
             text = stringResource(R.string.action_plan_route),
             style = MaterialTheme.typography.labelMedium,
         )
+    }
+}
+
+/**
+ * Vista compacta de mapa/trazo debajo de las fotos en el feed de Inicio:
+ * muestra el trazo real de la ruta con inicio, fin, distancia y desnivel.
+ */
+@Composable
+private fun FeedRouteTraceCard(
+    destinationName: String,
+    path: List<GeoPoint>,
+    walkDistanceMeters: Int,
+    elevationGainMeters: Int,
+    onClick: () -> Unit,
+) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    val routeColor = MaterialTheme.colorScheme.primary
+    val startColor = Color(0xFF2E7D32)
+    val endColor = MaterialTheme.colorScheme.tertiary
+
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.innerCorner),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .size(width = 88.dp, height = 56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                val stepX = size.width / 4f
+                val stepY = size.height / 3f
+                for (i in 1..3) {
+                    drawLine(gridColor, Offset(stepX * i, 0f), Offset(stepX * i, size.height), 1f)
+                }
+                for (j in 1..2) {
+                    drawLine(gridColor, Offset(0f, stepY * j), Offset(size.width, stepY * j), 1f)
+                }
+                val pts = projectFeedTrace(path, size.width, size.height)
+                if (pts.size >= 2) {
+                    val line = Path().apply {
+                        moveTo(pts.first().x, pts.first().y)
+                        pts.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    drawPath(
+                        path = line,
+                        color = routeColor,
+                        style = Stroke(width = 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                    drawCircle(color = startColor, radius = 5f, center = pts.first())
+                    drawCircle(color = endColor, radius = 5f, center = pts.last())
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.feed_route_trace_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                Text(
+                    text = destinationName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${distanceLabel(walkDistanceMeters)} · ${elevationLabel(elevationGainMeters)}",
+                    style = MetricType.Small,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TonalTag(
+                text = stringResource(R.string.feed_route_trace_open),
+                tone = Tone.Primary,
+            )
+        }
+    }
+}
+
+private fun projectFeedTrace(path: List<GeoPoint>, width: Float, height: Float): List<Offset> {
+    val minLat = path.minOf { it.latitude }
+    val maxLat = path.maxOf { it.latitude }
+    val minLng = path.minOf { it.longitude }
+    val maxLng = path.maxOf { it.longitude }
+    val meanLat = (minLat + maxLat) / 2.0
+    val lngScale = cos(Math.toRadians(meanLat)).coerceAtLeast(0.2)
+    val spanX = ((maxLng - minLng) * lngScale).coerceAtLeast(0.0004)
+    val spanY = (maxLat - minLat).coerceAtLeast(0.0004)
+    val pad = min(width, height) * 0.16f
+    val scale = min((width - pad * 2f) / spanX.toFloat(), (height - pad * 2f) / spanY.toFloat())
+    val midLng = (minLng + maxLng) / 2.0
+    val midLat = (minLat + maxLat) / 2.0
+    return path.map { pt ->
+        Offset(
+            x = width / 2f + ((pt.longitude - midLng) * lngScale * scale).toFloat(),
+            y = height / 2f - ((pt.latitude - midLat) * scale).toFloat(),
+        )
+    }
+}
+
+private fun buildMentionAnnotatedString(text: String, mentionColor: Color) = buildAnnotatedString {
+    val regex = Regex("@[\\p{L}0-9_.-]+")
+    var cursor = 0
+    for (match in regex.findAll(text)) {
+        if (match.range.first > cursor) {
+            append(text.substring(cursor, match.range.first))
+        }
+        withStyle(SpanStyle(color = mentionColor, fontWeight = FontWeight.SemiBold)) {
+            append(match.value)
+        }
+        cursor = match.range.last + 1
+    }
+    if (cursor < text.length) {
+        append(text.substring(cursor))
     }
 }
 

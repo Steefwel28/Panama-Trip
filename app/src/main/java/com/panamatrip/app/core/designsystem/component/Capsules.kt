@@ -28,6 +28,8 @@ import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.semanticTone
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalThemeStyleTokens
+import com.panamatrip.app.core.designsystem.theme.themeAwareChrome
 import com.panamatrip.app.domain.model.TerrainStatus
 import com.panamatrip.app.core.designsystem.theme.MetricType
 
@@ -47,10 +49,17 @@ fun MetricCapsule(
     items: List<MetricItem>,
     modifier: Modifier = Modifier,
 ) {
+    val tokens = LocalThemeStyleTokens.current
+    val shape = RoundedCornerShape(Dimens.innerCorner)
+    val baseColor = MaterialTheme.colorScheme.surfaceContainerHigh
     Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(Dimens.innerCorner),
+        modifier = if (tokens.activeStyle != null) {
+            modifier.themeAwareChrome(shape = shape, baseColor = baseColor, elevation = tokens.chipElevation)
+        } else {
+            modifier
+        },
+        color = if (tokens.activeStyle != null) Color.Transparent else baseColor,
+        shape = shape,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         FlowRow(
@@ -101,7 +110,7 @@ private fun MetricCell(item: MetricItem) {
     }
 }
 
-/** Etiqueta compacta con tono tonal de marca (sin bordes). */
+/** Etiqueta compacta con tono tonal de marca y acabado consciente del tema global. */
 @Composable
 fun TonalTag(
     text: String,
@@ -109,11 +118,18 @@ fun TonalTag(
     tone: Tone = Tone.Primary,
     style: TextStyle = MaterialTheme.typography.labelSmall,
 ) {
+    val tokens = LocalThemeStyleTokens.current
+    val shape = RoundedCornerShape(50)
+    val baseColor = tone.containerColor()
     Surface(
-        modifier = modifier,
-        color = tone.containerColor(),
+        modifier = if (tokens.activeStyle != null) {
+            modifier.themeAwareChrome(shape = shape, baseColor = baseColor, elevation = tokens.chipElevation)
+        } else {
+            modifier
+        },
+        color = if (tokens.activeStyle != null) Color.Transparent else baseColor,
         contentColor = tone.contentColor(),
-        shape = RoundedCornerShape(50),
+        shape = shape,
     ) {
         Text(
             text = text,
