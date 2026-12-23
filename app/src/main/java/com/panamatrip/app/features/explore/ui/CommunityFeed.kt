@@ -73,9 +73,11 @@ import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
+import com.panamatrip.app.core.database.seed.SeedCatalog
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.PostMediaItem
 import com.panamatrip.app.domain.model.PostMediaType
 import kotlin.math.cos
 import kotlin.math.min
@@ -180,6 +182,9 @@ private fun CommunityPostCard(
                 verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
             ) {
                 OverlayTag(text = distanceFromYouLabel(item.distanceMeters))
+                if (SeedCatalog.isSeedPostId(post.id)) {
+                    OverlayTag(text = stringResource(R.string.post_seed_badge))
+                }
                 post.activityTag?.let { tag -> OverlayTag(text = tag) }
                 if (post.photoVerified) {
                     OverlayTag(text = stringResource(R.string.post_verified_on_site))
@@ -292,9 +297,29 @@ private fun CommunityPostCard(
 }
 
 /**
+ * Lista efectiva de medios de una publicación: usa `post.media` si existe y,
+ * para publicaciones legacy o semilla editoriales, sintetiza su portada para
+ * que siempre sea tocable y navegable en el visor a pantalla completa.
+ */
+fun CommunityPost.effectiveMediaItems(): List<PostMediaItem> = when {
+    media.isNotEmpty() -> media
+    imageUrl.isNotBlank() -> listOf(
+        PostMediaItem(
+            id = "cover-$id",
+            uri = imageUrl,
+            mimeType = "image/*",
+            type = PostMediaType.PHOTO,
+            width = 1200,
+            height = 1500,
+        ),
+    )
+    else -> emptyList()
+}
+
+/**
  * Carrusel de media de una publicación: fotos y videos en un HorizontalPager
- * con contador "n/total". Los videos abren visor por [onVideoOpen]; las fotos
- * invocan [onPhotoClick] si el llamador navega al detalle.
+ * con proporción coherente (sin aplastar verticales ni panorámicas) y contador
+ * "n/total". Los videos usan Media3 ExoPlayer real en `AndroidView`.
  */
 @Composable
 fun PostMediaCarousel(
@@ -302,68 +327,107 @@ fun PostMediaCarousel(
     modifier: Modifier = Modifier,
     seed: String = post.id,
     aspect: Float? = null,
+    inlineVideoPlayback: Boolean = false,
     onVideoOpen: (String) -> Unit = {},
     onPhotoClick: (() -> Unit)? = null,
+    onMediaClick: ((Int) -> Unit)? = null,
 ) {
-    val media = post.media
+    val media = remember(post.id, post.media, post.imageUrl) { post.effectiveMediaItems() }
     if (media.isEmpty()) {
-        // Post legacy sin carrusel persistido: la portada heredada vale.
+        val tapAction: (() -> Unit)? = when {
+            onMediaClick != null -> ({ onMediaClick(0) })
+            onPhotoClick != null -> onPhotoClick
+            else -> null
+        }
         TonalImage(
             imageUrl = post.imageUrl,
             contentDescription = null,
             seed = seed,
-            modifier = modifier.aspectRatio(aspect ?: 1f),
+            modifier = modifier
+                .aspectRatio(aspect ?: DEFAULT_PORTRAIT_ASPECT)
+                .then(if (tapAction != null) Modifier.clickable(onClick = tapAction) else Modifier),
         )
         return
     }
     val pagerState = rememberPagerState(pageCount = { media.size })
-    val current = media[pagerState.currentPage]
-    val resolvedAspect = aspect ?: when {
-        current.type == PostMediaType.VIDEO -> 3f / 4f
-        current.width <= 0 || current.height <= 0 -> 1f
-        current.width >= current.height -> 1f
-        else -> 3f / 4f
-    }
+    val current = media[pagerState.currentPage.coerceIn(0, media.lastIndex)]
+    val resolvedAspect = aspect ?: resolveMediaAspectRatio(current)
 
     Box(modifier = modifier.aspectRatio(resolvedAspect)) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             val item = media[page]
+            val isActivePage = pagerState.currentPage == page
             if (item.type == PostMediaType.VIDEO) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable { onVideoOpen(item.uri) },
-                    contentAlignment = Alignment.Center,
-                ) {
+                if (inlineVideoPlayback) {
+                    ExoVideoPlayer(
+                        uri = item.uri,
+                        isActivePage = isActivePage,
+                        autoPlay = false,
+                        showController = true,
+                        onOpenFullscreen = {
+                            if (onMediaClick != null) {
+                                onMediaClick(page)
+                            } else {
+                                onVideoOpen(item.uri)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
-                            .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                            .fillMaxSize()
+                            .background(Color.Black),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = PanamaIcons.Play,
-                            contentDescription = stringResource(R.string.video_play),
-                            modifier = Modifier.size(32.dp),
-                            tint = Color.White,
+                        ExoVideoPlayer(
+                            uri = item.uri,
+                            isActivePage = false,
+                            autoPlay = false,
+                            showController = false,
+                            modifier = Modifier.fillMaxSize(),
                         )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable {
+                                    if (onMediaClick != null) {
+                                        onMediaClick(page)
+                                    } else {
+                                        onVideoOpen(item.uri)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .background(Color.Black.copy(alpha = 0.52f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = PanamaIcons.Play,
+                                    contentDescription = stringResource(R.string.video_play),
+                                    modifier = Modifier.size(32.dp),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
                     }
                 }
             } else {
+                val tapAction: (() -> Unit)? = when {
+                    onMediaClick != null -> ({ onMediaClick(page) })
+                    onPhotoClick != null -> onPhotoClick
+                    else -> null
+                }
                 TonalImage(
                     imageUrl = item.uri,
                     contentDescription = null,
                     seed = "$seed-$page",
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(
-                            if (onPhotoClick != null) {
-                                Modifier.clickable { onPhotoClick() }
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .then(if (tapAction != null) Modifier.clickable(onClick = tapAction) else Modifier),
                 )
             }
         }
@@ -376,6 +440,18 @@ fun PostMediaCarousel(
             )
         }
     }
+}
+
+internal fun resolveMediaAspectRatio(item: PostMediaItem): Float = when {
+    item.type == PostMediaType.VIDEO ->
+        if (item.width > 0 && item.height > 0) {
+            item.aspectRatio.coerceIn(MIN_VIDEO_ASPECT, MAX_MEDIA_ASPECT)
+        } else {
+            VIDEO_FALLBACK_ASPECT
+        }
+    item.width > 0 && item.height > 0 ->
+        item.aspectRatio.coerceIn(MIN_PHOTO_ASPECT, MAX_MEDIA_ASPECT)
+    else -> DEFAULT_PORTRAIT_ASPECT
 }
 
 /**
@@ -586,3 +662,8 @@ private fun buildMentionAnnotatedString(text: String, mentionColor: Color) = bui
 }
 
 private const val CAPTION_MAX_LINES = 4
+private const val DEFAULT_PORTRAIT_ASPECT = 4f / 5f
+private const val VIDEO_FALLBACK_ASPECT = 3f / 4f
+private const val MIN_PHOTO_ASPECT = 0.75f
+private const val MIN_VIDEO_ASPECT = 0.65f
+private const val MAX_MEDIA_ASPECT = 1.5f

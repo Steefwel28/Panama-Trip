@@ -36,4 +36,12 @@ class VersionComparatorTest {
         assertFalse(VersionComparator.isNewer("0.7.0.1", "0.7"))
         assertFalse(VersionComparator.isNewer("0.7", "0.7.0"))
     }
+
+    @Test
+    fun `compara cortes alpha consecutivos limpiando v y sufijos`() {
+        assertTrue(VersionComparator.isNewer("v0.12.3-alpha", "0.12.2-alpha"))
+        assertTrue(VersionComparator.isNewer("0.12.2-alpha", "v0.12.1-alpha"))
+        assertFalse(VersionComparator.isNewer("v0.12.3-alpha", "0.12.3-alpha"))
+        assertFalse(VersionComparator.isNewer("0.12.1-alpha", "0.12.3-alpha"))
+    }
 }

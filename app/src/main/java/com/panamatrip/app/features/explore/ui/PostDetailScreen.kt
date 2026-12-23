@@ -47,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
+import com.panamatrip.app.core.database.seed.SeedCatalog
 import com.panamatrip.app.core.designsystem.component.ErrorState
+import com.panamatrip.app.core.designsystem.component.InfoNotice
 import com.panamatrip.app.core.designsystem.component.MetricCapsule
 import com.panamatrip.app.core.designsystem.component.MetricItem
 import com.panamatrip.app.core.designsystem.component.OverlayTag
@@ -149,32 +151,46 @@ private fun PostDetailContent(
     val post = content.post
     val destination = post.destination
     val haptics = rememberPanamaHaptics()
+    val isSeedPost = remember(post.id) { SeedCatalog.isSeedPostId(post.id) }
+    val effectiveMedia = remember(post.id, post.media, post.imageUrl) { post.effectiveMediaItems() }
+    val readOnly = content.guestMode || isSeedPost
     var draft by rememberSaveable { mutableStateOf("") }
     var terrainName by rememberSaveable { mutableStateOf<String?>(null) }
     val terrain = terrainName?.let { runCatching { TerrainStatus.valueOf(it) }.getOrNull() }
-    var heroVideoUri by remember { mutableStateOf<String?>(null) }
+    var fullscreenMediaIndex by remember { mutableStateOf<Int?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
     ) {
-        // Héroe a sangre con botón volver; el autor se lee claro al abrir.
+        // Héroe a sangre con proporción coherente (sin aplastar) y toque para abrir visor completo.
         item(key = "hero") {
             Box(modifier = Modifier.fillMaxWidth()) {
                 PostMediaCarousel(
                     post = post,
                     seed = post.id,
-                    aspect = POST_HERO_ASPECT,
-                    onVideoOpen = { uri -> heroVideoUri = uri },
+                    aspect = null,
+                    inlineVideoPlayback = true,
+                    onMediaClick = { index ->
+                        haptics.segment()
+                        fullscreenMediaIndex = index
+                    },
+                    onVideoOpen = { uri ->
+                        haptics.segment()
+                        val idx = effectiveMedia.indexOfFirst { it.uri == uri }.coerceAtLeast(0)
+                        fullscreenMediaIndex = idx
+                    },
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0f to Color.Black.copy(alpha = 0.45f),
-                                    0.4f to Color.Transparent,
+                                    0f to Color.Black.copy(alpha = 0.48f),
+                                    1f to Color.Transparent,
                                 ),
                             ),
                         ),
@@ -192,6 +208,23 @@ private fun PostDetailContent(
                         tint = Color.White,
                     )
                 }
+                if (effectiveMedia.isNotEmpty() && effectiveMedia.first().type != com.panamatrip.app.domain.model.PostMediaType.VIDEO) {
+                    OverlayTag(
+                        text = stringResource(R.string.post_media_tap_zoom),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(12.dp),
+                    )
+                }
+            }
+        }
+
+        if (isSeedPost) {
+            item(key = "seed-readonly-notice") {
+                InfoNotice(
+                    text = stringResource(R.string.post_seed_readonly_notice),
+                    modifier = Modifier.padding(horizontal = Dimens.cardPadding),
+                )
             }
         }
 
@@ -219,7 +252,10 @@ private fun PostDetailContent(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     OverlayTag(text = monthYearLabel(post.visitedMonth, post.visitedYear))
-                    if (post.photoVerified) {
+                    if (isSeedPost) {
+                        Spacer(modifier = Modifier.height(Dimens.tightGap))
+                        OverlayTag(text = stringResource(R.string.post_seed_readonly_tag))
+                    } else if (post.photoVerified) {
                         Spacer(modifier = Modifier.height(Dimens.tightGap))
                         OverlayTag(text = stringResource(R.string.post_verified_on_site))
                     }
@@ -324,8 +360,8 @@ private fun PostDetailContent(
                 },
                 label = likesLabel(post.likeCount),
                 selected = post.isLiked,
-                // Invitado = solo lectura: el corazón se ve apagado.
-                enabled = !content.guestMode,
+                // Invitado o publicación semilla = solo lectura.
+                enabled = !readOnly,
             )
         }
 
@@ -342,8 +378,8 @@ private fun PostDetailContent(
             Column(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
                 CommentList(
                     comments = content.comments,
-                    onToggleLike = onToggleCommentLike.takeIf { !content.guestMode },
-                    likesEnabled = !content.guestMode,
+                    onToggleLike = onToggleCommentLike.takeIf { !readOnly },
+                    likesEnabled = !readOnly,
                 )
             }
         }
@@ -356,7 +392,13 @@ private fun PostDetailContent(
                     .padding(horizontal = Dimens.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
             ) {
-                if (content.guestMode) {
+                if (isSeedPost) {
+                    Text(
+                        text = stringResource(R.string.post_seed_readonly_notice),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (content.guestMode) {
                     // Invitado = solo lectura: sin chips ni composer, un
                     // aviso sereno debajo de los comentarios existentes.
                     Text(
@@ -419,9 +461,12 @@ private fun PostDetailContent(
         }
     }
 
-    heroVideoUri?.let { uri ->
-        PostVideoViewer(uri = uri, onDismiss = { heroVideoUri = null })
+    fullscreenMediaIndex?.let { index ->
+        PostMediaFullscreenDialog(
+            items = effectiveMedia,
+            initialIndex = index,
+            title = destination.name,
+            onDismiss = { fullscreenMediaIndex = null },
+        )
     }
 }
-
-private const val POST_HERO_ASPECT = 4f / 3f

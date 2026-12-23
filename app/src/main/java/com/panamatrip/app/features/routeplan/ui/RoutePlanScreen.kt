@@ -58,6 +58,7 @@ import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.logistics.FuelType
+import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.model.Destination
 
 @Composable
@@ -131,7 +132,8 @@ fun RoutePlanRoute(
         },
         onSelectFuel = viewModel::selectFuel,
         onSetSurcharge = viewModel::setSurcharge,
-        onSelectDeparture = viewModel::selectDeparture,
+        onSelectScheduleMode = viewModel::selectScheduleMode,
+        onSelectScheduleTime = viewModel::selectScheduleTime,
         onSelectOrigin = onSelectOrigin,
         onSavePlan = viewModel::saveCurrentPlan,
         onOpenRecorder = onOpenRecorder,
@@ -150,7 +152,8 @@ fun RoutePlanScreen(
     onGoogleMaps: (Destination) -> Unit,
     onSelectFuel: (FuelType) -> Unit,
     onSetSurcharge: (Boolean) -> Unit,
-    onSelectDeparture: (DepartureWindow) -> Unit,
+    onSelectScheduleMode: (ScheduleTimeMode) -> Unit,
+    onSelectScheduleTime: (Int, Int) -> Unit,
     onSelectOrigin: (OriginMode) -> Unit,
     onSavePlan: () -> Unit,
     onOpenRecorder: (String?) -> Unit,
@@ -191,7 +194,8 @@ fun RoutePlanScreen(
                     onExplore = onExplore,
                     onSelectFuel = onSelectFuel,
                     onSetSurcharge = onSetSurcharge,
-                    onSelectDeparture = onSelectDeparture,
+                    onSelectScheduleMode = onSelectScheduleMode,
+                    onSelectScheduleTime = onSelectScheduleTime,
                     onSelectOrigin = onSelectOrigin,
                     onSavePlan = onSavePlan,
                     onOpenRecorder = { onOpenRecorder(state.destination.id) },
@@ -263,7 +267,8 @@ private fun RoutePlanContent(
     onExplore: () -> Unit,
     onSelectFuel: (FuelType) -> Unit,
     onSetSurcharge: (Boolean) -> Unit,
-    onSelectDeparture: (DepartureWindow) -> Unit,
+    onSelectScheduleMode: (ScheduleTimeMode) -> Unit,
+    onSelectScheduleTime: (Int, Int) -> Unit,
     onSelectOrigin: (OriginMode) -> Unit,
     onSavePlan: () -> Unit,
     onOpenRecorder: () -> Unit,
@@ -359,7 +364,8 @@ private fun RoutePlanContent(
                 content = content,
                 onSelectFuel = onSelectFuel,
                 onSetSurcharge = onSetSurcharge,
-                onSelectDeparture = onSelectDeparture,
+                onSelectScheduleMode = onSelectScheduleMode,
+                onSelectScheduleTime = onSelectScheduleTime,
             )
         }
 

@@ -39,6 +39,7 @@ data class UpdateInfo(
     val htmlUrl: String,
     val checkedAtEpochMillis: Long,
     val checkSucceeded: Boolean,
+    val apkUrl: String? = null,
 ) {
     companion object {
         const val RELEASES_URL = "https://github.com/Steefwel28/Panama-Trip/releases"
@@ -363,6 +364,11 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
                 prefs[KEY_UPDATE_NOTES] = info.notes
             }
             prefs[KEY_UPDATE_URL] = info.htmlUrl
+            if (info.apkUrl.isNullOrBlank()) {
+                prefs.remove(KEY_UPDATE_APK_URL)
+            } else {
+                prefs[KEY_UPDATE_APK_URL] = info.apkUrl
+            }
             prefs[KEY_UPDATE_CHECKED_AT] = info.checkedAtEpochMillis
             prefs[KEY_UPDATE_SUCCEEDED] = info.checkSucceeded
         }
@@ -389,6 +395,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             htmlUrl = prefs[KEY_UPDATE_URL] ?: UpdateInfo.RELEASES_URL,
             checkedAtEpochMillis = prefs[KEY_UPDATE_CHECKED_AT] ?: 0L,
             checkSucceeded = prefs[KEY_UPDATE_SUCCEEDED] ?: false,
+            apkUrl = prefs[KEY_UPDATE_APK_URL],
         )
     }
 
@@ -433,6 +440,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_UPDATE_LATEST = stringPreferencesKey("update_latest_version")
         val KEY_UPDATE_NOTES = stringPreferencesKey("update_notes")
         val KEY_UPDATE_URL = stringPreferencesKey("update_url")
+        val KEY_UPDATE_APK_URL = stringPreferencesKey("update_apk_url")
         val KEY_UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
         val KEY_UPDATE_SUCCEEDED = booleanPreferencesKey("update_check_succeeded")
         val KEY_DISMISSED_UPDATE = stringPreferencesKey("dismissed_update_version")

@@ -9,4 +9,10 @@ data class RemoteRelease(
     val name: String?,
     val notes: String?,
     val htmlUrl: String,
-)
+    /** Enlace directo al primer `.apk` adjunto en el release, si existe. */
+    val apkUrl: String? = null,
+    val isPrerelease: Boolean = false,
+) {
+    /** URL preferida para instalar: APK directo o página del release como respaldo. */
+    val downloadUrl: String get() = apkUrl?.takeIf { it.isNotBlank() } ?: htmlUrl
+}

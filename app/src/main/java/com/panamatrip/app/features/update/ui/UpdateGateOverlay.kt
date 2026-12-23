@@ -133,10 +133,10 @@ fun UpdateGateOverlay(
                         Button(
                             onClick = {
                                 haptics.confirm()
-                                // El release público lleva el APK adjunto.
+                                // Abre descarga directa del APK si está adjunto, o el release en GitHub.
                                 runCatching {
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(gate.htmlUrl)),
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(gate.downloadUrl)),
                                     )
                                 }
                             },

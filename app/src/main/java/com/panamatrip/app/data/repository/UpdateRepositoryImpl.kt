@@ -45,18 +45,26 @@ class UpdateRepositoryImpl(
                         htmlUrl = result.release.htmlUrl,
                         checkedAtEpochMillis = clock(),
                         checkSucceeded = true,
+                        apkUrl = result.release.apkUrl,
                     ),
                 )
                 UpdateCheckOutcome.CHECK_COMPLETED
             }
             ReleaseFetchResult.NoNetwork -> UpdateCheckOutcome.NO_NETWORK
+            ReleaseFetchResult.Timeout -> UpdateCheckOutcome.TIMEOUT
             ReleaseFetchResult.RateLimited -> {
                 preferencesStore.recordFailedUpdateCheck(clock())
                 UpdateCheckOutcome.RATE_LIMITED
             }
-            ReleaseFetchResult.NotFound,
-            ReleaseFetchResult.Error,
-            -> {
+            ReleaseFetchResult.NotFound -> {
+                preferencesStore.recordFailedUpdateCheck(clock())
+                UpdateCheckOutcome.NOT_FOUND
+            }
+            is ReleaseFetchResult.ApiError -> {
+                preferencesStore.recordFailedUpdateCheck(clock())
+                UpdateCheckOutcome.API_ERROR
+            }
+            ReleaseFetchResult.Error -> {
                 preferencesStore.recordFailedUpdateCheck(clock())
                 UpdateCheckOutcome.CHECK_FAILED
             }
@@ -77,6 +85,7 @@ class UpdateRepositoryImpl(
                 htmlUrl = info.htmlUrl,
                 checkedAtEpochMillis = info.checkedAtEpochMillis,
                 dismissed = dismissedUpdateVersion == info.latestVersion,
+                apkUrl = info.apkUrl,
             )
             else -> UpdateStatus.UpToDate(
                 version = info.latestVersion,

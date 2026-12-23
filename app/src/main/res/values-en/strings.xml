@@ -816,4 +816,78 @@
     <string name="composer_summary_heading">Activity summary</string>
     <string name="composer_summary_continue">Done</string>
     <string name="splash_brand_title">Panamá Trip</string>
+
+    <!-- v0.12.3-alpha: Media3 viewer, GitHub Releases, My Route clock & Health Connect -->
+    <string name="post_media_tap_zoom">Tap to expand</string>
+    <string name="post_media_fullscreen_open">Open fullscreen</string>
+    <string name="post_media_video_error">Unable to play this video from its current location.</string>
+    <string name="post_seed_badge">Editorial sample</string>
+    <string name="post_seed_readonly_notice">Editorial sample post (read-only). Tap the photo to view fullscreen, open the destination card, or plan your route.</string>
+    <string name="post_seed_readonly_tag">Read-only</string>
+
+    <string name="settings_update_checking">Checking GitHub releases…</string>
+    <string name="settings_update_up_to_date_detail">You are up to date (v%1$s).</string>
+    <string name="settings_update_download_apk">Download APK</string>
+    <string name="settings_update_open_release">View release on GitHub</string>
+    <string name="settings_update_notice_timeout">Connection timed out while checking GitHub. Please try again.</string>
+    <string name="settings_update_notice_not_found">No published releases were found in the repository.</string>
+    <string name="settings_update_notice_api_error">GitHub returned an API error. Try again later.</string>
+
+    <string name="route_schedule_mode_departure">Departure time</string>
+    <string name="route_schedule_mode_arrival">Arrival time</string>
+    <string name="route_schedule_pick_action">Change time</string>
+    <string name="route_schedule_summary">Leave: %1$s → Arrive: ~%2$s</string>
+    <string name="route_schedule_drive_tag">~%1$s drive</string>
+    <string name="route_schedule_previous_day">Requires leaving the night before</string>
+    <string name="route_schedule_stops_title">Recommended stops in this window</string>
+    <string name="route_schedule_stops_empty">No food stops open in this window; bring water and light snacks.</string>
+    <string name="route_time_picker_title_departure">Pick departure time</string>
+    <string name="route_time_picker_title_arrival">Pick arrival time</string>
+    <string name="route_time_picker_switch_keyboard">Type time with keyboard</string>
+    <string name="route_time_picker_switch_dial">Pick with clock dial</string>
+    <string name="route_time_picker_confirm">Confirm</string>
+
+    <string name="settings_section_health">Health &amp; sensors</string>
+    <string name="settings_health_title">Health Connect &amp; wearables</string>
+    <string name="settings_health_summary_connected">Health Connect active · deduplicated with phone sensors</string>
+    <string name="settings_health_summary_pending">Connect Pixel Watch / Wear OS or use phone GPS + Cubitt backup</string>
+    <string name="settings_health_summary_unavailable">No Health Connect · using phone GPS/sensors and Cubitt backup</string>
+    <string name="health_sheet_title">Health, watches &amp; sensors</string>
+    <string name="health_sheet_subtitle">Unified Health Connect reading (Pixel Watch / Wear OS and compatible apps) with time-window deduplication against phone sensors.</string>
+    <string name="health_status_connected">Health Connect connected</string>
+    <string name="health_status_permissions_needed">Health Connect permissions pending</string>
+    <string name="health_status_update_required">Update Health Connect to sync your watch</string>
+    <string name="health_status_not_installed">Health Connect not installed (clean fallback to phone sensors)</string>
+    <string name="health_status_not_supported">Health Connect unsupported on this device (using phone sensors)</string>
+    <string name="health_action_grant">Connect Health Connect</string>
+    <string name="health_action_sync">Sync last 24h</string>
+    <string name="health_action_install">Open Health Connect</string>
+    <string name="health_syncing">Syncing telemetry…</string>
+    <string name="health_source_watch">Primary source: Watch (Health Connect)</string>
+    <string name="health_source_hc_phone">Primary source: Health Connect</string>
+    <string name="health_source_phone">Primary source: Phone GPS &amp; sensors</string>
+    <string name="health_source_cubitt">Primary source: Cubitt Aura Pro 2 backup</string>
+    <string name="health_dedup_badge">Deduplicated · %1$d overlaps avoided</string>
+    <string name="health_sessions_count">%1$d sessions detected</string>
+    <string name="health_cubitt_title">Cubitt Aura Pro 2 &amp; closed watches backup</string>
+    <string name="health_cubitt_body">If your watch does not sync with Health Connect, you can keep manual metrics and screenshots inside any recorded track, while falling back cleanly to phone GPS and pedometer without double counting.</string>
+    <string name="health_sync_done">Telemetry synced without double counting.</string>
+    <string name="health_sync_fallback">No watch data; using phone GPS and sensors.</string>
+    <string name="health_recorder_watch_ready">Health Connect ready · deduplicated</string>
+    <string name="health_recorder_phone_fallback">Phone GPS · Cubitt backup available</string>
+
+    <string name="cubitt_backup_action">Cubitt / Manual backup</string>
+    <string name="cubitt_backup_title">Cubitt Aura Pro 2 backup</string>
+    <string name="cubitt_backup_subtitle">Record manual watch metrics or attach a screenshot for this track.</string>
+    <string name="cubitt_backup_steps_hint">Steps</string>
+    <string name="cubitt_backup_calories_hint">Calories (kcal)</string>
+    <string name="cubitt_backup_hr_avg_hint">Avg BPM</string>
+    <string name="cubitt_backup_hr_min_hint">Min BPM</string>
+    <string name="cubitt_backup_hr_max_hint">Max BPM</string>
+    <string name="cubitt_backup_power_hint">Avg power (W)</string>
+    <string name="cubitt_backup_attach_capture">Attach screenshot</string>
+    <string name="cubitt_backup_change_capture">Change screenshot</string>
+    <string name="cubitt_backup_capture_label">Attached Cubitt capture (tap to zoom)</string>
+    <string name="cubitt_backup_save">Save backup</string>
+    <string name="cubitt_backup_saved">Cubitt backup saved offline.</string>
 </resources>

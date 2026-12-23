@@ -886,4 +886,78 @@
     <string name="composer_summary_heading">Resumen de actividad</string>
     <string name="composer_summary_continue">Listo</string>
     <string name="splash_brand_title">Panamá Trip</string>
+
+    <!-- v0.12.3-alpha: Visor multimedia Media3, GitHub Releases, Reloj Mi Ruta y Health Connect -->
+    <string name="post_media_tap_zoom">Toca para ampliar</string>
+    <string name="post_media_fullscreen_open">Abrir en pantalla completa</string>
+    <string name="post_media_video_error">No se pudo reproducir este video desde su ubicación actual.</string>
+    <string name="post_seed_badge">Ejemplo editorial</string>
+    <string name="post_seed_readonly_notice">Publicación editorial de ejemplo (solo lectura). Toca la foto para ampliarla, abre la ficha del destino o planifica tu ruta.</string>
+    <string name="post_seed_readonly_tag">Solo lectura</string>
+
+    <string name="settings_update_checking">Buscando actualizaciones en GitHub…</string>
+    <string name="settings_update_up_to_date_detail">Estás al día (v%1$s).</string>
+    <string name="settings_update_download_apk">Descargar APK</string>
+    <string name="settings_update_open_release">Ver release en GitHub</string>
+    <string name="settings_update_notice_timeout">Tiempo de espera agotado al consultar GitHub. Intenta de nuevo.</string>
+    <string name="settings_update_notice_not_found">No se encontraron releases publicados en el repositorio.</string>
+    <string name="settings_update_notice_api_error">GitHub devolvió un error de API. Intenta más tarde.</string>
+
+    <string name="route_schedule_mode_departure">Hora de salida</string>
+    <string name="route_schedule_mode_arrival">Hora de llegada</string>
+    <string name="route_schedule_pick_action">Cambiar hora</string>
+    <string name="route_schedule_summary">Sales: %1$s → Llegas: ~%2$s</string>
+    <string name="route_schedule_drive_tag">~%1$s de vía</string>
+    <string name="route_schedule_previous_day">Requiere salir la noche anterior</string>
+    <string name="route_schedule_stops_title">Paradas recomendadas en este lapso</string>
+    <string name="route_schedule_stops_empty">Sin paradas gastronómicas abiertas en este tramo; lleva agua y refrigerio ligero.</string>
+    <string name="route_time_picker_title_departure">Elige hora de salida</string>
+    <string name="route_time_picker_title_arrival">Elige hora de llegada</string>
+    <string name="route_time_picker_switch_keyboard">Escribir hora con teclado</string>
+    <string name="route_time_picker_switch_dial">Elegir con reloj circular</string>
+    <string name="route_time_picker_confirm">Confirmar</string>
+
+    <string name="settings_section_health">Salud y sensores</string>
+    <string name="settings_health_title">Health Connect y relojes</string>
+    <string name="settings_health_summary_connected">Health Connect activo · deduplicado con sensores del teléfono</string>
+    <string name="settings_health_summary_pending">Conecta Pixel Watch / Wear OS o usa GPS del teléfono + respaldo Cubitt</string>
+    <string name="settings_health_summary_unavailable">Sin Health Connect · usando GPS/sensores del teléfono y respaldo Cubitt</string>
+    <string name="health_sheet_title">Salud, relojes y sensores</string>
+    <string name="health_sheet_subtitle">Lectura unificada por Health Connect (Pixel Watch / Wear OS y apps compatibles) con deduplicación por ventana de tiempo frente al teléfono.</string>
+    <string name="health_status_connected">Health Connect conectado</string>
+    <string name="health_status_permissions_needed">Permisos de Health Connect pendientes</string>
+    <string name="health_status_update_required">Actualiza Health Connect para sincronizar tu reloj</string>
+    <string name="health_status_not_installed">Health Connect no instalado (caída limpia a sensores del teléfono)</string>
+    <string name="health_status_not_supported">Dispositivo sin soporte Health Connect (usando sensores del teléfono)</string>
+    <string name="health_action_grant">Conectar Health Connect</string>
+    <string name="health_action_sync">Sincronizar últimas 24 h</string>
+    <string name="health_action_install">Abrir Health Connect</string>
+    <string name="health_syncing">Sincronizando telemetría…</string>
+    <string name="health_source_watch">Fuente principal: Reloj (Health Connect)</string>
+    <string name="health_source_hc_phone">Fuente principal: Health Connect</string>
+    <string name="health_source_phone">Fuente principal: GPS y sensores del teléfono</string>
+    <string name="health_source_cubitt">Fuente principal: Respaldo Cubitt Aura Pro 2</string>
+    <string name="health_dedup_badge">Deduplicado · %1$d solapes evitados</string>
+    <string name="health_sessions_count">%1$d sesiones detectadas</string>
+    <string name="health_cubitt_title">Respaldo para Cubitt Aura Pro 2 y relojes cerrados</string>
+    <string name="health_cubitt_body">Si tu reloj no sincroniza con Health Connect, la app conserva el registro manual y capturas de pantalla en el detalle de cada pista, y usa el GPS y podómetro del teléfono sin doble conteo.</string>
+    <string name="health_sync_done">Telemetría sincronizada sin doble conteo.</string>
+    <string name="health_sync_fallback">Sin datos de reloj; usando GPS y sensores del teléfono.</string>
+    <string name="health_recorder_watch_ready">Health Connect listo · deduplicado</string>
+    <string name="health_recorder_phone_fallback">GPS del teléfono · Respaldo Cubitt disponible</string>
+
+    <string name="cubitt_backup_action">Respaldo Cubitt / Manual</string>
+    <string name="cubitt_backup_title">Respaldo Cubitt Aura Pro 2</string>
+    <string name="cubitt_backup_subtitle">Registra datos manuales o adjunta tu captura del reloj para esta pista.</string>
+    <string name="cubitt_backup_steps_hint">Pasos</string>
+    <string name="cubitt_backup_calories_hint">Calorías (kcal)</string>
+    <string name="cubitt_backup_hr_avg_hint">PPM promedio</string>
+    <string name="cubitt_backup_hr_min_hint">PPM mín.</string>
+    <string name="cubitt_backup_hr_max_hint">PPM máx.</string>
+    <string name="cubitt_backup_power_hint">Potencia media (W)</string>
+    <string name="cubitt_backup_attach_capture">Adjuntar captura de pantalla</string>
+    <string name="cubitt_backup_change_capture">Cambiar captura</string>
+    <string name="cubitt_backup_capture_label">Captura Cubitt adjunta (toca para ampliar)</string>
+    <string name="cubitt_backup_save">Guardar respaldo</string>
+    <string name="cubitt_backup_saved">Respaldo Cubitt guardado sin conexión.</string>
 </resources>

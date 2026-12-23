@@ -17,6 +17,11 @@ object SeedCatalog {
 
     const val CURATOR_ROLE = "Editor/Curador"
 
+    private val seedPostIds: Set<String> by lazy { posts.map { it.id }.toSet() }
+
+    /** Identifica las publicaciones semilla editoriales (solo lectura en el detalle). */
+    fun isSeedPostId(postId: String): Boolean = postId in seedPostIds
+
     val destinations: List<SeedDestination> = listOf(
         SeedDestination(
             id = "cerro-picacho",

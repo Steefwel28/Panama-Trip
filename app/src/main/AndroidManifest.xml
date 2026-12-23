@@ -13,6 +13,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Podómetro del grabador (API 29+). -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- Health Connect: lectura unificada de pasos, distancia, calorías, FC y sesiones. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <!-- Carrusel del compositor y sugerencia de fotos al finalizar un track. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
@@ -42,7 +48,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Requisito de Health Connect (Android 13 y anteriores) para explicar uso de permisos. -->
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
         </activity>
+
+        <!-- Requisito de Health Connect (Android 14+) para visualizar uso de permisos. -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".features.trackrecorder.service.LocationTrackingService"
@@ -65,6 +87,7 @@
     <queries>
         <package android:name="com.waze" />
         <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
 </manifest>

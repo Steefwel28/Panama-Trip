@@ -132,6 +132,7 @@ fun SavedRoute(
         TrackDetailSheet(
             track = openedTrack,
             pointsFlow = pointsFlow,
+            healthConnectRepository = container.healthConnectRepository,
             onExport = { id ->
                 openedTrackId = null
                 exportTrackId = id

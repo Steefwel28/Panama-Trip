@@ -6,6 +6,23 @@ import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.VehicleType
 
+/** Modo del reloj logístico en «Mi Ruta»: salir a cierta hora o llegar a cierta hora. */
+enum class ScheduleTimeMode {
+    /** El viajero fija cuándo sale y la app estima la llegada. */
+    DEPARTURE,
+
+    /** El viajero fija cuándo desea llegar y la app resta la duración vial para indicar cuándo salir. */
+    ARRIVAL,
+}
+
+/** Resultado resuelto de salida y llegada dentro del ciclo de 24 horas. */
+data class ResolvedSchedule(
+    val departureMinuteOfDay: Int,
+    val arrivalMinuteOfDay: Int,
+    /** `true` si al restar la duración vial en modo llegada toca salir antes de medianoche. */
+    val leavesPreviousDay: Boolean = false,
+)
+
 /** Entradas seleccionables por el viajero para recalcular el plan al instante. */
 data class LogisticsInput(
     val origin: GeoPoint,
@@ -15,6 +32,8 @@ data class LogisticsInput(
     val mountainSurcharge: Boolean,
     val departureMinuteOfDay: Int,
     val month: Int,
+    /** Si no es nulo, se calcula la hora de salida restando la duración vial a esta meta. */
+    val targetArrivalMinuteOfDay: Int? = null,
 )
 
 /** Plan logístico completo, listo para pintar y para guardar en Room. */
@@ -32,25 +51,68 @@ data class LogisticsPlan(
     val departureMinuteOfDay: Int,
     val arrivalMinuteOfDay: Int,
     val returnMinuteOfDay: Int,
+    val leavesPreviousDay: Boolean = false,
 ) {
     val cashOnlyTollSegments: List<TollSegment> get() = tollSegments.filter { it.isCashOnly }
     val totalRoundTripCents: Int get() = fuel.costCents + tollRoundTripCents
 }
 
 /**
- * Coordina los cuatro motores del bloque: distancia, combustible, peajes,
- * clima y paradas. No conoce Android ni Compose, así que puede probarse en JVM.
+ * Coordina los motores del bloque: distancia, horarios dinámicos, combustible,
+ * peajes, clima y paradas. No conoce Android ni Compose, así que puede probarse en JVM.
  */
 object LogisticsEngine {
 
     private const val MINUTES_PER_DAY = 24 * 60
     private const val METERS_PER_KILOMETER = 1_000.0
 
+    fun normalizeMinuteOfDay(minute: Int): Int =
+        ((minute % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+
+    /** Resuelve salida y llegada según el modo elegido y los minutos de manejo estimados. */
+    fun resolveSchedule(
+        mode: ScheduleTimeMode,
+        selectedMinuteOfDay: Int,
+        driveMinutes: Int,
+    ): ResolvedSchedule {
+        val normalized = normalizeMinuteOfDay(selectedMinuteOfDay)
+        val safeDrive = driveMinutes.coerceAtLeast(0)
+        return when (mode) {
+            ScheduleTimeMode.DEPARTURE -> ResolvedSchedule(
+                departureMinuteOfDay = normalized,
+                arrivalMinuteOfDay = normalizeMinuteOfDay(normalized + safeDrive),
+                leavesPreviousDay = false,
+            )
+            ScheduleTimeMode.ARRIVAL -> {
+                val rawDeparture = normalized - safeDrive
+                ResolvedSchedule(
+                    departureMinuteOfDay = normalizeMinuteOfDay(rawDeparture),
+                    arrivalMinuteOfDay = normalized,
+                    leavesPreviousDay = rawDeparture < 0,
+                )
+            }
+        }
+    }
+
     fun plan(input: LogisticsInput): LogisticsPlan {
         val oneWayDistance = GeoCalculator.distanceMeters(input.origin, input.destination.parking)
         val oneWayRoadMeters = GeoCalculator.roadDistanceMeters(oneWayDistance)
         val corridor = CorridorCatalog.of(input.destination.province, input.destination.parking)
         val driveMinutes = GeoCalculator.estimatedDriveMinutes(oneWayDistance, corridor)
+        val schedule = if (input.targetArrivalMinuteOfDay != null) {
+            resolveSchedule(
+                mode = ScheduleTimeMode.ARRIVAL,
+                selectedMinuteOfDay = input.targetArrivalMinuteOfDay,
+                driveMinutes = driveMinutes,
+            )
+        } else {
+            resolveSchedule(
+                mode = ScheduleTimeMode.DEPARTURE,
+                selectedMinuteOfDay = input.departureMinuteOfDay,
+                driveMinutes = driveMinutes,
+            )
+        }
+
         val fuel = FuelCalculator.estimate(
             oneWayRoadMeters = oneWayRoadMeters,
             vehicle = input.vehicle,
@@ -64,7 +126,7 @@ object LogisticsEngine {
         val weather = WeatherAdvisor.outlookFor(input.destination.ecosystem, input.month)
         val foodCorridor = FoodStopCatalog.corridorFor(input.destination.province)
         val foodStops = FoodStopAdvisor.suggest(
-            departureMinuteOfDay = input.departureMinuteOfDay,
+            departureMinuteOfDay = schedule.departureMinuteOfDay,
             driveMinutes = driveMinutes,
             walkMinutes = input.destination.walkMinutes,
             corridor = foodCorridor,
@@ -82,13 +144,14 @@ object LogisticsEngine {
             cashOnlyRoundTripCents = TollCatalog.cashOnlyRoundTripCents(tollSegments),
             weather = weather,
             foodStops = foodStops,
-            departureMinuteOfDay = input.departureMinuteOfDay,
-            arrivalMinuteOfDay = (input.departureMinuteOfDay + driveMinutes) % MINUTES_PER_DAY,
-            returnMinuteOfDay = (
-                input.departureMinuteOfDay +
+            departureMinuteOfDay = schedule.departureMinuteOfDay,
+            arrivalMinuteOfDay = schedule.arrivalMinuteOfDay,
+            returnMinuteOfDay = normalizeMinuteOfDay(
+                schedule.departureMinuteOfDay +
                     driveMinutes * 2 +
-                    input.destination.walkMinutes
-                ) % MINUTES_PER_DAY,
+                    input.destination.walkMinutes,
+            ),
+            leavesPreviousDay = schedule.leavesPreviousDay,
         )
     }
 

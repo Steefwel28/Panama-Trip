@@ -5,7 +5,7 @@ plugins {
 }
 
 /** Versión única de la app: build.gradle, APK y etiqueta siempre alineados. */
-val APP_VERSION = "0.12.2-alpha"
+val APP_VERSION = "0.12.3-alpha"
 
 android {
     namespace = "com.panamatrip.app"
@@ -15,7 +15,7 @@ android {
         applicationId = "com.panamatrip.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
+        versionCode = 16
         versionName = APP_VERSION
     }
 
@@ -90,6 +90,9 @@ dependencies {
     implementation(libs.androidx.exifinterface)
 
     implementation(libs.maplibre.android.sdk)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui)
+    implementation(libs.androidx.health.connect)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

@@ -84,6 +84,34 @@ class SettingsViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `verificador de actualizaciones expone errores especificos y limpia estado al completar`() = runTest {
+        val updateRepo = FakeUpdateRepository(nextOutcome = UpdateCheckOutcome.TIMEOUT)
+        val vm = SettingsViewModel(
+            preferencesRepository = FakeSettingsPreferencesRepository(),
+            updateRepository = updateRepo,
+            dataWiper = FakeWiper(),
+        )
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.state.collect {}
+        }
+
+        vm.checkForUpdates()
+        val failed = vm.state.value as SettingsUiState.Content
+        assertFalse(failed.isCheckingUpdate)
+        assertEquals(UpdateCheckOutcome.TIMEOUT, failed.lastUpdateError)
+        assertEquals(UpdateCheckOutcome.TIMEOUT, vm.updateNotice.value)
+
+        vm.consumeUpdateNotice()
+        updateRepo.nextOutcome = UpdateCheckOutcome.CHECK_COMPLETED
+        vm.checkForUpdates()
+        val ok = vm.state.value as SettingsUiState.Content
+        assertFalse(ok.isCheckingUpdate)
+        assertEquals(null, ok.lastUpdateError)
+
+        collectJob.cancel()
+    }
+
     private class FakeSettingsPreferencesRepository : PreferencesRepository {
         private val flow = MutableStateFlow(UserPreferences())
         override val preferences: Flow<UserPreferences> = flow
@@ -114,9 +142,11 @@ class SettingsViewModelTest {
         }
     }
 
-    private class FakeUpdateRepository : UpdateRepository {
+    private class FakeUpdateRepository(
+        var nextOutcome: UpdateCheckOutcome = UpdateCheckOutcome.CHECK_COMPLETED,
+    ) : UpdateRepository {
         override val status: Flow<UpdateStatus> = MutableStateFlow(UpdateStatus.NotCheckedYet)
-        override suspend fun checkForUpdates(): UpdateCheckOutcome = UpdateCheckOutcome.CHECK_COMPLETED
+        override suspend fun checkForUpdates(): UpdateCheckOutcome = nextOutcome
         override suspend fun dismissUpdate(version: String) = Unit
     }
 

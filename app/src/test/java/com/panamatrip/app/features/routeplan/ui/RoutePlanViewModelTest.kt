@@ -7,6 +7,7 @@ import com.panamatrip.app.core.ui.UiNotice
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
+import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
 import com.panamatrip.app.domain.model.Ecosystem
@@ -71,20 +72,40 @@ class RoutePlanViewModelTest {
         startCollecting(viewModel)
         advanceUntilIdle()
 
-        viewModel.selectDeparture(DepartureWindow.NOON)
+        viewModel.selectScheduleMode(ScheduleTimeMode.ARRIVAL)
+        viewModel.selectScheduleTime(hour = 12, minute = 0)
         advanceUntilIdle()
-        assertEquals(
-            DepartureWindow.NOON,
-            (viewModel.state.value as RoutePlanUiState.Content).departureWindow,
-        )
+        val beforeChange = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(ScheduleTimeMode.ARRIVAL, beforeChange.scheduleMode)
+        assertEquals(12 * 60, beforeChange.selectedMinuteOfDay)
+        assertEquals(12 * 60, beforeChange.plan.arrivalMinuteOfDay)
 
         preferences.updateActiveRoute(second.id)
         advanceUntilIdle()
 
         val after = viewModel.state.value as RoutePlanUiState.Content
         assertEquals(second.id, after.destination.id)
-        assertEquals(DepartureWindow.DAWN, after.departureWindow)
+        assertEquals(ScheduleTimeMode.DEPARTURE, after.scheduleMode)
+        assertEquals(DEFAULT_SCHEDULE_MINUTE, after.selectedMinuteOfDay)
         assertEquals(OriginMode.CUSTOM, after.originMode)
+    }
+
+    @Test
+    fun `modo hora de llegada calcula hora de salida restando duracion vial`() = runTest {
+        val destination = destination(id = "chame", parking = GeoPoint(8.6421, -79.9538), province = "Panamá Oeste")
+        val viewModel = createViewModel(destinations = listOf(destination))
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.selectScheduleMode(ScheduleTimeMode.ARRIVAL)
+        viewModel.selectScheduleTime(hour = 9, minute = 30)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(ScheduleTimeMode.ARRIVAL, content.scheduleMode)
+        assertEquals(9 * 60 + 30, content.plan.arrivalMinuteOfDay)
+        val expectedDeparture = ((9 * 60 + 30 - content.plan.driveMinutes) % (24 * 60) + (24 * 60)) % (24 * 60)
+        assertEquals(expectedDeparture, content.plan.departureMinuteOfDay)
     }
 
     @Test

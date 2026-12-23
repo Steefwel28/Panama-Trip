@@ -20,9 +20,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -30,6 +36,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,7 +73,9 @@ import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.designsystem.component.tonalGradient
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
+import com.panamatrip.app.core.designsystem.labels.clock12hLabel
 import com.panamatrip.app.core.designsystem.labels.clockLabel
+import com.panamatrip.app.core.designsystem.labels.compactMinutesLabel
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.driveLabel
@@ -90,6 +102,7 @@ import com.panamatrip.app.domain.logistics.FoodStopSuggestion
 import com.panamatrip.app.domain.logistics.FuelCalculator
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsPlan
+import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.logistics.WeatherOutlook
 import com.panamatrip.app.domain.model.Destination
 import kotlin.math.PI
@@ -533,7 +546,8 @@ internal fun LogisticsControls(
     content: RoutePlanUiState.Content,
     onSelectFuel: (FuelType) -> Unit,
     onSetSurcharge: (Boolean) -> Unit,
-    onSelectDeparture: (DepartureWindow) -> Unit,
+    onSelectScheduleMode: (ScheduleTimeMode) -> Unit,
+    onSelectScheduleTime: (Int, Int) -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -561,11 +575,17 @@ internal fun LogisticsControls(
                     onSetSurcharge(enabled)
                 },
             )
-            DepartureBlock(
-                selected = content.departureWindow,
-                onSelectDeparture = { window ->
+            DynamicScheduleBlock(
+                mode = content.scheduleMode,
+                selectedMinuteOfDay = content.selectedMinuteOfDay,
+                plan = content.plan,
+                onSelectMode = { mode ->
                     haptics.segment()
-                    onSelectDeparture(window)
+                    onSelectScheduleMode(mode)
+                },
+                onSelectTime = { hour, minute ->
+                    haptics.confirm()
+                    onSelectScheduleTime(hour, minute)
                 },
             )
         }
@@ -664,41 +684,286 @@ private fun SurchargeBlock(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DepartureBlock(
-    selected: DepartureWindow,
-    onSelectDeparture: (DepartureWindow) -> Unit,
+private fun DynamicScheduleBlock(
+    mode: ScheduleTimeMode,
+    selectedMinuteOfDay: Int,
+    plan: LogisticsPlan,
+    onSelectMode: (ScheduleTimeMode) -> Unit,
+    onSelectTime: (Int, Int) -> Unit,
 ) {
-    val options = DepartureWindow.entries
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-        Text(
-            text = stringResource(R.string.route_departure_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    val modes = ScheduleTimeMode.entries
+    val initialHour = (selectedMinuteOfDay / 60).coerceIn(0, 23)
+    val initialMinute = (selectedMinuteOfDay % 60).coerceIn(0, 59)
+
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, window ->
+            modes.forEachIndexed { index, item ->
                 SegmentedButton(
-                    selected = selected == window,
-                    onClick = { onSelectDeparture(window) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    selected = mode == item,
+                    onClick = { onSelectMode(item) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
                     label = {
-                        Text(text = window.label(), maxLines = 1)
+                        Text(
+                            text = stringResource(
+                                when (item) {
+                                    ScheduleTimeMode.DEPARTURE -> R.string.route_schedule_mode_departure
+                                    ScheduleTimeMode.ARRIVAL -> R.string.route_schedule_mode_arrival
+                                },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
                 )
             }
         }
+
+        // Disparador del reloj dinámico (dial circular + teclado con a. m. / p. m.).
+        Surface(
+            onClick = { showTimePicker = true },
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(Dimens.innerCorner),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.itemGap, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(
+                            if (mode == ScheduleTimeMode.DEPARTURE) {
+                                R.string.route_schedule_mode_departure
+                            } else {
+                                R.string.route_schedule_mode_arrival
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = clock12hLabel(selectedMinuteOfDay),
+                        style = MetricType.Large,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { showTimePicker = true },
+                    shape = RoundedCornerShape(Dimens.innerCorner),
+                ) {
+                    Text(
+                        text = stringResource(R.string.route_schedule_pick_action),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        // Resumen Sales -> Llegas + paradas recomendadas dentro de ese lapso.
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = RoundedCornerShape(Dimens.innerCorner),
+        ) {
+            Column(
+                modifier = Modifier.padding(Dimens.itemGap),
+                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.route_schedule_summary,
+                            clock12hLabel(plan.departureMinuteOfDay),
+                            clock12hLabel(plan.arrivalMinuteOfDay),
+                        ),
+                        style = MetricType.Medium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TonalTag(
+                        text = stringResource(
+                            R.string.route_schedule_drive_tag,
+                            compactMinutesLabel(plan.driveMinutes),
+                        ),
+                        tone = Tone.Primary,
+                        style = MetricType.Small,
+                    )
+                }
+                if (plan.leavesPreviousDay) {
+                    TonalTag(
+                        text = stringResource(R.string.route_schedule_previous_day),
+                        tone = Tone.Tertiary,
+                    )
+                }
+                ThemeAwareDivider()
+                Text(
+                    text = stringResource(R.string.route_schedule_stops_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                if (plan.foodStops.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.route_schedule_stops_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        plan.foodStops.forEach { suggestion ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                            ) {
+                                Text(
+                                    text = clock12hLabel(suggestion.clockMinuteOfDay),
+                                    style = MetricType.Small,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = suggestion.stop.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${suggestion.stop.town} · ${
+                                            stringResource(
+                                                R.string.route_food_km,
+                                                suggestion.absoluteKilometer.roundToInt(),
+                                            )
+                                        }",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TonalTag(
+                                    text = suggestion.leg.displayName(),
+                                    tone = Tone.Neutral,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTimePicker) {
+        RouteTimePickerDialog(
+            mode = mode,
+            initialHour = initialHour,
+            initialMinute = initialMinute,
+            onDismiss = { showTimePicker = false },
+            onConfirm = { hour, minute ->
+                showTimePicker = false
+                onSelectTime(hour, minute)
+            },
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DepartureWindow.label(): String = stringResource(
-    when (this) {
-        DepartureWindow.DAWN -> R.string.route_departure_dawn
-        DepartureWindow.MORNING -> R.string.route_departure_morning
-        DepartureWindow.NOON -> R.string.route_departure_noon
-    },
-)
+private fun RouteTimePickerDialog(
+    mode: ScheduleTimeMode,
+    initialHour: Int,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int, Int) -> Unit,
+) {
+    val pickerState = rememberTimePickerState(
+        initialHour = initialHour,
+        initialMinute = initialMinute,
+        is24Hour = false,
+    )
+    var useKeyboard by rememberSaveable { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (mode == ScheduleTimeMode.DEPARTURE) {
+                            R.string.route_time_picker_title_departure
+                        } else {
+                            R.string.route_time_picker_title_arrival
+                        },
+                    ),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                IconButton(onClick = { useKeyboard = !useKeyboard }) {
+                    Icon(
+                        imageVector = if (useKeyboard) Icons.Rounded.Schedule else Icons.Rounded.Keyboard,
+                        contentDescription = stringResource(
+                            if (useKeyboard) {
+                                R.string.route_time_picker_switch_dial
+                            } else {
+                                R.string.route_time_picker_switch_keyboard
+                            },
+                        ),
+                    )
+                }
+            }
+        },
+        text = {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (useKeyboard) {
+                    TimeInput(state = pickerState)
+                } else {
+                    TimePicker(state = pickerState)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(pickerState.hour, pickerState.minute) }) {
+                Text(stringResource(R.string.route_time_picker_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
 
 @Composable
 internal fun FuelCard(

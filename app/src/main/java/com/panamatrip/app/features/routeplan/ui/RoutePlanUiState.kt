@@ -5,16 +5,13 @@ import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsPlan
 import com.panamatrip.app.domain.logistics.RoutePick
+import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.VehicleType
 
-/** Franjas de salida rápidas que alimentan el cálculo de paradas por horario. */
-enum class DepartureWindow(val minuteOfDay: Int) {
-    DAWN(5 * 60 + 30),
-    MORNING(8 * 60),
-    NOON(12 * 60),
-}
+/** Hora de salida predeterminada al abrir un destino (5:30 a. m.). */
+const val DEFAULT_SCHEDULE_MINUTE = 5 * 60 + 30
 
 /** Origen elegido para el cálculo logístico. */
 enum class OriginMode {
@@ -50,7 +47,8 @@ sealed interface RoutePlanUiState {
         val vehicle: VehicleType,
         val fuelType: FuelType,
         val surchargeEnabled: Boolean,
-        val departureWindow: DepartureWindow,
+        val scheduleMode: ScheduleTimeMode = ScheduleTimeMode.DEPARTURE,
+        val selectedMinuteOfDay: Int = DEFAULT_SCHEDULE_MINUTE,
         val cashAlertsEnabled: Boolean,
         val preferredCurrency: AppCurrency = AppCurrency.USD,
         val plan: LogisticsPlan,

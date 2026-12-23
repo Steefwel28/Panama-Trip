@@ -8,6 +8,9 @@ import com.panamatrip.app.core.database.PanamaTripDatabase
 import com.panamatrip.app.core.datastore.PreferencesStore
 import com.panamatrip.app.core.datastore.panamaTripPreferences
 import com.panamatrip.app.core.location.DeviceLocationProvider
+import com.panamatrip.app.data.health.HealthConnectDataSource
+import com.panamatrip.app.data.health.HealthConnectRepositoryImpl
+import com.panamatrip.app.data.health.ManualCubittBackupStore
 import com.panamatrip.app.data.update.GitHubReleaseDataSource
 import com.panamatrip.app.data.repository.BadgeRepositoryImpl
 import com.panamatrip.app.data.repository.CollectionRepositoryImpl
@@ -24,6 +27,7 @@ import com.panamatrip.app.data.repository.RoutePlanRepositoryImpl
 import com.panamatrip.app.data.repository.TrackRepositoryImpl
 import com.panamatrip.app.data.repository.ReferenceRouteRepositoryImpl
 import com.panamatrip.app.data.repository.UpdateRepositoryImpl
+import com.panamatrip.app.domain.health.HealthConnectRepository
 import com.panamatrip.app.domain.repository.BadgeRepository
 import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
@@ -140,8 +144,24 @@ class AppContainer(context: Context) {
     val updateRepository: UpdateRepository by lazy {
         UpdateRepositoryImpl(
             preferencesStore = preferencesStore,
-            dataSource = GitHubReleaseDataSource(ioDispatcher = Dispatchers.IO),
+            dataSource = GitHubReleaseDataSource(
+                ioDispatcher = Dispatchers.IO,
+                userAgentVersion = appVersion,
+            ),
             currentVersion = appVersion,
+        )
+    }
+
+    val healthConnectRepository: HealthConnectRepository by lazy {
+        HealthConnectRepositoryImpl(
+            dataSource = HealthConnectDataSource(
+                appContext = appContext,
+                ioDispatcher = Dispatchers.IO,
+            ),
+            manualBackupStore = ManualCubittBackupStore(
+                appContext = appContext,
+                ioDispatcher = Dispatchers.IO,
+            ),
         )
     }
 

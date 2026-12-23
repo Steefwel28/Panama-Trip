@@ -271,6 +271,32 @@ fun clockLabel(minuteOfDay: Int): String {
     )
 }
 
+/** Reloj 12 horas con a. m. / p. m. para el planificador dinámico de «Mi Ruta». */
+fun clock12hLabel(minuteOfDay: Int): String {
+    val normalized = ((minuteOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+    val hour24 = normalized / MINUTES_PER_HOUR
+    val minute = normalized % MINUTES_PER_HOUR
+    val period = if (hour24 < 12) "a. m." else "p. m."
+    val hour12 = when {
+        hour24 == 0 -> 12
+        hour24 > 12 -> hour24 - 12
+        else -> hour24
+    }
+    return String.format(Locale.US, "%d:%02d %s", hour12, minute, period)
+}
+
+/** Duración vial compacta: «45 min» o «1 h 20 min». */
+fun compactMinutesLabel(totalMinutes: Int): String {
+    val safe = totalMinutes.coerceAtLeast(0)
+    val hours = safe / MINUTES_PER_HOUR
+    val minutes = safe % MINUTES_PER_HOUR
+    return when {
+        hours == 0 -> "$minutes min"
+        minutes == 0 -> "${hours} h"
+        else -> "${hours} h $minutes min"
+    }
+}
+
 fun planTimestampLabel(epochMillis: Long): String =
     TimestampFormatter.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 

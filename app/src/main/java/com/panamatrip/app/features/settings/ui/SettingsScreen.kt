@@ -1,5 +1,8 @@
 package com.panamatrip.app.features.settings.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,9 +42,12 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.Watch
+import androidx.health.connect.client.PermissionController
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -70,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,15 +90,21 @@ import com.panamatrip.app.core.designsystem.component.ScreenLoading
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
+import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.shortLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareDivider
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
+import com.panamatrip.app.data.health.HealthConnectDataSource
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.currency.AppCurrency
+import com.panamatrip.app.domain.health.HealthConnectAvailability
+import com.panamatrip.app.domain.health.HealthSyncState
+import com.panamatrip.app.domain.health.TelemetrySource
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
@@ -106,6 +119,7 @@ private enum class SettingsSheet {
     LANGUAGE,
     CURRENCY,
     ALERTS,
+    HEALTH,
     PRIVACY,
 }
 
@@ -118,8 +132,17 @@ fun SettingsRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val updateNotice by viewModel.updateNotice.collectAsStateWithLifecycle()
     val appliedNotice by viewModel.appliedNotice.collectAsStateWithLifecycle()
+    val healthNotice by viewModel.healthNotice.collectAsStateWithLifecycle()
     val snackbarHost = LocalSnackbarHostState.current
     val resources = LocalResources.current
+    val context = LocalContext.current
+
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract(),
+    ) { _ ->
+        viewModel.refreshHealthStatus()
+        viewModel.syncHealthConnect()
+    }
 
     LaunchedEffect(updateNotice) {
         updateNotice?.let { outcome ->
@@ -132,6 +155,18 @@ fun SettingsRoute(
         if (appliedNotice) {
             snackbarHost.showSnackbar(resources.getString(R.string.settings_applied_notice))
             viewModel.consumeAppliedNotice()
+        }
+    }
+
+    LaunchedEffect(healthNotice) {
+        healthNotice?.let { source ->
+            val msgRes = if (source == TelemetrySource.PHONE_SENSORS) {
+                R.string.health_sync_fallback
+            } else {
+                R.string.health_sync_done
+            }
+            snackbarHost.showSnackbar(resources.getString(msgRes))
+            viewModel.consumeHealthNotice()
         }
     }
 
@@ -149,6 +184,29 @@ fun SettingsRoute(
         onDiscardChanges = viewModel::discardPendingChanges,
         onApplyChanges = viewModel::applyPendingChanges,
         onCheckUpdates = viewModel::checkForUpdates,
+        onRequestHealthPermissions = {
+            val perms = viewModel.healthRequiredPermissions
+            if (perms.isNotEmpty()) {
+                runCatching { healthPermissionLauncher.launch(perms) }
+            }
+        },
+        onSyncHealth = viewModel::syncHealthConnect,
+        onOpenHealthProvider = {
+            val uri = Uri.parse(
+                "market://details?id=${HealthConnectDataSource.PROVIDER_PACKAGE}",
+            )
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                .onFailure {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://play.google.com/store/apps/details?id=${HealthConnectDataSource.PROVIDER_PACKAGE}"),
+                            ),
+                        )
+                    }
+                }
+        },
         onWipeAllData = viewModel::wipeAllData,
         onWipeConsumed = viewModel::consumeWipeResult,
     )
@@ -170,6 +228,9 @@ fun SettingsScreen(
     onDiscardChanges: () -> Unit,
     onApplyChanges: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onRequestHealthPermissions: () -> Unit = {},
+    onSyncHealth: () -> Unit = {},
+    onOpenHealthProvider: () -> Unit = {},
     onWipeAllData: () -> Unit,
     onWipeConsumed: () -> Unit,
     modifier: Modifier = Modifier,
@@ -372,6 +433,28 @@ fun SettingsScreen(
                         )
                     }
 
+                    // ── Salud y sensores (Health Connect + Cubitt) ──────────
+                    val healthSummary = when {
+                        state.health.availability == HealthConnectAvailability.AVAILABLE &&
+                            state.health.permissionsGranted ->
+                            stringResource(R.string.settings_health_summary_connected)
+                        state.health.availability == HealthConnectAvailability.AVAILABLE ->
+                            stringResource(R.string.settings_health_summary_pending)
+                        else -> stringResource(R.string.settings_health_summary_unavailable)
+                    }
+                    SettingsGroupLabel(text = stringResource(R.string.settings_section_health))
+                    ThemeAwareCard(modifier = Modifier.fillMaxWidth()) {
+                        SettingsGroupRow(
+                            icon = Icons.Rounded.Watch,
+                            title = stringResource(R.string.settings_health_title),
+                            subtitle = healthSummary,
+                            onClick = {
+                                haptics.segment()
+                                activeSheet = SettingsSheet.HEALTH
+                            },
+                        )
+                    }
+
                     // ── Privacidad ──────────────────────────────────────────
                     SettingsGroupLabel(text = stringResource(R.string.settings_section_privacy))
                     ThemeAwareCard(modifier = Modifier.fillMaxWidth()) {
@@ -387,10 +470,18 @@ fun SettingsScreen(
                     }
 
                     // ── Actualizar (al final) ───────────────────────────────
+                    val context = LocalContext.current
                     UpdateBlock(
                         state = state.update,
+                        isChecking = state.isCheckingUpdate,
+                        lastError = state.lastUpdateError,
                         appVersion = appVersion,
                         onCheck = onCheckUpdates,
+                        onOpenUrl = { url ->
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                        },
                     )
                 }
 
@@ -469,6 +560,22 @@ fun SettingsScreen(
                     onSetCashAlerts = { enabled ->
                         haptics.toggle(enabled)
                         onSetCashAlerts(enabled)
+                    },
+                    onDismiss = { activeSheet = null },
+                )
+                SettingsSheet.HEALTH -> HealthDevicesSheet(
+                    state = state.health,
+                    onRequestPermissions = {
+                        haptics.confirm()
+                        onRequestHealthPermissions()
+                    },
+                    onSync = {
+                        haptics.segment()
+                        onSyncHealth()
+                    },
+                    onOpenProvider = {
+                        haptics.segment()
+                        onOpenHealthProvider()
                     },
                     onDismiss = { activeSheet = null },
                 )
@@ -985,6 +1092,243 @@ private fun AlertsRouteSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun HealthDevicesSheet(
+    state: HealthSyncState,
+    onRequestPermissions: () -> Unit,
+    onSync: () -> Unit,
+    onOpenProvider: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = Dimens.cardPadding)
+                .padding(bottom = Dimens.sectionGap),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            Text(
+                text = stringResource(R.string.health_sheet_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.health_sheet_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            val statusText = when {
+                state.availability == HealthConnectAvailability.AVAILABLE && state.permissionsGranted ->
+                    stringResource(R.string.health_status_connected)
+                state.availability == HealthConnectAvailability.AVAILABLE ->
+                    stringResource(R.string.health_status_permissions_needed)
+                state.availability == HealthConnectAvailability.UPDATE_REQUIRED ->
+                    stringResource(R.string.health_status_update_required)
+                state.availability == HealthConnectAvailability.NOT_INSTALLED ->
+                    stringResource(R.string.health_status_not_installed)
+                else -> stringResource(R.string.health_status_not_supported)
+            }
+            val statusTone = when {
+                state.availability == HealthConnectAvailability.AVAILABLE && state.permissionsGranted ->
+                    Tone.Primary
+                state.availability == HealthConnectAvailability.AVAILABLE -> Tone.Tertiary
+                else -> Tone.Neutral
+            }
+            TonalTag(text = statusText, tone = statusTone)
+
+            if (state.isSyncing) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = stringResource(R.string.health_syncing),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                when (state.availability) {
+                    HealthConnectAvailability.AVAILABLE -> {
+                        if (!state.permissionsGranted) {
+                            Button(
+                                onClick = onRequestPermissions,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(Dimens.innerCorner),
+                            ) {
+                                Text(stringResource(R.string.health_action_grant))
+                            }
+                        } else {
+                            FilledTonalButton(
+                                onClick = onSync,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(Dimens.innerCorner),
+                            ) {
+                                Text(stringResource(R.string.health_action_sync))
+                            }
+                        }
+                    }
+                    HealthConnectAvailability.UPDATE_REQUIRED,
+                    HealthConnectAvailability.NOT_INSTALLED,
+                    -> {
+                        OutlinedButton(
+                            onClick = onOpenProvider,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.health_action_install))
+                        }
+                    }
+                    HealthConnectAvailability.NOT_SUPPORTED -> Unit
+                }
+            }
+
+            state.summary?.let { summary ->
+                ThemeAwareCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(Dimens.innerCorner),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Dimens.itemGap),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when (summary.primarySource) {
+                                    TelemetrySource.HEALTH_CONNECT_WATCH -> R.string.health_source_watch
+                                    TelemetrySource.HEALTH_CONNECT_PHONE -> R.string.health_source_hc_phone
+                                    TelemetrySource.PHONE_SENSORS -> R.string.health_source_phone
+                                    TelemetrySource.CUBITT_MANUAL -> R.string.health_source_cubitt
+                                },
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.cubitt_stat_steps),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = java.text.NumberFormat.getIntegerInstance().format(summary.steps),
+                                    style = MetricType.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.recorder_stat_distance),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = distanceLabel(summary.distanceMeters),
+                                    style = MetricType.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                        ) {
+                            summary.caloriesKcal?.let { kcal ->
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.cubitt_stat_calories),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.cubitt_calories_value, kcal),
+                                        style = MetricType.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            summary.avgHeartRateBpm?.let { bpm ->
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.cubitt_stat_hr_avg),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.cubitt_hr_value, bpm),
+                                        style = MetricType.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                        if (summary.sessions.isNotEmpty() || summary.deduplicatedOverlapCount > 0) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                                if (summary.sessions.isNotEmpty()) {
+                                    TonalTag(
+                                        text = stringResource(
+                                            R.string.health_sessions_count,
+                                            summary.sessions.size,
+                                        ),
+                                        tone = Tone.Secondary,
+                                    )
+                                }
+                                if (summary.deduplicatedOverlapCount > 0) {
+                                    TonalTag(
+                                        text = stringResource(
+                                            R.string.health_dedup_badge,
+                                            summary.deduplicatedOverlapCount,
+                                        ),
+                                        tone = Tone.Primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Respaldo explícito para relojes cerrados como Cubitt Aura Pro 2.
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(Dimens.innerCorner),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(Dimens.itemGap),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.health_cubitt_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.health_cubitt_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun PrivacySheet(
     onOpenLegal: (String) -> Unit,
     onRequestDelete: () -> Unit,
@@ -1169,8 +1513,11 @@ private fun ReviewChangesDialog(
 @Composable
 private fun UpdateBlock(
     state: UpdateStatus,
+    isChecking: Boolean,
+    lastError: UpdateCheckOutcome?,
     appVersion: String,
     onCheck: () -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     val haptics = rememberPanamaHaptics()
     ThemeAwareCard(
@@ -1191,41 +1538,104 @@ private fun UpdateBlock(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            when (state) {
-                UpdateStatus.NotCheckedYet -> Text(
-                    text = stringResource(R.string.settings_update_never_checked),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                is UpdateStatus.UpToDate -> Text(
-                    text = when {
-                        state.verified -> stringResource(R.string.settings_update_up_to_date)
-                        else -> stringResource(
-                            R.string.settings_update_last_check,
-                            relativeTimeLabel(state.checkedAtEpochMillis),
-                        )
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                is UpdateStatus.Available -> Column(
-                    verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            if (isChecking) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_update_available, state.version),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.tertiary,
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
                     )
-                    if (!state.notes.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.settings_update_checking),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                when (state) {
+                    UpdateStatus.NotCheckedYet -> Text(
+                        text = stringResource(R.string.settings_update_never_checked),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    is UpdateStatus.UpToDate -> Text(
+                        text = when {
+                            state.verified -> stringResource(
+                                R.string.settings_update_up_to_date_detail,
+                                appVersion,
+                            )
+                            else -> stringResource(
+                                R.string.settings_update_last_check,
+                                relativeTimeLabel(state.checkedAtEpochMillis),
+                            )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (state.verified) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    is UpdateStatus.Available -> Column(
+                        verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    ) {
                         Text(
-                            text = state.notes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = stringResource(
+                                R.string.settings_update_available,
+                                state.version.removePrefix("v").removePrefix("V"),
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.tertiary,
                         )
+                        if (!state.notes.isNullOrBlank()) {
+                            Text(
+                                text = state.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = {
+                                    haptics.confirm()
+                                    onOpenUrl(state.downloadUrl)
+                                },
+                                shape = RoundedCornerShape(Dimens.innerCorner),
+                            ) {
+                                Text(stringResource(R.string.settings_update_download_apk))
+                            }
+                            if (!state.apkUrl.isNullOrBlank()) {
+                                TextButton(
+                                    onClick = {
+                                        haptics.segment()
+                                        onOpenUrl(state.htmlUrl)
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.settings_update_open_release))
+                                }
+                            }
+                        }
                     }
                 }
+                if (lastError != null) {
+                    Text(
+                        text = stringResource(updateOutcomeTextRes(lastError)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
-            OutlinedButton(onClick = { haptics.segment(); onCheck() }) {
+            OutlinedButton(
+                onClick = { haptics.segment(); onCheck() },
+                enabled = !isChecking,
+            ) {
                 Text(stringResource(R.string.settings_update_check_action))
             }
         }
@@ -1454,7 +1864,10 @@ private const val CONFIRM_WORD = "ELIMINAR"
 
 private fun updateOutcomeTextRes(outcome: UpdateCheckOutcome): Int = when (outcome) {
     UpdateCheckOutcome.NO_NETWORK -> R.string.settings_update_notice_no_network
+    UpdateCheckOutcome.TIMEOUT -> R.string.settings_update_notice_timeout
     UpdateCheckOutcome.RATE_LIMITED -> R.string.settings_update_notice_rate_limited
+    UpdateCheckOutcome.NOT_FOUND -> R.string.settings_update_notice_not_found
+    UpdateCheckOutcome.API_ERROR -> R.string.settings_update_notice_api_error
     UpdateCheckOutcome.CHECK_FAILED -> R.string.settings_update_notice_failed
     UpdateCheckOutcome.CHECK_COMPLETED -> R.string.settings_update_notice_completed
 }

@@ -103,7 +103,11 @@ sealed interface UpdateStatus {
         val htmlUrl: String,
         val checkedAtEpochMillis: Long,
         val dismissed: Boolean = false,
-    ) : UpdateStatus
+        val apkUrl: String? = null,
+    ) : UpdateStatus {
+        /** Enlace directo al APK si existe; de lo contrario abre la página del release. */
+        val downloadUrl: String get() = apkUrl?.takeIf { it.isNotBlank() } ?: htmlUrl
+    }
 
     /** La instalada es la más reciente conocida; `verified` distingue señal de caché. */
     data class UpToDate(
@@ -134,10 +138,19 @@ enum class UpdateCheckOutcome {
     /** Sin red: el estado previo queda intacto, sin marca nueva. */
     NO_NETWORK,
 
+    /** Tiempo de espera agotado al consultar la API de GitHub. */
+    TIMEOUT,
+
     /** GitHub API limitó las peticiones anónimas; el caché solo anota el intento. */
     RATE_LIMITED,
 
-    /** Sin respuesta útil (repo sin releases o error del servidor). */
+    /** No existen releases publicados todavía (HTTP 404 o arreglo vacío). */
+    NOT_FOUND,
+
+    /** Error HTTP de la API de GitHub (p. ej. 5xx). */
+    API_ERROR,
+
+    /** Sin respuesta útil o JSON ilegible. */
     CHECK_FAILED,
 }
 

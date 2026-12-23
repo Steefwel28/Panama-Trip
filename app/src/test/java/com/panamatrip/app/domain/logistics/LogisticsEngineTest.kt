@@ -93,6 +93,42 @@ class LogisticsEngineTest {
         assertEquals(base.tollRoundTripCents, surcharged.tollRoundTripCents)
     }
 
+    @Test
+    fun `arrival mode subtracts drive minutes and flags previous day wrap`() {
+        val normal = LogisticsEngine.resolveSchedule(
+            mode = ScheduleTimeMode.ARRIVAL,
+            selectedMinuteOfDay = 10 * 60,
+            driveMinutes = 90,
+        )
+        assertEquals(8 * 60 + 30, normal.departureMinuteOfDay)
+        assertEquals(10 * 60, normal.arrivalMinuteOfDay)
+        assertFalse(normal.leavesPreviousDay)
+
+        val overnight = LogisticsEngine.resolveSchedule(
+            mode = ScheduleTimeMode.ARRIVAL,
+            selectedMinuteOfDay = 45,
+            driveMinutes = 90,
+        )
+        assertEquals(23 * 60 + 15, overnight.departureMinuteOfDay)
+        assertEquals(45, overnight.arrivalMinuteOfDay)
+        assertTrue(overnight.leavesPreviousDay)
+    }
+
+    @Test
+    fun `plan with targetArrivalMinuteOfDay computes departure and stops accordingly`() {
+        val destination = destinationOf("bahia-portobelo")
+        val targetArrival = 9 * 60
+        val plan = LogisticsEngine.plan(
+            input(destination).copy(targetArrivalMinuteOfDay = targetArrival),
+        )
+
+        assertEquals(targetArrival, plan.arrivalMinuteOfDay)
+        assertEquals(
+            LogisticsEngine.normalizeMinuteOfDay(targetArrival - plan.driveMinutes),
+            plan.departureMinuteOfDay,
+        )
+    }
+
     private fun input(
         destination: Destination,
         fuelType: FuelType = FuelType.GASOLINE_95,

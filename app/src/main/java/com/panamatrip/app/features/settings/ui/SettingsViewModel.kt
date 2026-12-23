@@ -9,6 +9,9 @@ import com.panamatrip.app.core.datastore.ThemeMode
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.currency.AppCurrency
+import com.panamatrip.app.domain.health.HealthConnectRepository
+import com.panamatrip.app.domain.health.HealthSyncState
+import com.panamatrip.app.domain.health.TelemetrySource
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
@@ -70,6 +73,9 @@ sealed interface SettingsUiState {
         val current: SettingsValues,
         val pendingChangesCount: Int,
         val update: UpdateStatus = UpdateStatus.NotCheckedYet,
+        val isCheckingUpdate: Boolean = false,
+        val lastUpdateError: UpdateCheckOutcome? = null,
+        val health: HealthSyncState = HealthSyncState(),
         val wipeSucceeded: Boolean? = null,
     ) : SettingsUiState {
         val hasPendingChanges: Boolean get() = pendingChangesCount > 0
@@ -93,22 +99,41 @@ class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val updateRepository: UpdateRepository,
     private val dataWiper: LocalDataWiper,
+    private val healthConnectRepository: HealthConnectRepository? = null,
 ) : ViewModel() {
 
     private val draftOverride = MutableStateFlow<SettingsValues?>(null)
     private val wipeResult = MutableStateFlow<Boolean?>(null)
+    private val checkingUpdate = MutableStateFlow(false)
+    private val lastUpdateError = MutableStateFlow<UpdateCheckOutcome?>(null)
     private val pendingUpdateNotice = MutableStateFlow<UpdateCheckOutcome?>(null)
     private val pendingAppliedNotice = MutableStateFlow(false)
+    private val pendingHealthNotice = MutableStateFlow<TelemetrySource?>(null)
 
     val updateNotice: StateFlow<UpdateCheckOutcome?> = pendingUpdateNotice
     val appliedNotice: StateFlow<Boolean> = pendingAppliedNotice
+    val healthNotice: StateFlow<TelemetrySource?> = pendingHealthNotice
+
+    val healthRequiredPermissions: Set<String>
+        get() = healthConnectRepository?.requiredPermissions.orEmpty()
+
+    private val healthFlow = healthConnectRepository?.state ?: MutableStateFlow(HealthSyncState())
+
+    private val updateUiFlow = combine(
+        updateRepository.status,
+        checkingUpdate,
+        lastUpdateError,
+    ) { status, checking, error ->
+        Triple(status, checking, error)
+    }
 
     val state: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
         draftOverride,
-        updateRepository.status,
+        updateUiFlow,
+        healthFlow,
         wipeResult,
-    ) { preferences, draft, update, wiped ->
+    ) { preferences, draft, (update, checking, updateError), health, wiped ->
         val saved = SettingsValues.from(preferences)
         val current = draft ?: saved
         val pending = current.diffCountFrom(saved)
@@ -117,6 +142,9 @@ class SettingsViewModel(
             current = current,
             pendingChangesCount = pending,
             update = update,
+            isCheckingUpdate = checking,
+            lastUpdateError = updateError,
+            health = health,
             wipeSucceeded = wiped,
         )
     }.stateIn(
@@ -124,6 +152,29 @@ class SettingsViewModel(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = SettingsUiState.Loading,
     )
+
+    init {
+        refreshHealthStatus()
+    }
+
+    fun refreshHealthStatus() {
+        val repo = healthConnectRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.refreshStatus() }
+        }
+    }
+
+    fun syncHealthConnect() {
+        val repo = healthConnectRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.syncRecent() }
+                .onSuccess { summary -> pendingHealthNotice.value = summary.primarySource }
+        }
+    }
+
+    fun consumeHealthNotice() {
+        pendingHealthNotice.value = null
+    }
 
     fun selectThemeMode(mode: ThemeMode) {
         updateDraft { it.copy(themeMode = mode) }
@@ -185,10 +236,20 @@ class SettingsViewModel(
     }
 
     fun checkForUpdates() {
+        if (checkingUpdate.value) return
         viewModelScope.launch {
-            val outcome = updateRepository.checkForUpdates()
-            if (outcome != UpdateCheckOutcome.CHECK_COMPLETED) {
-                pendingUpdateNotice.value = outcome
+            checkingUpdate.value = true
+            lastUpdateError.value = null
+            try {
+                val outcome = updateRepository.checkForUpdates()
+                if (outcome != UpdateCheckOutcome.CHECK_COMPLETED) {
+                    lastUpdateError.value = outcome
+                    pendingUpdateNotice.value = outcome
+                } else {
+                    lastUpdateError.value = null
+                }
+            } finally {
+                checkingUpdate.value = false
             }
         }
     }
@@ -226,6 +287,7 @@ class SettingsViewModel(
                     preferencesRepository = container.preferencesRepository,
                     updateRepository = container.updateRepository,
                     dataWiper = container.localDataWiper,
+                    healthConnectRepository = container.healthConnectRepository,
                 )
             }
         }

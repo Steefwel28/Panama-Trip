@@ -16,6 +16,7 @@ import com.panamatrip.app.domain.logistics.LogisticsEngine
 import com.panamatrip.app.domain.logistics.LogisticsInput
 import com.panamatrip.app.domain.logistics.RoutePicker
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
+import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.repository.DestinationRepository
@@ -65,7 +66,8 @@ class RoutePlanViewModel(
     private val retryTrigger = MutableStateFlow(0)
     private val fuelOverride = MutableStateFlow<FuelType?>(null)
     private val surchargeOverride = MutableStateFlow<Boolean?>(null)
-    private val departureWindow = MutableStateFlow(DepartureWindow.DAWN)
+    private val scheduleMode = MutableStateFlow(ScheduleTimeMode.DEPARTURE)
+    private val selectedMinuteOfDay = MutableStateFlow(DEFAULT_SCHEDULE_MINUTE)
     private val originMode = MutableStateFlow(OriginMode.CURRENT_LOCATION)
     private val gpsLocation = MutableStateFlow<GeoPoint?>(null)
     private val locatingOrigin = MutableStateFlow(false)
@@ -186,7 +188,8 @@ class RoutePlanViewModel(
     private fun resetTransientSelection() {
         fuelOverride.value = null
         surchargeOverride.value = null
-        departureWindow.value = DepartureWindow.DAWN
+        scheduleMode.value = ScheduleTimeMode.DEPARTURE
+        selectedMinuteOfDay.value = DEFAULT_SCHEDULE_MINUTE
         cancelLocationRequest()
         originMode.value = OriginMode.CUSTOM
         gpsLocation.value = null
@@ -200,8 +203,14 @@ class RoutePlanViewModel(
         surchargeOverride.value = enabled
     }
 
-    fun selectDeparture(window: DepartureWindow) {
-        departureWindow.value = window
+    fun selectScheduleMode(mode: ScheduleTimeMode) {
+        scheduleMode.value = mode
+    }
+
+    fun selectScheduleTime(hour: Int, minute: Int) {
+        val safeHour = hour.coerceIn(0, 23)
+        val safeMinute = minute.coerceIn(0, 59)
+        selectedMinuteOfDay.value = safeHour * 60 + safeMinute
     }
 
     /** Buscador del picker: texto libre por nombre o provincia. */
@@ -293,18 +302,22 @@ class RoutePlanViewModel(
         val vehicle = preferences.preferredVehicle ?: destination.recommendedVehicle
         val defaultFuel = preferences.preferredFuelType ?: DEFAULT_FUEL
         val suggestedSurcharge = LogisticsEngine.suggestsMountainSurcharge(destination)
+        val scheduleSelection = combine(scheduleMode, selectedMinuteOfDay) { mode, minute ->
+            mode to minute
+        }
         val selection = combine(
-            combine(fuelOverride, surchargeOverride, departureWindow) { fuel, surcharge, window ->
-                Triple(fuel, surcharge, window)
+            combine(fuelOverride, surchargeOverride, scheduleSelection) { fuel, surcharge, schedule ->
+                Triple(fuel, surcharge, schedule)
             },
             combine(originMode, gpsLocation, locatingOrigin) { mode, gps, locating ->
                 Triple(mode, gps, locating)
             },
-        ) { (fuel, surcharge, window), (mode, gps, locating) ->
+        ) { (fuel, surcharge, schedule), (mode, gps, locating) ->
             PlanSelection(
                 fuel = fuel,
                 surcharge = surcharge,
-                window = window,
+                scheduleMode = schedule.first,
+                selectedMinuteOfDay = schedule.second,
                 originMode = mode,
                 gps = gps,
                 locating = locating,
@@ -329,8 +342,10 @@ class RoutePlanViewModel(
                     vehicle = vehicle,
                     fuelType = fuel,
                     mountainSurcharge = surcharge,
-                    departureMinuteOfDay = current.window.minuteOfDay,
+                    departureMinuteOfDay = current.selectedMinuteOfDay,
                     month = currentMonth(),
+                    targetArrivalMinuteOfDay = current.selectedMinuteOfDay
+                        .takeIf { current.scheduleMode == ScheduleTimeMode.ARRIVAL },
                 ),
             )
             RoutePlanUiState.Content(
@@ -341,7 +356,8 @@ class RoutePlanViewModel(
                 vehicle = vehicle,
                 fuelType = fuel,
                 surchargeEnabled = surcharge,
-                departureWindow = current.window,
+                scheduleMode = current.scheduleMode,
+                selectedMinuteOfDay = current.selectedMinuteOfDay,
                 cashAlertsEnabled = preferences.cashAlertsEnabled,
                 preferredCurrency = preferences.preferredCurrency,
                 plan = plan,
@@ -360,7 +376,7 @@ class RoutePlanViewModel(
         fuelType = fuelType,
         vehicle = vehicle,
         mountainSurcharge = surchargeEnabled,
-        departureMinuteOfDay = departureWindow.minuteOfDay,
+        departureMinuteOfDay = plan.departureMinuteOfDay,
         distanceMeters = plan.oneWayDistanceMeters,
         driveMinutes = plan.driveMinutes,
         roundTripKilometers = plan.fuel.roundTripKilometers,
@@ -385,7 +401,8 @@ class RoutePlanViewModel(
     private data class PlanSelection(
         val fuel: FuelType?,
         val surcharge: Boolean?,
-        val window: DepartureWindow,
+        val scheduleMode: ScheduleTimeMode,
+        val selectedMinuteOfDay: Int,
         val originMode: OriginMode,
         val gps: GeoPoint?,
         val locating: Boolean,

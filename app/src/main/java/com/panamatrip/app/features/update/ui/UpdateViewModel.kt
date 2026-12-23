@@ -30,6 +30,7 @@ class UpdateViewModel(
                     version = status.version,
                     notes = status.notes,
                     htmlUrl = status.htmlUrl,
+                    downloadUrl = status.downloadUrl,
                     // El modal no molesta dos veces para la misma versión.
                     showGate = !status.dismissed,
                 )
@@ -73,5 +74,6 @@ sealed interface UpdateGateState {
         val notes: String?,
         val htmlUrl: String,
         val showGate: Boolean,
+        val downloadUrl: String = htmlUrl,
     ) : UpdateGateState
 }

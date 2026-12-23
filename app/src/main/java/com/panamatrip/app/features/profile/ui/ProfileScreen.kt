@@ -250,6 +250,7 @@ fun ProfileRoute(
         TrackDetailSheet(
             track = track,
             pointsFlow = pointsFlow,
+            healthConnectRepository = container.healthConnectRepository,
             onExport = { id ->
                 openedTrack = null
                 exportTrackId = id

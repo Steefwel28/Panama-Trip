@@ -91,6 +91,7 @@ import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.health.HealthConnectAvailability
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.RecorderStatus
@@ -113,6 +114,7 @@ fun TrackRecorderRoute(
         factory = TrackRecorderViewModel.factory(container),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val healthState by container.healthConnectRepository.state.collectAsStateWithLifecycle()
     val savedTrackId by viewModel.savedTrackId.collectAsStateWithLifecycle()
     val snackbarHostState = LocalSnackbarHostState.current
     val resources = LocalResources.current
@@ -201,6 +203,8 @@ fun TrackRecorderRoute(
     TrackRecorderScreen(
         state = state,
         permissionDenied = permissionDenied,
+        healthConnectReady = healthState.availability == HealthConnectAvailability.AVAILABLE &&
+            healthState.permissionsGranted,
         onBack = onBack,
         onStart = {
             haptics.confirm()
@@ -296,6 +300,7 @@ fun TrackRecorderRoute(
         TrackDetailSheet(
             track = recorded,
             pointsFlow = pointsFlow,
+            healthConnectRepository = container.healthConnectRepository,
             onExport = { id ->
                 openedTrack = null
                 exportTrackId = id
@@ -343,6 +348,7 @@ fun TrackRecorderScreen(
     onDiscardRecovered: () -> Unit = {},
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    healthConnectReady: Boolean = false,
     onActivitySelected: (TrackActivity) -> Unit = {},
     onExportTrack: (String) -> Unit = {},
     onOpenTrack: (RecordedTrackUi) -> Unit = {},
@@ -387,6 +393,7 @@ fun TrackRecorderScreen(
                 is TrackRecorderUiState.Content -> TrackRecorderContent(
                     content = state,
                     permissionDenied = permissionDenied,
+                    healthConnectReady = healthConnectReady,
                     isMapExpanded = mapController.isExpanded,
                     mapSlot = { path, slotModifier -> movableLiveMap(path, slotModifier) },
                     onStart = onStart,
@@ -521,6 +528,7 @@ private fun TrackRecorderHeader(
 private fun TrackRecorderContent(
     content: TrackRecorderUiState.Content,
     permissionDenied: Boolean,
+    healthConnectReady: Boolean,
     isMapExpanded: Boolean,
     mapSlot: @Composable (List<GeoPoint>, Modifier) -> Unit,
     onStart: () -> Unit,
@@ -568,6 +576,7 @@ private fun TrackRecorderContent(
             if (active == null) {
                 RecorderIdleCard(
                     selectedActivity = content.selectedActivity,
+                    healthConnectReady = healthConnectReady,
                     onSelectActivity = onActivitySelected,
                     onStart = onStart,
                 )
@@ -707,6 +716,7 @@ private fun ResumeTrackCard(
 @Composable
 private fun RecorderIdleCard(
     selectedActivity: TrackActivity,
+    healthConnectReady: Boolean,
     onSelectActivity: (TrackActivity) -> Unit,
     onStart: () -> Unit,
 ) {
@@ -729,6 +739,16 @@ private fun RecorderIdleCard(
                 text = stringResource(R.string.recorder_intro_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TonalTag(
+                text = stringResource(
+                    if (healthConnectReady) {
+                        R.string.health_recorder_watch_ready
+                    } else {
+                        R.string.health_recorder_phone_fallback
+                    },
+                ),
+                tone = if (healthConnectReady) Tone.Primary else Tone.Neutral,
             )
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
                 Text(

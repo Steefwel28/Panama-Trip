@@ -26,7 +26,8 @@ import com.panamatrip.app.features.explore.ui.FeedPostUi
 import com.panamatrip.app.features.explore.ui.PostDetailViewModel
 import com.panamatrip.app.features.guides.ui.GuideDestinationFilterUi
 import com.panamatrip.app.features.guides.ui.GuidesUiState
-import com.panamatrip.app.features.routeplan.ui.DepartureWindow
+import com.panamatrip.app.domain.logistics.ScheduleTimeMode
+import com.panamatrip.app.features.routeplan.ui.DEFAULT_SCHEDULE_MINUTE
 import com.panamatrip.app.features.routeplan.ui.OriginMode
 import com.panamatrip.app.features.routeplan.ui.RoutePlanUiState
 import com.panamatrip.app.features.routeplan.ui.SavedPlanUi
@@ -196,7 +197,7 @@ object PreviewFixtures {
                 vehicle = VehicleType.SUV,
                 fuelType = FuelType.GASOLINE_95,
                 mountainSurcharge = true,
-                departureMinuteOfDay = DepartureWindow.DAWN.minuteOfDay,
+                departureMinuteOfDay = DEFAULT_SCHEDULE_MINUTE,
                 month = 11,
             ),
         )
@@ -204,7 +205,7 @@ object PreviewFixtures {
             id = "preview-plan",
             fuelType = FuelType.GASOLINE_95,
             mountainSurcharge = true,
-            departureMinuteOfDay = DepartureWindow.DAWN.minuteOfDay,
+            departureMinuteOfDay = DEFAULT_SCHEDULE_MINUTE,
             totalCents = plan.totalRoundTripCents,
             cashOnlyCents = plan.cashOnlyRoundTripCents,
             createdAtEpochMillis = System.currentTimeMillis() - DAY_MILLIS,
@@ -216,7 +217,8 @@ object PreviewFixtures {
             vehicle = VehicleType.SUV,
             fuelType = FuelType.GASOLINE_95,
             surchargeEnabled = true,
-            departureWindow = DepartureWindow.DAWN,
+            scheduleMode = ScheduleTimeMode.DEPARTURE,
+            selectedMinuteOfDay = DEFAULT_SCHEDULE_MINUTE,
             cashAlertsEnabled = true,
             plan = plan,
             savedPlans = listOf(savedPlan),
