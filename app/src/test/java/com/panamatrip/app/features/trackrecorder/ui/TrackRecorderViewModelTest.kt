@@ -12,7 +12,9 @@ import com.panamatrip.app.domain.model.TrackProgress
 import com.panamatrip.app.domain.model.TrackSnapshot
 import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.repository.DestinationRepository
+import com.panamatrip.app.domain.repository.ExportFormat
 import com.panamatrip.app.domain.repository.TrackRepository
+import com.panamatrip.app.domain.repository.TrackExportRepository
 import com.panamatrip.app.features.trackrecorder.data.TrackRecorderController
 import com.panamatrip.app.features.trackrecorder.service.RecorderEvent
 import com.panamatrip.app.features.trackrecorder.service.RecorderSession
@@ -30,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrackRecorderViewModelTest {
@@ -128,12 +131,13 @@ class TrackRecorderViewModelTest {
 
     private fun createViewModel(
         controller: TrackRecorderController,
-        repository: TrackRepository,
+        repository: FakeTrackRepository,
     ): TrackRecorderViewModel = TrackRecorderViewModel(
         savedStateHandle = SavedStateHandle(),
         controller = controller,
         trackRepository = repository,
         destinationRepository = FakeDestinationRepository(),
+        trackExportRepository = repository,
     )
 
     private fun activeSession(
@@ -195,7 +199,7 @@ class TrackRecorderViewModelTest {
 
     private class FakeTrackRepository(
         var resumable: List<RecordedTrack> = emptyList(),
-    ) : TrackRepository {
+    ) : TrackRepository, TrackExportRepository {
         override fun observeTracks(): Flow<List<RecordedTrack>> = flowOf(emptyList())
 
         override fun observeTrackPoints(trackId: String): Flow<List<TrackPoint>> =
@@ -216,6 +220,9 @@ class TrackRecorderViewModelTest {
         override suspend fun findResumable(): List<RecordedTrack> = resumable
 
         override suspend fun discard(trackId: String) = Unit
+
+        override suspend fun exportTrack(trackId: String, format: ExportFormat): File =
+            File("track_$trackId.${format.fileExtension}")
     }
 
     private class FakeDestinationRepository : DestinationRepository {

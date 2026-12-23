@@ -1,5 +1,6 @@
 package com.panamatrip.app.features.destinationdetail.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -44,11 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,6 +70,7 @@ import com.panamatrip.app.core.designsystem.component.StarRating
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
 import com.panamatrip.app.core.designsystem.component.VehicleTrafficLightCard
+import com.panamatrip.app.core.designsystem.component.accessStatusColor
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
@@ -73,7 +79,6 @@ import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.ratingOverlayLabel
-import com.panamatrip.app.core.designsystem.labels.walkLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.intents.MapIntents
@@ -81,6 +86,7 @@ import com.panamatrip.app.core.intents.WhatsAppIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
 import com.panamatrip.app.domain.model.Carrier
@@ -88,7 +94,10 @@ import com.panamatrip.app.domain.model.LocalGuide
 import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.core.designsystem.labels.usdLabel
+import com.panamatrip.app.domain.repository.ReferenceRoute
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import org.maplibre.android.geometry.LatLng
 
 @Composable
 fun DestinationDetailRoute(
@@ -101,6 +110,8 @@ fun DestinationDetailRoute(
         factory = DestinationDetailViewModel.factory(container),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val referenceRoutes by viewModel.referenceRoutes.collectAsStateWithLifecycle()
+    val drawState by viewModel.drawState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHost = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
@@ -108,8 +119,22 @@ fun DestinationDetailRoute(
     // Una sola evaluación por visita: habilita el reporte si estás en el sitio.
     LaunchedEffect(Unit) { viewModel.checkSiteStatus() }
 
+    // Resultado del guardado de ruta dibujada: snackbar raíz, nunca hija.
+    LaunchedEffect(viewModel) {
+        viewModel.routeSaveResult.filterNotNull().collect { saved ->
+            snackbarHost.showSnackbar(
+                context.getString(
+                    if (saved) R.string.map_route_saved else R.string.map_route_save_error,
+                ),
+            )
+            viewModel.consumeRouteSaveResult()
+        }
+    }
+
     DestinationDetailScreen(
         state = state,
+        referenceRoutes = referenceRoutes,
+        drawState = drawState,
         onBack = onBack,
         onRetry = viewModel::retry,
         onWaze = { destination ->
@@ -144,12 +169,23 @@ fun DestinationDetailRoute(
                 snackbarHost.showSnackbar(context.getString(R.string.detail_report_sent))
             }
         },
+        onDrawToggle = viewModel::startDrawing,
+        onMapTap = { latitude, longitude ->
+            viewModel.addDrawPoint(latitude, longitude)
+        },
+        onUndoDrawPoint = viewModel::undoLastDrawPoint,
+        onSaveReferenceRoute = { points, name ->
+            viewModel.saveReferenceRoute(points, name)
+        },
+        onCancelDrawing = viewModel::cancelDrawing,
     )
 }
 
 @Composable
 fun DestinationDetailScreen(
     state: DestinationDetailUiState,
+    referenceRoutes: List<ReferenceRoute> = emptyList(),
+    drawState: ReferenceDrawState = ReferenceDrawState.Idle,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onWaze: (Destination) -> Unit,
@@ -158,6 +194,11 @@ fun DestinationDetailScreen(
     onSubmitSiteReport: (VehicleType?, String?, SignalLevel?, SignalLevel?) -> Unit,
     onWhatsApp: (LocalGuide) -> Unit,
     onOpenAllGuides: () -> Unit,
+    onDrawToggle: () -> Unit = {},
+    onMapTap: (Double, Double) -> Unit = { _, _ -> },
+    onUndoDrawPoint: () -> Unit = {},
+    onSaveReferenceRoute: (List<LatLng>, String) -> Unit = { _, _ -> },
+    onCancelDrawing: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberPanamaHaptics()
@@ -193,6 +234,8 @@ fun DestinationDetailScreen(
                     reviews = state.reviews,
                     guides = state.guides,
                     site = state.site,
+                    referenceRoutes = referenceRoutes,
+                    drawState = drawState,
                     onWaze = onWaze,
                     onGoogleMaps = onGoogleMaps,
                     onPlanRoute = onPlanRoute,
@@ -206,6 +249,11 @@ fun DestinationDetailScreen(
                         haptics.confirm()
                         showReportSheet = true
                     },
+                    onDrawToggle = onDrawToggle,
+                    onMapTap = onMapTap,
+                    onUndoDrawPoint = onUndoDrawPoint,
+                    onSaveReferenceRoute = onSaveReferenceRoute,
+                    onCancelDrawing = onCancelDrawing,
                 )
             }
         }
@@ -251,6 +299,8 @@ private fun DetailContent(
     reviews: List<DestinationReview>,
     guides: List<LocalGuide>,
     site: SiteReportStatus,
+    referenceRoutes: List<ReferenceRoute>,
+    drawState: ReferenceDrawState,
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
     onPlanRoute: (Destination) -> Unit,
@@ -258,14 +308,33 @@ private fun DetailContent(
     onOpenAllGuides: () -> Unit,
     onOpenAccessGuide: () -> Unit,
     onOpenReportSheet: () -> Unit,
+    onDrawToggle: () -> Unit,
+    onMapTap: (Double, Double) -> Unit,
+    onUndoDrawPoint: () -> Unit,
+    onSaveReferenceRoute: (List<LatLng>, String) -> Unit,
+    onCancelDrawing: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = Dimens.itemGap),
         ) {
             item(key = "hero") {
-                DetailHero(destination = destination)
+                // Parallax solo en la portada: la imagen viaja a medio paso
+                // del scroll sin recomponer (lectura diferida en graphicsLayer).
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        translationY = if (listState.firstVisibleItemIndex == 0) {
+                            listState.firstVisibleItemScrollOffset * PARALLAX_FACTOR
+                        } else {
+                            0f
+                        }
+                    },
+                ) {
+                    DetailHero(destination = destination)
+                }
             }
             item(key = "intro") {
                 Column(
@@ -285,20 +354,7 @@ private fun DetailContent(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
-                    ) {
-                        TonalTag(text = destination.recommendedVehicle.displayName(), tone = Tone.Primary)
-                        TonalTag(
-                            text = walkLabel(destination.walkDistanceMeters, destination.walkMinutes),
-                            tone = Tone.Neutral,
-                        )
-                        TonalTag(
-                            text = elevationLabel(destination.elevationGainMeters),
-                            tone = Tone.Neutral,
-                            style = MetricType.Small,
-                        )
-                    }
+                    DestinationMetricsBento(destination = destination)
                     InfoNotice(
                         text = destination.accessNotes,
                         icon = PanamaIcons.Pin,
@@ -365,6 +421,34 @@ private fun DetailContent(
                         onGoogleMaps = onGoogleMaps,
                     )
                     AttractionCard(destination = destination)
+                }
+            }
+            item(key = "map") {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = Dimens.cardPadding,
+                        vertical = Dimens.itemGap,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    SectionHeader(
+                        title = stringResource(R.string.destination_map_title),
+                        eyebrow = null,
+                        subtitle = null,
+                    )
+                    val defaultRouteName = stringResource(R.string.map_reference_route_name)
+                    DestinationMapSection(
+                        destination = destination,
+                        referenceRoutes = referenceRoutes,
+                        drawState = drawState,
+                        onDrawToggle = onDrawToggle,
+                        onMapTap = onMapTap,
+                        onUndoDrawPoint = onUndoDrawPoint,
+                        onSaveDrawRoute = { points ->
+                            onSaveReferenceRoute(points, defaultRouteName)
+                        },
+                        onCancelDrawing = onCancelDrawing,
+                    )
                 }
             }
             item(key = "reviews") {
@@ -1070,3 +1154,159 @@ private fun SignalVote(
 
 private const val COMMENT_MAX_LENGTH = 200
 private val BACKGROUND_BLUR = 16.dp
+
+/** La caminata es la celda protagonista del bento: ocupa más ancho. */
+private const val WALK_CELL_WEIGHT = 1.4f
+
+/** Velocidad de la portada respecto al scroll: medio paso (parallax). */
+private const val PARALLAX_FACTOR = 0.5f
+
+/**
+ * Bento de métricas del destino: celdas tonales de tamaño variable (la
+ * caminata manda), desnivel compacto y semáforo vehicular en chips. Sin
+ * bordes ni translucidez: solo superficies y esquinas generosas.
+ */
+@Composable
+private fun DestinationMetricsBento(destination: Destination) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+            BentoCell(
+                title = stringResource(R.string.destination_metric_walk_title),
+                value = distanceLabel(destination.walkDistanceMeters),
+                detail = stringResource(
+                    R.string.destination_metric_walk_minutes,
+                    destination.walkMinutes,
+                ),
+                valueStyle = MetricType.Large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                corner = Dimens.cardCorner,
+                modifier = Modifier.weight(WALK_CELL_WEIGHT),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            ) {
+                BentoCell(
+                    title = stringResource(R.string.destination_metric_elevation_title),
+                    value = elevationLabel(destination.elevationGainMeters),
+                    valueStyle = MetricType.Medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    corner = Dimens.innerCorner,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TonalTag(
+                    text = destination.recommendedVehicle.displayName(),
+                    tone = Tone.Primary,
+                    modifier = Modifier.align(Alignment.Start),
+                )
+            }
+        }
+        VehicleAccessCell(destination = destination)
+    }
+}
+
+/** Celda tonal del bento: título, métrica monoespaciada y detalle opcional. */
+@Composable
+private fun BentoCell(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    valueStyle: TextStyle = MetricType.Medium,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    corner: Dp = Dimens.innerCorner,
+) {
+    Surface(
+        modifier = modifier,
+        color = color,
+        shape = RoundedCornerShape(corner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = valueStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (detail != null) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Semáforo vehicular compacto: chip por vehículo con punto de estado. */
+@Composable
+private fun VehicleAccessCell(destination: Destination) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Text(
+                text = stringResource(R.string.destination_metric_vehicle_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VehicleType.entries.forEach { vehicle ->
+                    VehicleSemaphoreChip(
+                        vehicle = vehicle,
+                        status = destination.vehicleAccess[vehicle]?.status,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Chip Sedán/SUV/4x4 con punto de color según el veredicto comunitario. */
+@Composable
+private fun VehicleSemaphoreChip(
+    vehicle: VehicleType,
+    status: AccessStatus?,
+) {
+    val resolved = status ?: AccessStatus.CAUTION
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(Dimens.innerCorner),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Dimens.itemGap, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .background(color = accessStatusColor(resolved), shape = CircleShape),
+            )
+            Text(
+                text = vehicle.displayName(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
+}

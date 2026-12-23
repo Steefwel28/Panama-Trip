@@ -2,6 +2,7 @@ package com.panamatrip.app.core.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -276,4 +277,46 @@ data class SignalReportEntity(
     val level: String,
     val authorName: String,
     val createdAt: Long,
+)
+
+/**
+ * Ruta de referencia trazada a mano sobre el mapa como guía aproximada hacia
+ * el atractivo. `status` distingue la estimación editorial (`REFERENCE`) de la
+ * confirmada con una pista GPS real del mismo destino (`GPS_VERIFIED`).
+ */
+@Entity(
+    tableName = "reference_routes",
+    indices = [Index("destinationId")],
+)
+data class ReferenceRouteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val destinationId: String,
+    val name: String,
+    @ColumnInfo(defaultValue = "'REFERENCE'")
+    val status: String = "REFERENCE",
+    /** Metros estimados del trazo; se recalcula al guardar los puntos. */
+    @ColumnInfo(defaultValue = "0.0")
+    val distanceMeters: Double = 0.0,
+    val createdAt: Long,
+)
+
+/** Vértice de una ruta de referencia; borrar la ruta borra sus puntos. */
+@Entity(
+    tableName = "reference_route_points",
+    indices = [Index("routeId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = ReferenceRouteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["routeId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class ReferenceRoutePointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val routeId: Long,
+    val sequence: Int,
+    val lat: Double,
+    val lon: Double,
 )

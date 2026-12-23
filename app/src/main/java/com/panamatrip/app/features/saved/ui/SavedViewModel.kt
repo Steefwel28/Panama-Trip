@@ -9,9 +9,13 @@ import com.panamatrip.app.core.ui.UiError
 import com.panamatrip.app.core.ui.UiNotice
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.CommunityPost
+import com.panamatrip.app.domain.model.RecordedTrack
 import com.panamatrip.app.domain.model.SavedCollection
 import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
+import com.panamatrip.app.domain.repository.ExportFormat
+import com.panamatrip.app.domain.repository.TrackExportRepository
+import com.panamatrip.app.domain.repository.TrackRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class SavedCollectionUi(
     val id: String,
@@ -45,6 +50,8 @@ sealed interface SavedUiState {
         val collections: List<SavedCollectionUi>,
         val posts: List<CommunityPost>,
         val selectedCollectionId: String?,
+        /** Pistas GPS grabadas; las recientes se ofrecen para exportar. */
+        val tracks: List<RecordedTrack> = emptyList(),
     ) : SavedUiState {
         val hasSavedPosts: Boolean get() = posts.isNotEmpty()
     }
@@ -58,6 +65,8 @@ sealed interface SavedUiState {
 class SavedViewModel(
     private val collectionRepository: CollectionRepository,
     private val communityRepository: CommunityRepository,
+    private val trackRepository: TrackRepository,
+    private val trackExportRepository: TrackExportRepository,
 ) : ViewModel() {
 
     private val selectedCollectionId = MutableStateFlow<String?>(null)
@@ -73,8 +82,9 @@ class SavedViewModel(
             collectionRepository.observeCollections(),
             communityRepository.observePosts(),
             selectedCollectionId,
-        ) { collections, posts, selectedId ->
-            buildState(collections, posts, selectedId)
+            trackRepository.observeTracks(),
+        ) { collections, posts, selectedId, tracks ->
+            buildState(collections, posts, selectedId, tracks)
         }.catch { emit(SavedUiState.Error(UiError.DATABASE)) }
     }.stateIn(
         scope = viewModelScope,
@@ -109,13 +119,24 @@ class SavedViewModel(
         retryTrigger.update { it + 1 }
     }
 
+    /**
+     * Exporta una pista grabada al formato pedido vía repositorio de dominio.
+     * La UI comparte el archivo resultante y reporta por el snackbar raíz.
+     * El id de la pista es el mismo `String` con el que Room la persiste.
+     */
+    suspend fun exportTrack(trackId: String, format: ExportFormat): Result<File> =
+        runCatching { trackExportRepository.exportTrack(trackId, format) }
+
     private fun buildState(
         collections: List<SavedCollection>,
         posts: List<CommunityPost>,
         selectedId: String?,
+        tracks: List<RecordedTrack>,
     ): SavedUiState {
         val savedPosts = posts.filter { it.savedCollectionIds.isNotEmpty() }
-        if (savedPosts.isEmpty() && collections.isEmpty()) return SavedUiState.Empty
+        if (savedPosts.isEmpty() && collections.isEmpty() && tracks.isEmpty()) {
+            return SavedUiState.Empty
+        }
 
         val visiblePosts = (if (selectedId == null) {
             savedPosts
@@ -135,6 +156,7 @@ class SavedViewModel(
             },
             posts = visiblePosts,
             selectedCollectionId = selectedId,
+            tracks = tracks.sortedByDescending { it.finishedAtEpochMillis },
         )
     }
 
@@ -147,6 +169,8 @@ class SavedViewModel(
                 SavedViewModel(
                     collectionRepository = container.collectionRepository,
                     communityRepository = container.communityRepository,
+                    trackRepository = container.trackRepository,
+                    trackExportRepository = container.trackExportRepository,
                 )
             }
         }

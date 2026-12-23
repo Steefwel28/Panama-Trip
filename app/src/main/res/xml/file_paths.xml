@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rutas que FileProvider puede compartir: exportaciones de pista en cacheDir. -->
+<paths>
+    <cache-path
+        name="exports"
+        path="." />
+</paths>

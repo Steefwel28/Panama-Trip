@@ -17,6 +17,8 @@ import com.panamatrip.app.core.database.entity.GuideEntity
 import com.panamatrip.app.core.database.entity.PostEntity
 import com.panamatrip.app.core.database.entity.PostLikeEntity
 import com.panamatrip.app.core.database.entity.PostMediaEntity
+import com.panamatrip.app.core.database.entity.ReferenceRouteEntity
+import com.panamatrip.app.core.database.entity.ReferenceRoutePointEntity
 import com.panamatrip.app.core.database.entity.ReviewEntity
 import com.panamatrip.app.core.database.entity.RoutePlanEntity
 import com.panamatrip.app.core.database.entity.SignalReportEntity
@@ -332,6 +334,10 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE status IN ('IN_PROGRESS','PAUSED') ORDER BY startedAt DESC")
     suspend fun findResumable(): List<TrackEntity>
 
+    /** Cabecera de un track concreto; materia prima del exportador GPX/GeoJSON. */
+    @Query("SELECT * FROM tracks WHERE id = :trackId")
+    suspend fun getTrack(trackId: String): TrackEntity?
+
     /** Historial cerrado en orden cronológico; materia prima del conteo de insignias. */
     @Query("SELECT * FROM tracks WHERE status = 'COMPLETED' ORDER BY startedAt ASC")
     suspend fun getCompleted(): List<TrackEntity>
@@ -396,3 +402,61 @@ interface GuideDao {
     @Query("SELECT COUNT(*) FROM guides")
     suspend fun count(): Int
 }
+
+/**
+ * Rutas de referencia trazadas a mano. La ruta y sus puntos se guardan en una
+ * sola transacción para que un cierre abrupto nunca deje un trazo huérfano.
+ */
+@Dao
+interface ReferenceRouteDao {
+    /** Inserta la ruta, rellena el `routeId` autogenerado y cuelga sus puntos. */
+    @Transaction
+    suspend fun insertRouteWithPoints(
+        route: ReferenceRouteEntity,
+        points: List<ReferenceRoutePointEntity>,
+    ) {
+        val routeId = insertRoute(route)
+        if (points.isEmpty()) return
+        insertPoints(points.map { point -> point.copy(routeId = routeId) })
+    }
+
+    @Insert
+    suspend fun insertRoute(route: ReferenceRouteEntity): Long
+
+    @Insert
+    suspend fun insertPoints(points: List<ReferenceRoutePointEntity>)
+
+    @Query("SELECT * FROM reference_routes WHERE destinationId = :destinationId ORDER BY createdAt DESC")
+    fun observeRoutesFor(destinationId: String): Flow<List<ReferenceRouteEntity>>
+
+    /** Rutas del destino con sus puntos ya colgados, para pintar en el mapa. */
+    @Transaction
+    @Query("SELECT * FROM reference_routes WHERE destinationId = :destinationId ORDER BY createdAt DESC")
+    fun observeRoutesWithPoints(destinationId: String): Flow<List<ReferenceRouteWithPoints>>
+
+    @Query("SELECT * FROM reference_route_points WHERE routeId = :routeId ORDER BY sequence ASC")
+    fun observePoints(routeId: Long): Flow<List<ReferenceRoutePointEntity>>
+
+    @Query("DELETE FROM reference_routes WHERE id = :routeId")
+    suspend fun deleteRoute(routeId: Long)
+
+    @Query("UPDATE reference_routes SET status = :status WHERE id = :routeId")
+    suspend fun updateStatus(routeId: Long, status: String)
+
+    /**
+     * Promoción a GPS verificado: la primera pista real completada del destino
+     * confirma todas sus rutas de referencia aún aproximadas.
+     */
+    @Query(
+        "UPDATE reference_routes SET status = 'GPS_VERIFIED' " +
+            "WHERE destinationId = :destinationId AND status = 'REFERENCE'",
+    )
+    suspend fun promoteToGpsVerified(destinationId: String)
+}
+
+/** Ruta de referencia con sus vértices; base del modelo que pinta el mapa. */
+data class ReferenceRouteWithPoints(
+    @Embedded val route: ReferenceRouteEntity,
+    @Relation(parentColumn = "id", entityColumn = "routeId")
+    val points: List<ReferenceRoutePointEntity>,
+)

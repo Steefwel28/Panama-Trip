@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +40,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,13 +56,21 @@ import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmptyState
 import com.panamatrip.app.core.designsystem.component.ErrorState
 import com.panamatrip.app.core.designsystem.component.ScreenLoading
+import com.panamatrip.app.core.designsystem.component.SectionHeader
 import com.panamatrip.app.core.designsystem.component.TonalImage
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
+import com.panamatrip.app.core.designsystem.labels.distanceLabel
+import com.panamatrip.app.core.designsystem.labels.durationLabel
+import com.panamatrip.app.core.designsystem.labels.trackTimestampLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
 import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.CommunityPost
+import com.panamatrip.app.domain.model.RecordedTrack
+import com.panamatrip.app.domain.repository.ExportFormat
+import kotlinx.coroutines.launch
 
 @Composable
 fun SavedRoute(
@@ -71,10 +83,27 @@ fun SavedRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = LocalSnackbarHostState.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val shareTrack = rememberTrackShareLauncher()
+    var exportTrackId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.notices.collect { notice ->
             snackbarHostState.showSnackbar(resources.getString(notice.noticeTextRes()))
+        }
+    }
+
+    // Exporta vía repositorio y comparte; éxito y error por snackbar raíz.
+    val runExport: (String, ExportFormat) -> Unit = { trackId, format ->
+        scope.launch {
+            viewModel.exportTrack(trackId, format)
+                .onSuccess { file ->
+                    shareTrack(file, format)
+                    snackbarHostState.showSnackbar(resources.getString(R.string.saved_export_success))
+                }
+                .onFailure {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.saved_export_error))
+                }
         }
     }
 
@@ -86,8 +115,20 @@ fun SavedRoute(
         onRetry = viewModel::retry,
         onOpenDestination = onOpenDestination,
         onExplore = onExplore,
+        onExportTrack = { trackId -> exportTrackId = trackId },
         showHeader = showHeader,
     )
+
+    if (exportTrackId != null) {
+        TrackExportSheet(
+            onDismiss = { exportTrackId = null },
+            onExport = { format ->
+                val trackId = exportTrackId
+                exportTrackId = null
+                if (trackId != null) runExport(trackId, format)
+            },
+        )
+    }
 }
 
 @Composable
@@ -101,6 +142,7 @@ fun SavedScreen(
     onExplore: () -> Unit,
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
+    onExportTrack: (String) -> Unit = {},
 ) {
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -153,6 +195,7 @@ fun SavedScreen(
                 onUnsave = onUnsave,
                 onOpenDestination = onOpenDestination,
                 onExplore = onExplore,
+                onExportTrack = onExportTrack,
             )
         }
     }
@@ -209,6 +252,7 @@ private fun SavedContent(
     onUnsave: (CommunityPost, String) -> Unit,
     onOpenDestination: (String) -> Unit,
     onExplore: () -> Unit,
+    onExportTrack: (String) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // Fila de colecciones estilo Instagram: las suyas + «Ver todos» al
@@ -252,6 +296,29 @@ private fun SavedContent(
             }
         }
         Spacer(modifier = Modifier.height(Dimens.itemGap))
+
+        // Pistas GPS recientes: exportación directa sin salir de guardados.
+        if (state.tracks.isNotEmpty()) {
+            Column(
+                modifier = Modifier.padding(horizontal = Dimens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                SectionHeader(
+                    title = stringResource(R.string.saved_tracks_title),
+                    eyebrow = null,
+                    subtitle = null,
+                )
+                state.tracks
+                    .take(RECENT_TRACKS_COUNT)
+                    .forEach { track ->
+                        SavedTrackRow(
+                            track = track,
+                            onExport = { onExportTrack(track.id) },
+                        )
+                    }
+            }
+            Spacer(modifier = Modifier.height(Dimens.itemGap))
+        }
 
         if (!state.hasSavedPosts) {
             EmptyState(
@@ -496,5 +563,70 @@ private fun CreateCollectionDialog(
     )
 }
 
+/** Fila compacta de pista grabada, con exportar a un toque. */
+@Composable
+private fun SavedTrackRow(
+    track: RecordedTrack,
+    onExport: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+        tonalElevation = Dimens.tonalElevation,
+    ) {
+        Row(
+            modifier = Modifier.padding(Dimens.itemGap),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            Icon(
+                imageVector = PanamaIcons.Route,
+                contentDescription = null,
+                modifier = Modifier.size(Dimens.iconSize),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = track.destinationName
+                        ?: stringResource(R.string.recorder_no_destination),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = trackTimestampLabel(track.startedAtEpochMillis),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.recorder_history_meta,
+                        distanceLabel(track.distanceMeters),
+                        durationLabel(track.activeDurationMillis),
+                    ),
+                    style = MetricType.Small,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            IconButton(onClick = onExport) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = stringResource(R.string.track_export_title),
+                    modifier = Modifier.size(Dimens.iconSize),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
 private const val SAVED_GRID_COLUMNS = 2
 private const val SAVED_THUMB_RATIO = 4f / 3f
+
+/** Pistas visibles en guardados: las más recientes, el historial completo vive en el grabador. */
+private const val RECENT_TRACKS_COUNT = 3

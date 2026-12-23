@@ -1,5 +1,6 @@
 package com.panamatrip.app.core.database
 
+import androidx.room.withTransaction
 import com.panamatrip.app.core.database.entity.CollectionEntity
 import com.panamatrip.app.core.database.entity.CollectionPostEntity
 import com.panamatrip.app.core.database.entity.CommentEntity
@@ -9,6 +10,10 @@ import com.panamatrip.app.core.database.entity.PostEntity
 import com.panamatrip.app.core.database.entity.ReviewEntity
 import com.panamatrip.app.core.database.entity.VehicleReportEntity
 import com.panamatrip.app.core.database.seed.SeedCatalog
+import com.panamatrip.app.core.database.seed.SeedDestination
+import com.panamatrip.app.core.database.seed.SeedGuide
+import com.panamatrip.app.core.database.seed.SeedReview
+import com.panamatrip.app.core.database.seed.SeedVehicleReport
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -16,9 +21,17 @@ import java.util.Locale
 
 /**
  * Precarga idempotente de la base editorial. Se ejecuta en el arranque desde
- * un scope de aplicación, nunca desde la UI.
+ * un scope de aplicación, nunca desde la UI. [topUpDestinations] completa
+ * instalaciones ya sembradas (p. ej. v0.10.1) con los destinos que hayan
+ * llegado al catálogo después.
  */
-class DatabaseSeeder(private val database: PanamaTripDatabase) {
+class DatabaseSeeder(
+    private val database: PanamaTripDatabase,
+    /** Envoltorio de transacción inyectable: los tests JVM corren el bloque directo. */
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { body ->
+        database.withTransaction { body() }
+    },
+) {
 
     suspend fun seedIfEmpty(now: Long = System.currentTimeMillis()) {
         seedDestinations()
@@ -30,48 +43,43 @@ class DatabaseSeeder(private val database: PanamaTripDatabase) {
         seedGuides()
     }
 
+    /**
+     * Completado idempotente para instalaciones existentes: dentro de una
+     * transacción inserta los destinos del catálogo que falten (con sus
+     * reportes vehiculares, reseñas y guías), sin tocar lo ya sembrado ni
+     * duplicar nada. Seguro llamarlo en cada arranque.
+     */
+    suspend fun topUpDestinations(now: Long = System.currentTimeMillis()) {
+        runInTransaction {
+            val missing = SeedCatalog.destinations.filter { seed ->
+                database.destinationDao().getById(seed.id) == null
+            }
+            if (missing.isEmpty()) return@runInTransaction
+            // Mapeo del catálogo completo una sola vez: los índices de
+            // reportes preservan las marcas de tiempo de una siembra fresca.
+            val vehicleReports = SeedCatalog.vehicleReports
+                .mapIndexed { index, report -> report.toEntity(now, index) }
+            val reviews = SeedCatalog.reviews.map { it.toEntity(now) }
+            val guides = SeedCatalog.guides.map { it.toEntity() }
+            missing.forEach { seed ->
+                database.destinationDao().insertAll(listOf(seed.toEntity()))
+                database.vehicleReportDao()
+                    .insertAll(vehicleReports.filter { it.destinationId == seed.id })
+                database.reviewDao().insertAll(reviews.filter { it.destinationId == seed.id })
+                database.guideDao().insertAll(guides.filter { it.destinationId == seed.id })
+            }
+        }
+    }
+
     private suspend fun seedDestinations() {
         if (database.destinationDao().count() > 0) return
-        database.destinationDao().insertAll(
-            SeedCatalog.destinations.map { seed ->
-                DestinationEntity(
-                    id = seed.id,
-                    name = seed.name,
-                    province = seed.province,
-                    ecosystem = seed.ecosystem.name,
-                    summary = seed.summary,
-                    description = seed.description,
-                    accessNotes = seed.accessNotes,
-                    parkingLatitude = seed.parkingLatitude,
-                    parkingLongitude = seed.parkingLongitude,
-                    attractionLatitude = seed.attractionLatitude,
-                    attractionLongitude = seed.attractionLongitude,
-                    heroImageUrl = seed.heroImageUrl,
-                    walkDistanceMeters = seed.walkDistanceMeters,
-                    walkMinutes = seed.walkMinutes,
-                    elevationGainMeters = seed.elevationGainMeters,
-                    recommendedVehicle = seed.recommendedVehicle.name,
-                    featuredOrder = seed.featuredOrder,
-                    movilSignal = seed.movilSignal.name,
-                    tigoSignal = seed.tigoSignal.name,
-                )
-            },
-        )
+        database.destinationDao().insertAll(SeedCatalog.destinations.map { it.toEntity() })
     }
 
     private suspend fun seedVehicleReports(now: Long) {
         if (database.vehicleReportDao().count() > 0) return
         database.vehicleReportDao().insertAll(
-            SeedCatalog.vehicleReports.mapIndexed { index, report ->
-                VehicleReportEntity(
-                    id = report.id,
-                    destinationId = report.destinationId,
-                    vehicleType = report.vehicle.name,
-                    verdict = report.verdict.name,
-                    authorName = report.authorName,
-                    createdAt = now - index * MILLIS_PER_HOUR,
-                )
-            },
+            SeedCatalog.vehicleReports.mapIndexed { index, report -> report.toEntity(now, index) },
         )
     }
 
@@ -146,47 +154,77 @@ class DatabaseSeeder(private val database: PanamaTripDatabase) {
 
     private suspend fun seedReviews(now: Long) {
         if (database.reviewDao().count() > 0) return
-        val formatter = DateTimeFormatter.ofPattern("MM/yyyy", Locale.forLanguageTag("es-PA"))
-        val zone = ZoneId.systemDefault()
-        database.reviewDao().insertAll(
-            SeedCatalog.reviews.map { seed ->
-                val visitEpoch = now - seed.daysAgo * MILLIS_PER_DAY
-                ReviewEntity(
-                    id = seed.id,
-                    destinationId = seed.destinationId,
-                    authorName = seed.authorName,
-                    authorRole = seed.authorRole,
-                    rating = seed.rating,
-                    body = seed.body,
-                    visitLabel = formatter.format(Instant.ofEpochMilli(visitEpoch).atZone(zone)),
-                    createdAt = visitEpoch,
-                )
-            },
-        )
+        database.reviewDao().insertAll(SeedCatalog.reviews.map { it.toEntity(now) })
     }
 
     private suspend fun seedGuides() {
         if (database.guideDao().count() > 0) return
-        database.guideDao().insertAll(
-            SeedCatalog.guides.map { seed ->
-                GuideEntity(
-                    id = seed.id,
-                    destinationId = seed.destinationId,
-                    name = seed.name,
-                    headline = seed.headline,
-                    languages = seed.languages.joinToString(separator = LANGUAGE_SEPARATOR),
-                    rateCents = seed.rateCents,
-                    verified = seed.verified,
-                    whatsappNumber = seed.whatsappNumber,
-                )
-            },
+        database.guideDao().insertAll(SeedCatalog.guides.map { it.toEntity() })
+    }
+
+    private fun SeedDestination.toEntity() = DestinationEntity(
+        id = id,
+        name = name,
+        province = province,
+        ecosystem = ecosystem.name,
+        summary = summary,
+        description = description,
+        accessNotes = accessNotes,
+        parkingLatitude = parkingLatitude,
+        parkingLongitude = parkingLongitude,
+        attractionLatitude = attractionLatitude,
+        attractionLongitude = attractionLongitude,
+        heroImageUrl = heroImageUrl,
+        walkDistanceMeters = walkDistanceMeters,
+        walkMinutes = walkMinutes,
+        elevationGainMeters = elevationGainMeters,
+        recommendedVehicle = recommendedVehicle.name,
+        featuredOrder = featuredOrder,
+        movilSignal = movilSignal.name,
+        tigoSignal = tigoSignal.name,
+    )
+
+    private fun SeedVehicleReport.toEntity(now: Long, index: Int) = VehicleReportEntity(
+        id = id,
+        destinationId = destinationId,
+        vehicleType = vehicle.name,
+        verdict = verdict.name,
+        authorName = authorName,
+        createdAt = now - index * MILLIS_PER_HOUR,
+    )
+
+    private fun SeedReview.toEntity(now: Long): ReviewEntity {
+        val visitEpoch = now - daysAgo * MILLIS_PER_DAY
+        return ReviewEntity(
+            id = id,
+            destinationId = destinationId,
+            authorName = authorName,
+            authorRole = authorRole,
+            rating = rating,
+            body = body,
+            visitLabel = VISIT_LABEL_FORMATTER
+                .format(Instant.ofEpochMilli(visitEpoch).atZone(ZoneId.systemDefault())),
+            createdAt = visitEpoch,
         )
     }
+
+    private fun SeedGuide.toEntity() = GuideEntity(
+        id = id,
+        destinationId = destinationId,
+        name = name,
+        headline = headline,
+        languages = languages.joinToString(separator = LANGUAGE_SEPARATOR),
+        rateCents = rateCents,
+        verified = verified,
+        whatsappNumber = whatsappNumber,
+    )
 
     private companion object {
         const val MILLIS_PER_MINUTE = 60_000L
         const val MILLIS_PER_HOUR = 3_600_000L
         const val MILLIS_PER_DAY = 86_400_000L
         const val LANGUAGE_SEPARATOR = ","
+        val VISIT_LABEL_FORMATTER =
+            DateTimeFormatter.ofPattern("MM/yyyy", Locale.forLanguageTag("es-PA"))
     }
 }

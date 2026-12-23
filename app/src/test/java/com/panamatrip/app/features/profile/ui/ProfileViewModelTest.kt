@@ -16,6 +16,7 @@ import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.LocalDataWiper
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import com.panamatrip.app.domain.repository.TrackRepository
+import com.panamatrip.app.domain.repository.ExportFormat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModelTest {
@@ -199,6 +201,8 @@ class ProfileViewModelTest {
 
         override suspend fun findResumable(): List<com.panamatrip.app.domain.model.RecordedTrack> = emptyList()
         override suspend fun discard(trackId: String) = Unit
+        override suspend fun exportTrack(trackId: String, format: ExportFormat): File =
+            File("track_$trackId.${format.fileExtension}")
     }
 
     private class FakeDestinationRepository : DestinationRepository {

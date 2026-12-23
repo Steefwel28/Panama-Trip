@@ -11,6 +11,7 @@ import com.panamatrip.app.core.database.entity.TrackEntity
 import com.panamatrip.app.core.database.entity.TrackPointEntity
 import com.panamatrip.app.core.database.entity.VehicleReportEntity
 import com.panamatrip.app.core.database.dao.GuideWithDestinationProjection
+import com.panamatrip.app.core.database.dao.ReferenceRouteWithPoints
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
 import com.panamatrip.app.domain.model.AccessStatus
@@ -36,6 +37,9 @@ import com.panamatrip.app.domain.model.VehicleAccessSummary
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.ranking.RatingCalculator
 import com.panamatrip.app.domain.ranking.VehicleTrafficLight
+import com.panamatrip.app.domain.repository.ReferenceRoute
+import com.panamatrip.app.domain.repository.ReferenceRouteStatus
+import com.panamatrip.app.domain.track.TrackPointData
 
 fun VehicleReportEntity.toTrafficLightReport(): VehicleTrafficLight.Report =
     VehicleTrafficLight.Report(
@@ -280,6 +284,25 @@ fun TrackPointEntity.toDomain(): TrackPoint = TrackPoint(
     activeElapsedMillis = activeElapsedMillis,
     segmentIndex = segmentIndex,
     sequence = sequence,
+)
+
+/** Proyección mínima para los exportadores GPX/GeoJSON. */
+fun TrackPointEntity.toPointData(): TrackPointData = TrackPointData(
+    lat = latitude,
+    lon = longitude,
+    ele = elevationMeters,
+    time = recordedAt,
+)
+
+/** Ruta de referencia con sus vértices, lista para el mapa (su paquete es el modelo de dominio del contrato). */
+fun ReferenceRouteWithPoints.toDomain(): ReferenceRoute = ReferenceRoute(
+    id = route.id,
+    name = route.name,
+    destinationId = route.destinationId,
+    status = runCatching { ReferenceRouteStatus.valueOf(route.status) }
+        .getOrNull() ?: ReferenceRouteStatus.REFERENCE,
+    // La relación no garantiza orden: se ordena por el índice de trazo.
+    points = points.sortedBy { it.sequence }.map { point -> point.lat to point.lon },
 )
 
 /** Completa los tres vehículos para que la UI nunca tenga huecos. */

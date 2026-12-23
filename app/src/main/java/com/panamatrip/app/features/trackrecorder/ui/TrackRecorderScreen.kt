@@ -24,22 +24,30 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -71,7 +79,11 @@ import com.panamatrip.app.core.ui.noticeTextRes
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.RecorderStatus
 import com.panamatrip.app.domain.model.TrackActivity
+import com.panamatrip.app.domain.repository.ExportFormat
+import com.panamatrip.app.features.saved.ui.TrackExportSheet
+import com.panamatrip.app.features.saved.ui.rememberTrackShareLauncher
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 @Composable
 fun TrackRecorderRoute(
@@ -88,7 +100,15 @@ fun TrackRecorderRoute(
     val resources = LocalResources.current
     val context = LocalContext.current
     val haptics = rememberPanamaHaptics()
+    val scope = rememberCoroutineScope()
+    val shareTrack = rememberTrackShareLauncher()
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
+
+    // Resumen congelado al pulsar Finalizar: alimenta la hoja de cierre antes
+    // de abrir el compositor. Sin snapshot activo se navega como antes.
+    var postRouteSummary by remember { mutableStateOf<PostRouteSummary?>(null) }
+    var pendingNavTrackId by remember { mutableStateOf<String?>(null) }
+    var exportTrackId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.notices.collect { notice ->
@@ -96,12 +116,40 @@ fun TrackRecorderRoute(
         }
     }
 
-    // Al cerrar la grabación se abre el compositor con la ruta y el material
-    // capturado durante el recorrido ya cargados.
+    // Al cerrar la grabación se congela el resumen; la navegación al
+    // compositor espera a que el usuario cierre la hoja de resumen.
     LaunchedEffect(viewModel) {
         viewModel.savedTrackId.filterNotNull().collect { trackId ->
+            if (postRouteSummary == null) {
+                viewModel.consumeSavedTrack()
+                onTrackSaved(trackId)
+            } else {
+                pendingNavTrackId = trackId
+            }
+        }
+    }
+
+    val continueToComposer: () -> Unit = {
+        val trackId = pendingNavTrackId
+        postRouteSummary = null
+        pendingNavTrackId = null
+        if (trackId != null) {
             viewModel.consumeSavedTrack()
             onTrackSaved(trackId)
+        }
+    }
+
+    // Exporta vía repositorio y comparte; éxito y error por snackbar raíz.
+    val runExport: (String, ExportFormat) -> Unit = { trackId, format ->
+        scope.launch {
+            viewModel.exportTrack(trackId, format)
+                .onSuccess { file ->
+                    shareTrack(file, format)
+                    snackbarHostState.showSnackbar(resources.getString(R.string.saved_export_success))
+                }
+                .onFailure {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.saved_export_error))
+                }
         }
     }
 
@@ -155,6 +203,18 @@ fun TrackRecorderRoute(
         },
         onFinish = {
             haptics.confirm()
+            val active = (state as? TrackRecorderUiState.Content)?.active
+            postRouteSummary = active?.let { snapshot ->
+                PostRouteSummary(
+                    destinationName = snapshot.destinationName,
+                    activity = snapshot.activity,
+                    distanceMeters = snapshot.distanceMeters,
+                    elevationGainMeters = snapshot.elevationGainMeters,
+                    activeDurationMillis = snapshot.activeDurationMillis,
+                    totalDurationMillis = System.currentTimeMillis() - snapshot.startedAtEpochMillis,
+                    averageSpeedKmh = snapshot.averageSpeedKmh,
+                )
+            }
             viewModel.finish()
         },
         onDiscard = {
@@ -165,7 +225,32 @@ fun TrackRecorderRoute(
         onDiscardRecovered = viewModel::discardRecovered,
         onRetry = viewModel::retry,
         onActivitySelected = viewModel::selectActivity,
+        onExportTrack = { trackId -> exportTrackId = trackId },
     )
+
+    // Hoja de resumen post-ruta: bento de métricas + exportar o continuar.
+    val summary = postRouteSummary
+    if (summary != null && pendingNavTrackId != null) {
+        PostRouteSummarySheet(
+            summary = summary,
+            onExport = {
+                val trackId = pendingNavTrackId
+                if (trackId != null) exportTrackId = trackId
+            },
+            onContinue = continueToComposer,
+        )
+    }
+
+    if (exportTrackId != null) {
+        TrackExportSheet(
+            onDismiss = { exportTrackId = null },
+            onExport = { format ->
+                val trackId = exportTrackId
+                exportTrackId = null
+                if (trackId != null) runExport(trackId, format)
+            },
+        )
+    }
 }
 
 @Composable
@@ -183,6 +268,7 @@ fun TrackRecorderScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onActivitySelected: (TrackActivity) -> Unit = {},
+    onExportTrack: (String) -> Unit = {},
 ) {
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -214,6 +300,7 @@ fun TrackRecorderScreen(
                     onKeepRecovered = onKeepRecovered,
                     onDiscardRecovered = onDiscardRecovered,
                     onActivitySelected = onActivitySelected,
+                    onExportTrack = onExportTrack,
                 )
             }
         }
@@ -307,6 +394,7 @@ private fun TrackRecorderContent(
     onKeepRecovered: () -> Unit,
     onDiscardRecovered: () -> Unit,
     onActivitySelected: (TrackActivity) -> Unit,
+    onExportTrack: (String) -> Unit,
 ) {
     val active = content.active
     val resumable = content.resumable
@@ -385,7 +473,10 @@ private fun TrackRecorderContent(
             }
         } else {
             items(items = content.history, key = { it.id }) { track ->
-                RecordedTrackRow(track = track)
+                RecordedTrackRow(
+                    track = track,
+                    onExport = { onExportTrack(track.id) },
+                )
             }
         }
     }
@@ -692,7 +783,10 @@ private fun RecorderControls(
 }
 
 @Composable
-private fun RecordedTrackRow(track: RecordedTrackUi) {
+private fun RecordedTrackRow(
+    track: RecordedTrackUi,
+    onExport: () -> Unit,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -745,9 +839,152 @@ private fun RecordedTrackRow(track: RecordedTrackUi) {
                 tone = Tone.Secondary,
                 style = MetricType.Small,
             )
+            IconButton(onClick = onExport) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = stringResource(R.string.track_export_title),
+                    modifier = Modifier.size(Dimens.iconSize),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }
+
+/** Métricas congeladas al finalizar la grabación, para la hoja de cierre. */
+private data class PostRouteSummary(
+    val destinationName: String?,
+    val activity: TrackActivity,
+    val distanceMeters: Int,
+    val elevationGainMeters: Int,
+    val activeDurationMillis: Long,
+    /** De startedAt a Finalizar: incluye pausas, a diferencia del activo. */
+    val totalDurationMillis: Long,
+    val averageSpeedKmh: Double,
+)
+
+/**
+ * Hoja sólida de cierre: bento post-ruta (distancia y desnivel
+ * protagonistas, tiempo activo vs tiempo de registro, velocidad) con
+ * exportar la pista o continuar al compositor.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PostRouteSummarySheet(
+    summary: PostRouteSummary,
+    onExport: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onContinue,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.cardPadding)
+                .padding(bottom = Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            SectionHeader(
+                title = stringResource(R.string.recorder_summary_title),
+                eyebrow = null,
+                subtitle = null,
+            )
+            if (summary.destinationName != null) {
+                Text(
+                    text = summary.destinationName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            TonalTag(
+                text = summary.activity.displayName(),
+                tone = Tone.Primary,
+                style = MetricType.Small,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+                BentoStatTile(
+                    label = stringResource(R.string.recorder_stat_distance),
+                    value = distanceLabel(summary.distanceMeters),
+                    valueStyle = MetricType.Large,
+                    modifier = Modifier.weight(DISTANCE_CELL_WEIGHT),
+                )
+                BentoStatTile(
+                    label = stringResource(R.string.recorder_stat_elevation),
+                    value = elevationLabel(summary.elevationGainMeters),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+                BentoStatTile(
+                    label = stringResource(R.string.recorder_stat_time),
+                    value = durationLabel(summary.activeDurationMillis),
+                    modifier = Modifier.weight(1f),
+                )
+                BentoStatTile(
+                    label = stringResource(R.string.recorder_stat_total_time),
+                    value = durationLabel(summary.totalDurationMillis),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            BentoStatTile(
+                label = stringResource(R.string.recorder_stat_speed),
+                value = speedLabel(summary.averageSpeedKmh),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                SecondaryActionButton(
+                    text = stringResource(R.string.track_export_title),
+                    onClick = onExport,
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryActionButton(
+                    text = stringResource(R.string.recorder_summary_continue),
+                    onClick = onContinue,
+                    icon = PanamaIcons.Check,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** Celda bento de métrica: etiqueta, valor monoespaciado y tono alto. */
+@Composable
+private fun BentoStatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueStyle: TextStyle = MetricType.Medium,
+) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(Dimens.innerCorner),
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.tightGap),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = valueStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+private const val DISTANCE_CELL_WEIGHT = 1.3f
 
 private fun Context.hasLocationPermission(): Boolean {
     val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)

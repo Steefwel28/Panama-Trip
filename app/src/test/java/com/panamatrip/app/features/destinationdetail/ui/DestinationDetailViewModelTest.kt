@@ -20,6 +20,8 @@ import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.GuideRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
+import com.panamatrip.app.domain.repository.ReferenceRoute
+import com.panamatrip.app.domain.repository.ReferenceRouteRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -216,6 +218,7 @@ class DestinationDetailViewModelTest {
         preferencesRepository = FakePreferencesRepository(),
         communityRepository = community,
         guideRepository = FakeGuideRepository(guides),
+        referenceRouteRepository = FakeReferenceRouteRepository(),
         locationSource = { location },
         authorName = { "Lázaro" },
     )
@@ -294,6 +297,20 @@ class DestinationDetailViewModelTest {
 
         override fun observeGuidesFor(destinationId: String): Flow<List<LocalGuide>> =
             guides.map { rows -> rows[destinationId].orEmpty() }
+    }
+
+    /** Sin rutas sembradas: el mapa del detalle arranca vacío en los tests. */
+    private class FakeReferenceRouteRepository : ReferenceRouteRepository {
+        override fun observeRoutes(destinationId: String): Flow<List<ReferenceRoute>> =
+            flowOf(emptyList())
+
+        override suspend fun save(
+            name: String,
+            destinationId: String,
+            points: List<Pair<Double, Double>>,
+        ) = Unit
+
+        override suspend fun deleteRoute(routeId: Long) = Unit
     }
 
     private class FakeCommunityRepository : CommunityRepository {

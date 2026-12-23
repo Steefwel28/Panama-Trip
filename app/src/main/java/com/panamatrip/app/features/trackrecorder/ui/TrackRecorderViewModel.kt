@@ -17,6 +17,8 @@ import com.panamatrip.app.domain.model.TrackProgress
 import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.TrackRepository
+import com.panamatrip.app.domain.repository.ExportFormat
+import com.panamatrip.app.domain.repository.TrackExportRepository
 import com.panamatrip.app.features.trackrecorder.data.TrackRecorderController
 import com.panamatrip.app.features.trackrecorder.service.RecorderEvent
 import com.panamatrip.app.features.trackrecorder.service.RecorderSession
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrackRecorderViewModel(
@@ -45,6 +48,7 @@ class TrackRecorderViewModel(
     private val controller: TrackRecorderController,
     private val trackRepository: TrackRepository,
     private val destinationRepository: DestinationRepository,
+    private val trackExportRepository: TrackExportRepository,
 ) : ViewModel() {
 
     private val destinationId: String? =
@@ -197,6 +201,14 @@ class TrackRecorderViewModel(
         _savedTrackId.value = null
     }
 
+    /**
+     * Exporta una pista grabada al formato pedido vía repositorio de dominio.
+     * La UI comparte el archivo resultante y reporta por el snackbar raíz.
+     * El id de la pista es el mismo `String` con el que Room la persiste.
+     */
+    suspend fun exportTrack(trackId: String, format: ExportFormat): Result<File> =
+        runCatching { trackExportRepository.exportTrack(trackId, format) }
+
     private fun RecorderSession.toActiveUi(path: List<GeoPoint>): ActiveTrackUi? = when (this) {
         RecorderSession.Idle -> null
         is RecorderSession.Active -> ActiveTrackUi(
@@ -240,6 +252,7 @@ class TrackRecorderViewModel(
                     controller = container.trackRecorderController,
                     trackRepository = container.trackRepository,
                     destinationRepository = container.destinationRepository,
+                    trackExportRepository = container.trackExportRepository,
                 )
             }
         }

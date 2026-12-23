@@ -10,6 +10,8 @@ object BrandPalette {
     const val JungleDeep = 0xFF00210F
     const val JungleShadow = 0xFF14523A
     const val Jungle = 0xFF2C694E
+    const val ForestPrimary = 0xFF1B5E3A
+    const val CyanAccent = 0xFF14BECD
     const val JungleLight = 0xFF95D5B2
     const val JungleMist = 0xFFB0F1CD
 
@@ -40,7 +42,7 @@ object BrandPalette {
     const val OutlineVariantLight = 0xFFC0C9C2
 
     // Neutros volcánicos de noche
-    const val Night = 0xFF0F1512
+    const val Night = 0xFF0F1412
     const val NightLow = 0xFF171D19
     const val NightMid = 0xFF1B211D
     const val NightHigh = 0xFF262C28

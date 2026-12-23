@@ -12,6 +12,7 @@ import com.panamatrip.app.core.database.dao.DestinationDao
 import com.panamatrip.app.core.database.dao.GuideDao
 import com.panamatrip.app.core.database.dao.PostDao
 import com.panamatrip.app.core.database.dao.ReviewDao
+import com.panamatrip.app.core.database.dao.ReferenceRouteDao
 import com.panamatrip.app.core.database.dao.RoutePlanDao
 import com.panamatrip.app.core.database.dao.SignalReportDao
 import com.panamatrip.app.core.database.dao.TrackDao
@@ -26,6 +27,8 @@ import com.panamatrip.app.core.database.entity.GuideEntity
 import com.panamatrip.app.core.database.entity.PostEntity
 import com.panamatrip.app.core.database.entity.PostLikeEntity
 import com.panamatrip.app.core.database.entity.PostMediaEntity
+import com.panamatrip.app.core.database.entity.ReferenceRouteEntity
+import com.panamatrip.app.core.database.entity.ReferenceRoutePointEntity
 import com.panamatrip.app.core.database.entity.ReviewEntity
 import com.panamatrip.app.core.database.entity.RoutePlanEntity
 import com.panamatrip.app.core.database.entity.SignalReportEntity
@@ -51,6 +54,8 @@ import com.panamatrip.app.core.database.entity.VehicleReportEntity
         TrackPointEntity::class,
         BadgeAchievementEntity::class,
         SignalReportEntity::class,
+        ReferenceRouteEntity::class,
+        ReferenceRoutePointEntity::class,
     ],
     version = PanamaTripDatabase.VERSION,
     exportSchema = true,
@@ -77,8 +82,10 @@ abstract class PanamaTripDatabase : RoomDatabase() {
 
     abstract fun signalReportDao(): SignalReportDao
 
+    abstract fun referenceRouteDao(): ReferenceRouteDao
+
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
         private const val DATABASE_NAME = "panama_trip.db"
 
         /**
@@ -348,6 +355,42 @@ abstract class PanamaTripDatabase : RoomDatabase() {
                 "WHERE `terrainStatus` = 'LOW_HANGING_BRANCHES'",
         )
 
+        /**
+         * v9 → v10: rutas de referencia trazadas a mano sobre el mapa, con su
+         * estado (aproximada / GPS verificada) y distancia estimada. Son tablas
+         * nuevas: ningún track ni ruta guardada del usuario se toca.
+         *
+         * Los DEFAULT de `status` y `distanceMeters` se declaran exactamente
+         * como los exporta KSP en `10.json`: un default distinto revienta la
+         * validación post-migración de Room. Los puntos cuelgan de la ruta con
+         * FK CASCADE. Las sentencias viven aparte y planas para poder probarlas
+         * contra SQLite real en JVM.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_9_10_STATEMENTS.forEach(db::execSQL)
+            }
+        }
+
+        val MIGRATION_9_10_STATEMENTS = listOf(
+            "CREATE TABLE IF NOT EXISTS `reference_routes` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`destinationId` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                "`status` TEXT NOT NULL DEFAULT 'REFERENCE', " +
+                "`distanceMeters` REAL NOT NULL DEFAULT 0.0, " +
+                "`createdAt` INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS `index_reference_routes_destinationId` " +
+                "ON `reference_routes` (`destinationId`)",
+            "CREATE TABLE IF NOT EXISTS `reference_route_points` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`routeId` INTEGER NOT NULL, `sequence` INTEGER NOT NULL, " +
+                "`lat` REAL NOT NULL, `lon` REAL NOT NULL, " +
+                "FOREIGN KEY(`routeId`) REFERENCES `reference_routes`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+            "CREATE INDEX IF NOT EXISTS `index_reference_route_points_routeId` " +
+                "ON `reference_route_points` (`routeId`)",
+        )
+
         fun build(context: Context): PanamaTripDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -363,6 +406,7 @@ abstract class PanamaTripDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

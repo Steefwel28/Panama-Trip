@@ -21,6 +21,7 @@ import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.core.datastore.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.io.File
 
 interface DestinationRepository {
     fun observeDestinations(): Flow<List<Destination>>
@@ -247,4 +248,14 @@ interface TrackRepository {
 
     /** Atómico: borra puntos y cabecera. */
     suspend fun discard(trackId: String)
+
+    /**
+     * Exporta la pista cerrada al formato pedido y devuelve el archivo listo
+     * para compartir (`cacheDir/track_<id>.gpx|geojson`). Satisface también el
+     * contrato enfocado de [TrackExportRepository] con la misma implementación.
+     *
+     * @throws com.panamatrip.app.domain.track.TrackExportException si la pista
+     *   no existe o no tiene puntos.
+     */
+    suspend fun exportTrack(trackId: String, format: ExportFormat): File
 }

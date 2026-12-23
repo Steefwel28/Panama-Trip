@@ -13,7 +13,7 @@ class SeedCatalogTest {
     private val postIds = SeedCatalog.posts.map { it.id }.toSet()
 
     @Test
-    fun `catalog ships exactly the eight agreed destinations`() {
+    fun `catalog ships exactly the nine agreed destinations`() {
         val expected = setOf(
             "cerro-picacho",
             "laguna-san-carlos",
@@ -23,9 +23,10 @@ class SeedCatalogTest {
             "la-yeguada",
             "rio-lagarto",
             "bahia-portobelo",
+            "la-silampa",
         )
 
-        assertEquals(8, SeedCatalog.destinations.size)
+        assertEquals(9, SeedCatalog.destinations.size)
         assertEquals(expected, destinationIds)
     }
 

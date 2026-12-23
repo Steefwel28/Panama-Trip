@@ -21,6 +21,7 @@ import com.panamatrip.app.data.photo.RecentMediaScanner
 import com.panamatrip.app.data.repository.PreferencesRepositoryImpl
 import com.panamatrip.app.data.repository.RoutePlanRepositoryImpl
 import com.panamatrip.app.data.repository.TrackRepositoryImpl
+import com.panamatrip.app.data.repository.ReferenceRouteRepositoryImpl
 import com.panamatrip.app.data.repository.UpdateRepositoryImpl
 import com.panamatrip.app.domain.repository.BadgeRepository
 import com.panamatrip.app.domain.repository.CollectionRepository
@@ -30,6 +31,8 @@ import com.panamatrip.app.domain.repository.GuideRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import com.panamatrip.app.domain.repository.RoutePlanRepository
 import com.panamatrip.app.domain.repository.TrackRepository
+import com.panamatrip.app.domain.repository.TrackExportRepository
+import com.panamatrip.app.domain.repository.ReferenceRouteRepository
 import com.panamatrip.app.domain.repository.UpdateRepository
 import com.panamatrip.app.features.trackrecorder.data.ServiceTrackRecorderController
 import com.panamatrip.app.features.trackrecorder.data.TrackRecorderController
@@ -113,8 +116,21 @@ class AppContainer(context: Context) {
         GuideRepositoryImpl(guideDao = database.guideDao())
     }
 
-    val trackRepository: TrackRepository by lazy {
-        TrackRepositoryImpl(database = database)
+    private val trackRepositoryImpl: TrackRepositoryImpl by lazy {
+        TrackRepositoryImpl(
+            database = database,
+            cacheDir = appContext.cacheDir,
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    val trackRepository: TrackRepository get() = trackRepositoryImpl
+
+    /** Contrato de exportación; la misma instancia que el repositorio de tracks. */
+    val trackExportRepository: TrackExportRepository get() = trackRepositoryImpl
+
+    val referenceRouteRepository: ReferenceRouteRepository by lazy {
+        ReferenceRouteRepositoryImpl(referenceRouteDao = database.referenceRouteDao())
     }
 
     /** Versión instalada, única fuente para splash largo y bloque Actualizar. */
@@ -154,7 +170,13 @@ class AppContainer(context: Context) {
         // insignias corre aislado en Dispatchers.IO y cualquier fallo queda
         // registrado en silencio; la app sigue usable sin vitrina.
         applicationScope.launch {
-            runCatching { DatabaseSeeder(database).seedIfEmpty() }
+            // Siembra completa si la DB nace vacía y completado idempotente
+            // de destinos nuevos para instalaciones ya sembradas (v0.10.1).
+            runCatching {
+                val seeder = DatabaseSeeder(database)
+                seeder.seedIfEmpty()
+                seeder.topUpDestinations()
+            }
             // Siembra idempotente del conteo de insignias (xN) desde el historial real.
             runCatching { badgeRepository.syncFromHistory() }
         }
