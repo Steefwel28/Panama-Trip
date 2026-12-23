@@ -149,10 +149,6 @@ class AppContainer(context: Context) {
 
     val recentMediaScanner: RecentMediaScanner by lazy { RecentMediaScanner(appContext) }
 
-    val emojiFontStore: com.panamatrip.app.data.emoji.NotoEmojiFontStore by lazy {
-        com.panamatrip.app.data.emoji.NotoEmojiFontStore(appContext)
-    }
-
     val locationProvider: DeviceLocationProvider by lazy { DeviceLocationProvider(appContext) }
 
     val trackRecorderController: TrackRecorderController by lazy {

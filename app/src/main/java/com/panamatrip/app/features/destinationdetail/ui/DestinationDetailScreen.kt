@@ -1,6 +1,8 @@
 package com.panamatrip.app.features.destinationdetail.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,6 +80,7 @@ import androidx.compose.material.icons.rounded.Info
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
+import com.panamatrip.app.core.designsystem.labels.durationLabel
 import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.ratingOverlayLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
@@ -94,8 +98,14 @@ import com.panamatrip.app.domain.model.LocalGuide
 import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.core.designsystem.labels.usdLabel
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.domain.repository.ReferenceRoute
+import com.panamatrip.app.domain.track.CuratedGpxTrack
+import com.panamatrip.app.domain.track.CuratedTrailCatalog
+import com.panamatrip.app.domain.track.TrailPoi
+import com.panamatrip.app.features.saved.ui.TrackDetailSheet
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.maplibre.android.geometry.LatLng
 
@@ -204,6 +214,42 @@ fun DestinationDetailScreen(
     val haptics = rememberPanamaHaptics()
     var showAccessGuide by rememberSaveable { mutableStateOf(false) }
     var showReportSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedCuratedTrack by remember { mutableStateOf<CuratedGpxTrack?>(null) }
+    val mapController = rememberDestinationMapController()
+
+    BackHandler(enabled = mapController.isExpanded) {
+        mapController.isExpanded = false
+    }
+
+    val contentState = state as? DestinationDetailUiState.Content
+    val curatedTracks = remember(contentState?.destination?.id) {
+        contentState?.destination?.id?.let(CuratedTrailCatalog::tracksFor).orEmpty()
+    }
+    val trailPois = remember(contentState?.destination?.id) {
+        contentState?.destination?.id?.let(CuratedTrailCatalog::poisFor).orEmpty()
+    }
+
+    // `movableContentOf` mueve la misma instancia de `MapView` entre el slot
+    // compacto y pantalla completa sin reiniciar MapLibre ni perder el trazo.
+    val movableMapViewport = remember(contentState?.destination?.id) {
+        movableContentOf<Modifier> { slotModifier ->
+            val currentContent = contentState
+            if (currentContent != null) {
+                DestinationMapViewport(
+                    controller = mapController,
+                    destination = currentContent.destination,
+                    referenceRoutes = referenceRoutes,
+                    curatedTracks = curatedTracks,
+                    pois = trailPois,
+                    drawState = drawState,
+                    onDrawToggle = onDrawToggle,
+                    onMapTap = onMapTap,
+                    modifier = slotModifier,
+                )
+            }
+        }
+    }
+
     // En API 26–30 el blur es no-op y el scrim del modal hace el trabajo.
     val blurredModifier = if (showAccessGuide || showReportSheet) {
         Modifier.blur(BACKGROUND_BLUR)
@@ -235,12 +281,20 @@ fun DestinationDetailScreen(
                     guides = state.guides,
                     site = state.site,
                     referenceRoutes = referenceRoutes,
+                    curatedTracks = curatedTracks,
+                    pois = trailPois,
                     drawState = drawState,
+                    isMapExpanded = mapController.isExpanded,
+                    mapViewportSlot = movableMapViewport,
                     onWaze = onWaze,
                     onGoogleMaps = onGoogleMaps,
                     onPlanRoute = onPlanRoute,
                     onWhatsApp = onWhatsApp,
                     onOpenAllGuides = onOpenAllGuides,
+                    onOpenCuratedTrack = { track ->
+                        haptics.segment()
+                        selectedCuratedTrack = track
+                    },
                     onOpenAccessGuide = {
                         haptics.toggle(on = true)
                         showAccessGuide = true
@@ -249,8 +303,6 @@ fun DestinationDetailScreen(
                         haptics.confirm()
                         showReportSheet = true
                     },
-                    onDrawToggle = onDrawToggle,
-                    onMapTap = onMapTap,
                     onUndoDrawPoint = onUndoDrawPoint,
                     onSaveReferenceRoute = onSaveReferenceRoute,
                     onCancelDrawing = onCancelDrawing,
@@ -258,21 +310,30 @@ fun DestinationDetailScreen(
             }
         }
 
-        Surface(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(Dimens.tightGap),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shape = CircleShape,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = PanamaIcons.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    modifier = Modifier.size(22.dp),
-                )
+        if (!mapController.isExpanded) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(Dimens.tightGap),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = CircleShape,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = PanamaIcons.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
+        // Mapa expandido a pantalla completa usando el mismo `MapView` vivo.
+        if (mapController.isExpanded && contentState != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                movableMapViewport(Modifier.fillMaxSize())
             }
         }
     }
@@ -291,6 +352,16 @@ fun DestinationDetailScreen(
             },
         )
     }
+    selectedCuratedTrack?.let { curated ->
+        val recorded = remember(curated.id) { curated.toRecordedTrack() }
+        val pointsFlow = remember(curated.id) { flowOf(recorded.points) }
+        TrackDetailSheet(
+            track = recorded,
+            pointsFlow = pointsFlow,
+            cubittMetrics = curated.cubittMetrics,
+            onDismiss = { selectedCuratedTrack = null },
+        )
+    }
 }
 
 @Composable
@@ -300,21 +371,25 @@ private fun DetailContent(
     guides: List<LocalGuide>,
     site: SiteReportStatus,
     referenceRoutes: List<ReferenceRoute>,
+    curatedTracks: List<CuratedGpxTrack>,
+    pois: List<TrailPoi>,
     drawState: ReferenceDrawState,
+    isMapExpanded: Boolean,
+    mapViewportSlot: @Composable (Modifier) -> Unit,
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
     onPlanRoute: (Destination) -> Unit,
     onWhatsApp: (LocalGuide) -> Unit,
     onOpenAllGuides: () -> Unit,
+    onOpenCuratedTrack: (CuratedGpxTrack) -> Unit,
     onOpenAccessGuide: () -> Unit,
     onOpenReportSheet: () -> Unit,
-    onDrawToggle: () -> Unit,
-    onMapTap: (Double, Double) -> Unit,
     onUndoDrawPoint: () -> Unit,
     onSaveReferenceRoute: (List<LatLng>, String) -> Unit,
     onCancelDrawing: () -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -322,8 +397,6 @@ private fun DetailContent(
             contentPadding = PaddingValues(bottom = Dimens.itemGap),
         ) {
             item(key = "hero") {
-                // Parallax solo en la portada: la imagen viaja a medio paso
-                // del scroll sin recomponer (lectura diferida en graphicsLayer).
                 Box(
                     modifier = Modifier.graphicsLayer {
                         translationY = if (listState.firstVisibleItemIndex == 0) {
@@ -358,6 +431,19 @@ private fun DetailContent(
                     InfoNotice(
                         text = destination.accessNotes,
                         icon = PanamaIcons.Pin,
+                    )
+                    TouristGuideFlowCard(
+                        curatedTracks = curatedTracks,
+                        primaryGuide = guides.firstOrNull(),
+                        onOpenCuratedTrack = onOpenCuratedTrack,
+                        onContactGuide = { guide -> onWhatsApp(guide) },
+                        onViewZoneGuides = {
+                            if (guides.isNotEmpty()) {
+                                coroutineScope.launch { listState.animateScrollToItem(6) }
+                            } else {
+                                onOpenAllGuides()
+                            }
+                        },
                     )
                 }
             }
@@ -440,9 +526,11 @@ private fun DetailContent(
                     DestinationMapSection(
                         destination = destination,
                         referenceRoutes = referenceRoutes,
+                        curatedTracks = curatedTracks,
+                        pois = pois,
                         drawState = drawState,
-                        onDrawToggle = onDrawToggle,
-                        onMapTap = onMapTap,
+                        isExpanded = isMapExpanded,
+                        mapViewportSlot = mapViewportSlot,
                         onUndoDrawPoint = onUndoDrawPoint,
                         onSaveDrawRoute = { points ->
                             onSaveReferenceRoute(points, defaultRouteName)
@@ -1307,6 +1395,143 @@ private fun VehicleSemaphoreChip(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+/**
+ * Doble flujo turista / guía:
+ * - Por cuenta propia: trazo GPX real verificable (cuando existe), terreno
+ *   y precauciones claras; tocar cada tramo abre `TrackDetailSheet` con Cubitt.
+ * - Con guía local: botón visible y discreto que no estorba al viajero
+ *   independiente (`Contactar guía` / `Ver guías de esta zona`).
+ */
+@Composable
+private fun TouristGuideFlowCard(
+    curatedTracks: List<CuratedGpxTrack>,
+    primaryGuide: LocalGuide?,
+    onOpenCuratedTrack: (CuratedGpxTrack) -> Unit,
+    onContactGuide: (LocalGuide) -> Unit,
+    onViewZoneGuides: () -> Unit,
+) {
+    ThemeAwareCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                Text(
+                    text = stringResource(R.string.detail_self_guided_eyebrow),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (curatedTracks.isNotEmpty()) {
+                    TonalTag(
+                        text = stringResource(R.string.detail_self_guided_gpx_badge),
+                        tone = Tone.Primary,
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.detail_self_guided_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.detail_self_guided_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (curatedTracks.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.silampa_tracks_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.silampa_tracks_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                curatedTracks.forEach { track ->
+                    Surface(
+                        onClick = { onOpenCuratedTrack(track) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(Dimens.innerCorner),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Dimens.itemGap, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${distanceLabel(track.distanceMeters)} · " +
+                                        "${durationLabel(track.durationMillis)} · " +
+                                        elevationLabel(track.elevationGainMeters),
+                                    style = MetricType.Small,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TonalTag(
+                                text = stringResource(
+                                    R.string.cubitt_elevation_max_value,
+                                    track.cubittMetrics.maxElevationMeters ?: 0,
+                                ),
+                                tone = Tone.Secondary,
+                                style = MetricType.Small,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Botón discreto para ir con guía local sin estorbar al viajero independiente.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (primaryGuide != null) {
+                    FilledTonalButton(
+                        onClick = { onContactGuide(primaryGuide) },
+                        shape = RoundedCornerShape(Dimens.innerCorner),
+                    ) {
+                        Icon(
+                            imageVector = PanamaIcons.Chat,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.detail_contact_guide_action),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+                TextButton(onClick = onViewZoneGuides) {
+                    Text(
+                        text = stringResource(R.string.detail_view_zone_guides_action),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.panamatrip.app.domain.affinity.AffinityCodec
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.affinity.AffinityWeights
+import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.logistics.FuelType
@@ -18,16 +19,14 @@ import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.HeightUnit
 import com.panamatrip.app.domain.profile.UserGender
 import com.panamatrip.app.domain.profile.WeightUnit
+import com.panamatrip.app.domain.theme.AppThemeStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Modo de tema persistido en DataStore y aplicado en `MainActivity`.
+ * Modo base de apariencia persistido en DataStore y aplicado en `MainActivity`.
  */
-enum class ThemeMode { LIGHT, NIGHT, SYSTEM }
-
-/** Estilo de emojis del sistema de diseño: el nativo del teléfono o Noto 3D. */
-enum class EmojiStyle { SYSTEM, NOTO_3D }
+enum class ThemeMode { LIGHT, NIGHT, OLED, SYSTEM }
 
 /**
  * Última verificación de actualizaciones cacheada: sobrevive sin señal y
@@ -73,8 +72,10 @@ data class UserPreferences(
     val heightUnit: HeightUnit = HeightUnit.CM,
     val weightUnit: WeightUnit = WeightUnit.KG,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    /** Estilo de emojis; Noto 3D se descarga bajo demanda con respaldo nativo. */
-    val emojiStyle: EmojiStyle = EmojiStyle.SYSTEM,
+    /** Tema visual seleccionado; se preserva incluso cuando OLED está activo. */
+    val themeStyle: AppThemeStyle = AppThemeStyle.NEOMORPHISM,
+    /** Idioma elegido por el usuario; ES y EN activos con respaldo hacia EN. */
+    val appLanguage: AppLanguage = AppLanguage.SPANISH,
     /** Última verificación de versiones; nulo = nunca se ha comprobado. */
     val updateInfo: UpdateInfo? = null,
     /** Versión del modal «Más tarde»: no vuelve a molestar para esa versión. */
@@ -128,9 +129,10 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             themeMode = prefs[KEY_THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
-            emojiStyle = prefs[KEY_EMOJI_STYLE]
-                ?.let { runCatching { EmojiStyle.valueOf(it) }.getOrNull() }
-                ?: EmojiStyle.SYSTEM,
+            themeStyle = prefs[KEY_THEME_STYLE]
+                ?.let { runCatching { AppThemeStyle.valueOf(it) }.getOrNull() }
+                ?: AppThemeStyle.NEOMORPHISM,
+            appLanguage = AppLanguage.fromStorage(prefs[KEY_APP_LANGUAGE]),
             updateInfo = readUpdateInfo(prefs),
             dismissedUpdateVersion = prefs[KEY_DISMISSED_UPDATE],
         )
@@ -303,8 +305,42 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs -> prefs[KEY_THEME_MODE] = mode.name }
     }
 
-    suspend fun setEmojiStyle(style: EmojiStyle) {
-        dataStore.edit { prefs -> prefs[KEY_EMOJI_STYLE] = style.name }
+    suspend fun setThemeStyle(style: AppThemeStyle) {
+        dataStore.edit { prefs -> prefs[KEY_THEME_STYLE] = style.name }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        dataStore.edit { prefs -> prefs[KEY_APP_LANGUAGE] = language.name }
+    }
+
+    /**
+     * Aplica en una sola escritura atómica todos los ajustes editados en la
+     * pantalla de Configuración. Cambiar a OLED nunca borra `themeStyle`.
+     */
+    suspend fun applySettings(
+        themeMode: ThemeMode,
+        themeStyle: AppThemeStyle,
+        appLanguage: AppLanguage,
+        preferredVehicle: VehicleType?,
+        preferredFuelType: FuelType?,
+        cashAlertsEnabled: Boolean,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = themeMode.name
+            prefs[KEY_THEME_STYLE] = themeStyle.name
+            prefs[KEY_APP_LANGUAGE] = appLanguage.name
+            if (preferredVehicle == null) {
+                prefs.remove(KEY_PREFERRED_VEHICLE)
+            } else {
+                prefs[KEY_PREFERRED_VEHICLE] = preferredVehicle.name
+            }
+            if (preferredFuelType == null) {
+                prefs.remove(KEY_PREFERRED_FUEL)
+            } else {
+                prefs[KEY_PREFERRED_FUEL] = preferredFuelType.name
+            }
+            prefs[KEY_CASH_ALERTS] = cashAlertsEnabled
+        }
     }
 
     /** Cachea el resultado de la última verificación de actualizaciones. */
@@ -381,7 +417,8 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_HEIGHT_UNIT = stringPreferencesKey("height_unit")
         val KEY_WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
-        val KEY_EMOJI_STYLE = stringPreferencesKey("emoji_style")
+        val KEY_THEME_STYLE = stringPreferencesKey("theme_style")
+        val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
         val KEY_UPDATE_LATEST = stringPreferencesKey("update_latest_version")
         val KEY_UPDATE_NOTES = stringPreferencesKey("update_notes")
         val KEY_UPDATE_URL = stringPreferencesKey("update_url")

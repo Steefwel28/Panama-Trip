@@ -150,9 +150,18 @@ interface PreferencesRepository {
     suspend fun setActiveRoute(destinationId: String?)
     suspend fun setCashAlertsEnabled(enabled: Boolean) = Unit
     suspend fun setThemeMode(mode: com.panamatrip.app.core.datastore.ThemeMode) = Unit
+    suspend fun setThemeStyle(style: com.panamatrip.app.domain.theme.AppThemeStyle) = Unit
+    suspend fun setAppLanguage(language: com.panamatrip.app.domain.i18n.AppLanguage) = Unit
 
-    /** Estilo de emojis del sistema de diseño (Sistema vs. Noto 3D). */
-    suspend fun setEmojiStyle(style: com.panamatrip.app.core.datastore.EmojiStyle) = Unit
+    /** Aplica en una sola escritura atómica los cambios pendientes de Ajustes. */
+    suspend fun applySettings(
+        themeMode: com.panamatrip.app.core.datastore.ThemeMode,
+        themeStyle: com.panamatrip.app.domain.theme.AppThemeStyle,
+        appLanguage: com.panamatrip.app.domain.i18n.AppLanguage,
+        preferredVehicle: VehicleType?,
+        preferredFuelType: FuelType?,
+        cashAlertsEnabled: Boolean,
+    ) = Unit
 
     /** Cierra onboarding de forma atómica; cancelar nunca marca el flag. */
     suspend fun completeOnboarding(name: String, handle: String, bio: String, guest: Boolean) = Unit

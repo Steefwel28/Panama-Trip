@@ -44,6 +44,14 @@ class PaletteContrastTest {
     fun `outlines stay visible as non text boundaries`() {
         assertContrast(BrandPalette.OutlineLight, BrandPalette.Sand, "outline / surface claro", minimum = WCAG_AA_GRAPHICS)
         assertContrast(BrandPalette.OutlineDark, BrandPalette.Night, "outline / surface oscuro", minimum = WCAG_AA_GRAPHICS)
+        assertContrast(BrandPalette.OutlineDark, BrandPalette.OledBlack, "outline / surface OLED", minimum = WCAG_AA_GRAPHICS)
+    }
+
+    @Test
+    fun `oled scheme keeps high contrast on pure black`() {
+        assertContrast(BrandPalette.OledPaper, BrandPalette.OledBlack, "onSurface / OLED black")
+        assertContrast(BrandPalette.OledPaper, BrandPalette.OledLow, "onSurface / OLED low")
+        assertContrast(BrandPalette.PaperMuted, BrandPalette.OledBlack, "onSurfaceVariant / OLED black")
     }
 
     private fun assertContrast(

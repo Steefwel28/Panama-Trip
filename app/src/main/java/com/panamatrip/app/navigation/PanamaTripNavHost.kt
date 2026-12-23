@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
@@ -129,11 +130,11 @@ private data class BottomTab(
     val icon: ImageVector,
 )
 
-/** Destinos principales de la barra: Inicio, Mi Ruta, Buscar y Perfil. */
+/** Destinos principales de la barra: exactamente Inicio, Buscar, Guardado y Perfil. */
 private val bottomTabs = listOf(
     BottomTab(Routes.EXPLORE, R.string.nav_explore, Icons.Rounded.Home),
-    BottomTab(Routes.ROUTE_BASE, R.string.nav_route, PanamaIcons.Route),
     BottomTab(Routes.SEARCH, R.string.nav_search, Icons.Rounded.Search),
+    BottomTab(Routes.SAVED, R.string.nav_saved, Icons.Rounded.Bookmark),
     BottomTab(Routes.PROFILE, R.string.nav_profile, Icons.Rounded.Person),
 )
 
@@ -271,7 +272,13 @@ fun PanamaTripApp(container: AppContainer) {
                                 },
                             )
                         }
-                        composable(Routes.SAVED) {
+                        composable(
+                            route = Routes.SAVED,
+                            enterTransition = { TabEnter },
+                            exitTransition = { TabExit },
+                            popEnterTransition = { TabEnter },
+                            popExitTransition = { TabExit },
+                        ) {
                             SavedRoute(
                                 container = container,
                                 onOpenDestination = { id -> navController.navigate(Routes.destination(id)) },
@@ -380,10 +387,7 @@ private fun PanamaBottomBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             bottomTabs.forEach { tab ->
-                val selected = when (tab.route) {
-                    Routes.ROUTE_BASE -> currentRoute?.startsWith(Routes.ROUTE_BASE) == true
-                    else -> currentRoute == tab.route
-                }
+                val selected = currentRoute == tab.route
                 BottomPillItem(
                     selected = selected,
                     label = stringResource(tab.labelRes),
@@ -495,9 +499,9 @@ private fun NavHostController.navigateToRoute(destinationId: String) {
 
 private fun isTopLevelRoute(route: String): Boolean =
     route == Routes.EXPLORE ||
-        route == Routes.PROFILE ||
         route == Routes.SEARCH ||
-        route.startsWith(Routes.ROUTE_BASE)
+        route == Routes.SAVED ||
+        route == Routes.PROFILE
 
 private const val FADE_MILLIS = 180
 private const val FADE_EXIT_MILLIS = 120

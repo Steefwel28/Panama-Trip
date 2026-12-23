@@ -1,8 +1,5 @@
 package com.panamatrip.app.features.destinationdetail.ui
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.view.ViewTreeObserver
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -10,24 +7,37 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,12 +64,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
@@ -68,14 +76,22 @@ import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.ui.BindMapViewLifecycle
+import com.panamatrip.app.core.ui.ESRI_RELIEF_STYLE_JSON
+import com.panamatrip.app.core.ui.ESRI_SATELLITE_STYLE_JSON
+import com.panamatrip.app.core.ui.OPENFREEMAP_LIBERTY_STYLE_URL
 import com.panamatrip.app.core.ui.createTextureMapView
+import com.panamatrip.app.core.ui.isMapNetworkAvailable
 import com.panamatrip.app.core.ui.mapLibreStyleBuilder
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.repository.ReferenceRoute
 import com.panamatrip.app.domain.repository.ReferenceRouteStatus
+import com.panamatrip.app.domain.track.CuratedGpxTrack
+import com.panamatrip.app.domain.track.TrailDirection
+import com.panamatrip.app.domain.track.TrailPoi
+import com.panamatrip.app.domain.track.TrailPoiKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -92,43 +108,77 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
+/** Capa base del mapa de destino: Calle, Satélite o Relieve. */
+enum class DestinationMapLayer(val styleJson: String, val labelRes: Int) {
+    STREET(OPENFREEMAP_LIBERTY_STYLE_URL, R.string.recorder_layer_street),
+    SATELLITE(ESRI_SATELLITE_STYLE_JSON, R.string.recorder_layer_satellite),
+    RELIEF(ESRI_RELIEF_STYLE_JSON, R.string.map_layer_relief);
+
+    fun next(): DestinationMapLayer = entries[(ordinal + 1) % entries.size]
+}
+
+/** Estado compartido entre la vista compacta y la expandida (mismo `MapView`). */
+class DestinationMapController {
+    var layer by mutableStateOf(DestinationMapLayer.STREET)
+    var is3dEnabled by mutableStateOf(false)
+    var recenterTrigger by mutableIntStateOf(0)
+    var retryAttempt by mutableIntStateOf(0)
+    var isExpanded by mutableStateOf(false)
+
+    fun cycleLayer() {
+        layer = layer.next()
+    }
+
+    fun toggle3d() {
+        is3dEnabled = !is3dEnabled
+    }
+
+    fun recenter() {
+        recenterTrigger += 1
+    }
+
+    fun retry() {
+        retryAttempt += 1
+    }
+}
+
+@Composable
+fun rememberDestinationMapController(): DestinationMapController = remember {
+    DestinationMapController()
+}
+
 /**
- * Sección «Mapa del destino»: MapLibre con estacionamiento y atractivo,
- * polilíneas de rutas de referencia (punteadas) y verificadas por GPS
- * (sólidas), y modo de dibujo donde cada tap añade un punto. Si el estilo
- * no carga en 10 s o no hay red, se muestra un respaldo sólido con las
- * coordenadas y una línea esquemática, sin pantalla en blanco.
+ * Viewport reutilizable del mapa de destino. Se envuelve en `movableContentOf`
+ * desde `DestinationDetailScreen` para alternar entre tarjeta compacta y
+ * pantalla completa **sin reiniciar MapLibre ni perder el trazo ni la cámara**.
  */
 @Composable
-fun DestinationMapSection(
+fun DestinationMapViewport(
+    controller: DestinationMapController,
     destination: Destination,
     referenceRoutes: List<ReferenceRoute>,
+    curatedTracks: List<CuratedGpxTrack>,
+    pois: List<TrailPoi>,
     drawState: ReferenceDrawState,
     onDrawToggle: () -> Unit,
     onMapTap: (Double, Double) -> Unit,
-    onUndoDrawPoint: () -> Unit,
-    onSaveDrawRoute: (List<LatLng>) -> Unit,
-    onCancelDrawing: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val haptics = rememberPanamaHaptics()
-    var layer by rememberSaveable { mutableStateOf(DestinationMapLayer.STREET) }
     var engine by remember { mutableStateOf(DestinationMapEngine.CHECKING) }
-    /** El `MapView` nace una sola vez y sobrevive a los cambios de estilo. */
     var composeRealMap by remember { mutableStateOf(false) }
-    /** Intento vigente: un deferred fresco por cada estilo o reintento. */
     var styleAttempt by remember { mutableStateOf<CompletableDeferred<DestinationMapHandle>?>(null) }
-    var retryAttempt by remember { mutableStateOf(0) }
-    val parkingColor = MaterialTheme.colorScheme.primary
-    val attractionColor = MaterialTheme.colorScheme.tertiary
-    val verifiedColor = MaterialTheme.colorScheme.primary
-    val referenceColor = MaterialTheme.colorScheme.tertiary
 
-    // Timeout estricto por estilo: en la montaña no se cuelga la ficha.
-    LaunchedEffect(layer, retryAttempt) {
+    val parkingColor = MaterialTheme.colorScheme.primary
+    val shelterColor = MaterialTheme.colorScheme.secondary
+    val attractionColor = MaterialTheme.colorScheme.tertiary
+    val outboundColor = MaterialTheme.colorScheme.primary
+    val returnColor = MaterialTheme.colorScheme.tertiary
+
+    LaunchedEffect(controller.layer, controller.retryAttempt) {
         engine = DestinationMapEngine.CHECKING
-        if (!isNetworkAvailable(context)) {
+        if (!isMapNetworkAvailable(context)) {
             engine = DestinationMapEngine.OFFLINE
             return@LaunchedEffect
         }
@@ -139,107 +189,235 @@ fun DestinationMapSection(
         engine = if (loaded == null) DestinationMapEngine.OFFLINE else DestinationMapEngine.READY
     }
 
+    val expanded = controller.isExpanded
+    val shape = if (expanded) RoundedCornerShape(0.dp) else RoundedCornerShape(Dimens.cardCorner)
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        if (composeRealMap) {
+            RealDestinationDetailMap(
+                layer = controller.layer,
+                is3dEnabled = controller.is3dEnabled,
+                recenterTrigger = controller.recenterTrigger,
+                destination = destination,
+                referenceRoutes = referenceRoutes,
+                curatedTracks = curatedTracks,
+                pois = pois,
+                drawState = drawState,
+                parkingColor = parkingColor,
+                shelterColor = shelterColor,
+                attractionColor = attractionColor,
+                outboundColor = outboundColor,
+                returnColor = returnColor,
+                visible = engine == DestinationMapEngine.READY,
+                onMapTap = { latitude, longitude ->
+                    haptics.segment()
+                    onMapTap(latitude, longitude)
+                },
+                onStyleReady = { loaded ->
+                    if (loaded.layer == controller.layer) {
+                        styleAttempt?.complete(loaded)
+                        engine = DestinationMapEngine.READY
+                    }
+                },
+            )
+        }
+        if (engine != DestinationMapEngine.READY) {
+            DestinationMapFallback(
+                destination = destination,
+                loading = engine == DestinationMapEngine.CHECKING,
+                onRetry = { controller.retry() },
+            )
+        }
+
+        val insetTopModifier = if (expanded) {
+            Modifier.windowInsetsPadding(WindowInsets.statusBars)
+        } else {
+            Modifier
+        }
+        val insetBottomModifier = if (expanded) {
+            Modifier.navigationBarsPadding()
+        } else {
+            Modifier
+        }
+
+        if (engine == DestinationMapEngine.READY) {
+            val drawing = drawState as? ReferenceDrawState.Drawing
+
+            // Top-Start: distancia del recorrido o estimado de dibujo
+            MapStatusChip(
+                text = if (drawing != null) {
+                    stringResource(
+                        R.string.reference_route_distance_est,
+                        distanceLabel(drawing.distanceMeters),
+                    )
+                } else {
+                    stringResource(
+                        R.string.map_chip_walk_distance,
+                        distanceLabel(destination.walkDistanceMeters),
+                    )
+                },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .then(insetTopModifier)
+                    .padding(Dimens.tightGap),
+            )
+
+            // Top-End: Capa (Calle/Satélite/Relieve) + Expandir/Contraer
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .then(insetTopModifier)
+                    .padding(Dimens.tightGap),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MapStatusChip(
+                    text = stringResource(controller.layer.labelRes),
+                    icon = Icons.Rounded.Layers,
+                    onClick = {
+                        haptics.toggle(true)
+                        controller.cycleLayer()
+                    },
+                )
+                MapIconChip(
+                    icon = if (expanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                    contentDescription = stringResource(
+                        if (expanded) R.string.map_collapse else R.string.map_expand,
+                    ),
+                    onClick = {
+                        haptics.segment()
+                        controller.isExpanded = !expanded
+                    },
+                )
+            }
+
+            // Bottom-Start: 3D toggle + Recentrar
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .then(insetBottomModifier)
+                    .padding(Dimens.tightGap),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MapStatusChip(
+                    text = stringResource(
+                        if (controller.is3dEnabled) R.string.map_toggle_3d else R.string.map_toggle_2d,
+                    ),
+                    icon = Icons.Rounded.ViewInAr,
+                    active = controller.is3dEnabled,
+                    onClick = {
+                        haptics.toggle(!controller.is3dEnabled)
+                        controller.toggle3d()
+                    },
+                )
+                MapIconChip(
+                    icon = Icons.Rounded.MyLocation,
+                    contentDescription = stringResource(R.string.map_recenter),
+                    onClick = {
+                        haptics.segment()
+                        controller.recenter()
+                    },
+                )
+            }
+
+            // Bottom-End: Dibujar ruta de referencia (si no está dibujando)
+            if (drawing == null) {
+                MapStatusChip(
+                    text = stringResource(R.string.reference_route_draw),
+                    icon = Icons.Rounded.Edit,
+                    onClick = {
+                        haptics.toggle(true)
+                        onDrawToggle()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .then(insetBottomModifier)
+                        .padding(Dimens.tightGap),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Sección completa del mapa en la ficha: contenedor compacto (o espacio reservado
+ * cuando está expandido), leyendas de trazos Ida/Regreso y POIs, más controles
+ * del modo de dibujo.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DestinationMapSection(
+    destination: Destination,
+    referenceRoutes: List<ReferenceRoute>,
+    curatedTracks: List<CuratedGpxTrack>,
+    pois: List<TrailPoi>,
+    drawState: ReferenceDrawState,
+    isExpanded: Boolean,
+    mapViewportSlot: @Composable (Modifier) -> Unit,
+    onUndoDrawPoint: () -> Unit,
+    onSaveDrawRoute: (List<LatLng>) -> Unit,
+    onCancelDrawing: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberPanamaHaptics()
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(MAP_HEIGHT)
-                .clip(RoundedCornerShape(Dimens.cardCorner)),
-        ) {
-            if (composeRealMap) {
-                RealDestinationDetailMap(
-                    layer = layer,
-                    destination = destination,
-                    referenceRoutes = referenceRoutes,
-                    drawState = drawState,
-                    parkingColor = parkingColor,
-                    attractionColor = attractionColor,
-                    verifiedColor = verifiedColor,
-                    referenceColor = referenceColor,
-                    visible = engine == DestinationMapEngine.READY,
-                    onMapTap = { latitude, longitude ->
-                        haptics.segment()
-                        onMapTap(latitude, longitude)
-                    },
-                    onStyleReady = { loaded ->
-                        // Un cambio tardío de un estilo anterior no interrumpe al actual.
-                        if (loaded.layer == layer) {
-                            styleAttempt?.complete(loaded)
-                            engine = DestinationMapEngine.READY
-                        }
-                    },
-                )
-            }
-            if (engine != DestinationMapEngine.READY) {
-                DestinationMapFallback(
-                    destination = destination,
-                    loading = engine == DestinationMapEngine.CHECKING,
-                    onRetry = { retryAttempt = retryAttempt + 1 },
-                )
-            }
-            // Chips de estado del mapa: encapsulados con la superficie más
-            // alta del tono; sin blur porque no hay imagen detrás (API 26+).
-            if (engine == DestinationMapEngine.READY) {
-                val drawing = drawState as? ReferenceDrawState.Drawing
-                MapStatusChip(
-                    text = if (drawing != null) {
-                        stringResource(
-                            R.string.reference_route_distance_est,
-                            distanceLabel(drawing.distanceMeters),
-                        )
-                    } else {
-                        stringResource(
-                            R.string.map_chip_walk_distance,
-                            distanceLabel(destination.walkDistanceMeters),
-                        )
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(Dimens.tightGap),
-                )
-                MapStatusChip(
-                    text = stringResource(
-                        if (layer == DestinationMapLayer.STREET) {
-                            R.string.recorder_layer_street
-                        } else {
-                            R.string.recorder_layer_satellite
-                        },
-                    ),
-                    icon = Icons.Rounded.Layers,
-                    onClick = {
-                        haptics.toggle(true)
-                        layer = if (layer == DestinationMapLayer.STREET) {
-                            DestinationMapLayer.SATELLITE
-                        } else {
-                            DestinationMapLayer.STREET
-                        }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(Dimens.tightGap),
-                )
-                if (drawing == null) {
-                    MapStatusChip(
-                        text = stringResource(R.string.reference_route_draw),
-                        icon = Icons.Rounded.Edit,
-                        onClick = {
-                            haptics.toggle(true)
-                            onDrawToggle()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(Dimens.tightGap),
-                    )
-                }
-            }
+        if (!isExpanded) {
+            mapViewportSlot(
+                Modifier
+                    .fillMaxWidth()
+                    .height(MAP_HEIGHT),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(MAP_HEIGHT),
+            )
         }
 
-        // Leyenda de rutas: la referencia siempre declara que es aproximada.
-        if (referenceRoutes.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+        // Leyenda de trazos reales Ida / Regreso y POIs del destino
+        if (curatedTracks.isNotEmpty() || pois.isNotEmpty() || referenceRoutes.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                curatedTracks.forEach { track ->
+                    val label = when (track.direction) {
+                        TrailDirection.OUTBOUND -> stringResource(
+                            R.string.map_track_outbound,
+                            distanceLabel(track.distanceMeters),
+                        )
+                        TrailDirection.RETURN -> stringResource(
+                            R.string.map_track_return,
+                            distanceLabel(track.distanceMeters),
+                        )
+                    }
+                    TonalTag(
+                        text = label,
+                        tone = if (track.direction == TrailDirection.OUTBOUND) Tone.Primary else Tone.Tertiary,
+                        style = MetricType.Small,
+                    )
+                }
+                pois.forEach { poi ->
+                    val label = when (poi.kind) {
+                        TrailPoiKind.PARKING -> stringResource(R.string.map_poi_parking)
+                        TrailPoiKind.SHELTER -> stringResource(R.string.map_poi_shelter)
+                        TrailPoiKind.POOL -> stringResource(R.string.map_poi_pool)
+                    }
+                    TonalTag(
+                        text = label,
+                        tone = Tone.Secondary,
+                    )
+                }
                 if (referenceRoutes.any { it.status == ReferenceRouteStatus.REFERENCE }) {
                     TonalTag(
                         text = stringResource(R.string.route_status_reference),
@@ -257,7 +435,6 @@ fun DestinationMapSection(
             }
         }
 
-        // Controles del modo de dibujo: entran con spring tras activarse.
         AnimatedVisibility(
             visible = drawState is ReferenceDrawState.Drawing,
             enter = expandVertically(PanamaMotion.spatial()) + fadeIn(PanamaMotion.spatial()),
@@ -325,32 +502,69 @@ fun DestinationMapSection(
     }
 }
 
-/** Cápsula sólida de estado sobre el mapa: elevación tonal, sin bordes. */
 @Composable
 private fun MapStatusChip(
     text: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    active: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
+    val bgColor = if (active) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val fgColor = if (active) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier,
             shape = RoundedCornerShape(CHIP_CORNER),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = bgColor,
+            contentColor = fgColor,
             tonalElevation = Dimens.raisedElevation,
         ) {
-            ChipRow(text = text, icon = icon)
+            ChipRow(text = text, icon = icon, contentColor = fgColor)
         }
     } else {
         Surface(
             modifier = modifier,
             shape = RoundedCornerShape(CHIP_CORNER),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = bgColor,
+            contentColor = fgColor,
             tonalElevation = Dimens.raisedElevation,
         ) {
-            ChipRow(text = text, icon = icon)
+            ChipRow(text = text, icon = icon, contentColor = fgColor)
+        }
+    }
+}
+
+@Composable
+private fun MapIconChip(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = Dimens.raisedElevation,
+    ) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.size(38.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -359,30 +573,30 @@ private fun MapStatusChip(
 private fun ChipRow(
     text: String,
     icon: ImageVector?,
+    contentColor: Color,
 ) {
     Row(
-        modifier = Modifier.padding(horizontal = Dimens.itemGap, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(Dimens.iconSize),
-                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(16.dp),
+                tint = contentColor,
             )
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = contentColor,
             maxLines = 1,
         )
     }
 }
 
-/** Respaldo sólido: coordenadas reales + línea esquemática + reintento. */
 @Composable
 private fun DestinationMapFallback(
     destination: Destination,
@@ -427,8 +641,6 @@ private fun DestinationMapFallback(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // Línea esquemática parking → atractivo, punteada como la
-                // polilínea de referencia que no pudimos descargar.
                 Canvas(modifier = Modifier.fillMaxWidth().height(SCHEMATIC_LINE_HEIGHT)) {
                     val start = Offset(12f, size.height - 12f)
                     val end = Offset(size.width - 12f, 12f)
@@ -490,49 +702,40 @@ private fun DestinationMapFallback(
     }
 }
 
-/** Motor del mapa de la ficha: real si la red carga el estilo a tiempo. */
 private enum class DestinationMapEngine { CHECKING, READY, OFFLINE }
 
-/** Capa base: vectorial libre de OpenFreeMap o satélite raster público. */
-private enum class DestinationMapLayer(val styleJson: String) {
-    STREET(OPENFREEMAP_STYLE_URL),
-    SATELLITE(ESRI_SATELLITE_STYLE_JSON),
-}
-
-/** Fuentes actualizables que la UI repinta sin recargar el estilo. */
 private data class DestinationMapHandle(
     val layer: DestinationMapLayer,
     val map: MapLibreMap,
     val markerSource: GeoJsonSource,
+    val curatedSource: GeoJsonSource,
     val routesSource: GeoJsonSource,
     val drawSource: GeoJsonSource,
 )
 
-/**
- * `MapView` reutilizado entre estilos: mismo patrón que el mapa del
- * directorio. Instala marcadores y capas de rutas tras cada carga; el
- * centrado inicial encuadra parking + atractivo una sola vez.
- */
 @Composable
 private fun RealDestinationDetailMap(
     layer: DestinationMapLayer,
+    is3dEnabled: Boolean,
+    recenterTrigger: Int,
     destination: Destination,
     referenceRoutes: List<ReferenceRoute>,
+    curatedTracks: List<CuratedGpxTrack>,
+    pois: List<TrailPoi>,
     drawState: ReferenceDrawState,
     parkingColor: Color,
+    shelterColor: Color,
     attractionColor: Color,
-    verifiedColor: Color,
-    referenceColor: Color,
+    outboundColor: Color,
+    returnColor: Color,
     visible: Boolean,
     onMapTap: (Double, Double) -> Unit,
     onStyleReady: (DestinationMapHandle) -> Unit,
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var handle by remember { mutableStateOf<DestinationMapHandle?>(null) }
     var hasCentered by remember { mutableStateOf(false) }
-    /** Encuadre en espera: el `MapView` aún no mide más que 0×0. */
     var pendingBounds by remember { mutableStateOf<LatLngBounds?>(null) }
     val drawingActive by rememberUpdatedState(drawState is ReferenceDrawState.Drawing)
     val currentOnMapTap by rememberUpdatedState(onMapTap)
@@ -544,31 +747,42 @@ private fun RealDestinationDetailMap(
         factory = { ctx ->
             createTextureMapView(ctx).also { view ->
                 mapView = view
-                view.getMapAsync { loaded -> map = loaded }
+                view.getMapAsync { loaded ->
+                    loaded.uiSettings.isTiltGesturesEnabled = true
+                    loaded.uiSettings.isRotateGesturesEnabled = true
+                    map = loaded
+                }
             }
         },
     )
 
-    // Cada cambio de capa recarga el estilo sobre el mismo MapView.
-    LaunchedEffect(map, layer, parkingColor, attractionColor, verifiedColor, referenceColor) {
+    LaunchedEffect(
+        map,
+        layer,
+        parkingColor,
+        shelterColor,
+        attractionColor,
+        outboundColor,
+        returnColor,
+    ) {
         val activeMap = map ?: return@LaunchedEffect
-        activeMap.setStyle(
-            mapLibreStyleBuilder(layer.styleJson),
-        ) { loadedStyle ->
+        activeMap.setStyle(mapLibreStyleBuilder(layer.styleJson)) { loadedStyle ->
             val installed = installDestinationLayers(
                 style = loadedStyle,
                 parkingColor = parkingColor,
+                shelterColor = shelterColor,
                 attractionColor = attractionColor,
-                verifiedColor = verifiedColor,
-                referenceColor = referenceColor,
+                outboundColor = outboundColor,
+                returnColor = returnColor,
             )
             if (installed != null) {
                 val installedHandle = DestinationMapHandle(
                     layer = layer,
                     map = activeMap,
-                    markerSource = installed.first,
-                    routesSource = installed.second,
-                    drawSource = installed.third,
+                    markerSource = installed.markerSource,
+                    curatedSource = installed.curatedSource,
+                    routesSource = installed.routesSource,
+                    drawSource = installed.drawSource,
                 )
                 handle = installedHandle
                 onStyleReady(installedHandle)
@@ -576,42 +790,54 @@ private fun RealDestinationDetailMap(
         }
     }
 
-    // Marcadores: estacionamiento + atractivo.
-    LaunchedEffect(handle, destination.id) {
-        handle?.markerSource?.setGeoJson(markerFeatures(destination))
+    LaunchedEffect(handle, destination.id, pois) {
+        handle?.markerSource?.setGeoJson(markerFeatures(destination, pois))
     }
 
-    // Rutas de referencia: REFERENCE punteada, GPS_VERIFIED sólida.
+    LaunchedEffect(handle, curatedTracks) {
+        handle?.curatedSource?.setGeoJson(curatedTrackFeatures(curatedTracks))
+    }
+
     LaunchedEffect(handle, referenceRoutes) {
         handle?.routesSource?.setGeoJson(referenceRouteFeatures(referenceRoutes))
     }
 
-    // Trazo provisional del modo de dibujo.
     LaunchedEffect(handle, drawState) {
         handle?.drawSource?.setGeoJson(drawFeatures(drawState))
     }
 
-    // Encuadre inicial único: después el usuario manda sobre la cámara. El
-    // `MapView` puede cargar el estilo antes de medirse (0×0) y
-    // `newLatLngBounds` con viewport vacío revienta en MapLibre, así que el
-    // encuadre se pospone al primer layout con medidas reales.
-    LaunchedEffect(handle, destination.id) {
+    // Toggle 3D / 2D con inclinación suave de cámara sin recargar estilo.
+    LaunchedEffect(handle, is3dEnabled) {
         val activeMap = handle?.map ?: return@LaunchedEffect
-        if (hasCentered) return@LaunchedEffect
-        val bounds = LatLngBounds.Builder()
-            .include(LatLng(destination.parking.latitude, destination.parking.longitude))
-            .include(LatLng(destination.attraction.latitude, destination.attraction.longitude))
-            .build()
+        val current = activeMap.cameraPosition
+        val targetTilt = if (is3dEnabled) TILT_3D_DEGREES else 0.0
+        if (current.tilt != targetTilt) {
+            val updated = CameraPosition.Builder(current)
+                .tilt(targetTilt)
+                .build()
+            activeMap.animateCamera(CameraUpdateFactory.newCameraPosition(updated), CAMERA_ANIM_MS)
+        }
+    }
+
+    // Encuadre inicial único y recentrar bajo demanda (botón Recentrar).
+    LaunchedEffect(handle, destination.id, recenterTrigger) {
+        val activeMap = handle?.map ?: return@LaunchedEffect
+        if (hasCentered && recenterTrigger == 0) return@LaunchedEffect
+        val bounds = buildDestinationBounds(destination, curatedTracks, pois)
         val view = mapView
         if (view != null && view.width > 0 && view.height > 0) {
-            activeMap.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, CAMERA_PADDING_PX))
+            val update = CameraUpdateFactory.newLatLngBounds(bounds, CAMERA_PADDING_PX)
+            if (recenterTrigger > 0) {
+                activeMap.animateCamera(update, CAMERA_ANIM_MS)
+            } else {
+                activeMap.moveCamera(update)
+            }
             hasCentered = true
         } else {
             pendingBounds = bounds
         }
     }
 
-    // El encuadre pendiente se aplica en cuanto el view queda medido de verdad.
     DisposableEffect(mapView) {
         val view = mapView
         if (view == null) {
@@ -630,7 +856,6 @@ private fun RealDestinationDetailMap(
         }
     }
 
-    // En modo de dibujo cada tap añade un punto; fuera de él, nada.
     DisposableEffect(map) {
         val activeMap = map
         if (activeMap == null) {
@@ -650,66 +875,86 @@ private fun RealDestinationDetailMap(
     BindMapViewLifecycle(mapView)
 }
 
-/**
- * Instala sobre el estilo cargado: rutas sólidas (verificadas), rutas
- * punteadas (referencia), trazo provisional con vértices y los dos
- * marcadores del destino. Devuelve las fuentes o `null` si el estilo
- * no admitió las capas.
- */
+private data class InstalledSources(
+    val markerSource: GeoJsonSource,
+    val curatedSource: GeoJsonSource,
+    val routesSource: GeoJsonSource,
+    val drawSource: GeoJsonSource,
+)
+
 private fun installDestinationLayers(
     style: Style,
     parkingColor: Color,
+    shelterColor: Color,
     attractionColor: Color,
-    verifiedColor: Color,
-    referenceColor: Color,
-): Triple<GeoJsonSource, GeoJsonSource, GeoJsonSource>? = runCatching {
+    outboundColor: Color,
+    returnColor: Color,
+): InstalledSources? = runCatching {
     val markerSource = GeoJsonSource(MARKER_SOURCE_ID)
+    val curatedSource = GeoJsonSource(CURATED_SOURCE_ID)
     val routesSource = GeoJsonSource(ROUTES_SOURCE_ID)
     val drawSource = GeoJsonSource(DRAW_SOURCE_ID)
     style.addSource(markerSource)
+    style.addSource(curatedSource)
     style.addSource(routesSource)
     style.addSource(drawSource)
 
-    // GPS_VERIFIED: línea sólida.
+    // Trazos GPX curados: Ida sólida y Regreso diferenciado.
+    style.addLayer(
+        LineLayer(CURATED_OUTBOUND_LAYER_ID, CURATED_SOURCE_ID)
+            .withProperties(
+                PropertyFactory.lineColor(outboundColor.toArgb()),
+                PropertyFactory.lineWidth(CURATED_OUTBOUND_WIDTH),
+            )
+            .withFilter(Expression.eq(Expression.get(DIRECTION_KEY), DIRECTION_OUTBOUND)),
+    )
+    style.addLayer(
+        LineLayer(CURATED_RETURN_LAYER_ID, CURATED_SOURCE_ID)
+            .withProperties(
+                PropertyFactory.lineColor(returnColor.toArgb()),
+                PropertyFactory.lineWidth(CURATED_RETURN_WIDTH),
+                PropertyFactory.lineDasharray(RETURN_DASH_PATTERN),
+            )
+            .withFilter(Expression.eq(Expression.get(DIRECTION_KEY), DIRECTION_RETURN)),
+    )
+
+    // Rutas de referencia de Room: GPS_VERIFIED sólida, REFERENCE punteada.
     style.addLayer(
         LineLayer(ROUTE_VERIFIED_LAYER_ID, ROUTES_SOURCE_ID)
             .withProperties(
-                PropertyFactory.lineColor(verifiedColor.toArgb()),
+                PropertyFactory.lineColor(outboundColor.toArgb()),
                 PropertyFactory.lineWidth(ROUTE_VERIFIED_WIDTH),
             )
-            .withFilter(
-                Expression.eq(Expression.get(ROUTE_STATUS_KEY), STATUS_VERIFIED),
-            ),
+            .withFilter(Expression.eq(Expression.get(ROUTE_STATUS_KEY), STATUS_VERIFIED)),
     )
-    // REFERENCE: línea punteada.
     style.addLayer(
         LineLayer(ROUTE_REFERENCE_LAYER_ID, ROUTES_SOURCE_ID)
             .withProperties(
-                PropertyFactory.lineColor(referenceColor.toArgb()),
+                PropertyFactory.lineColor(returnColor.toArgb()),
                 PropertyFactory.lineWidth(ROUTE_REFERENCE_WIDTH),
                 PropertyFactory.lineDasharray(ROUTE_DASH_PATTERN),
             )
-            .withFilter(
-                Expression.eq(Expression.get(ROUTE_STATUS_KEY), STATUS_REFERENCE),
-            ),
+            .withFilter(Expression.eq(Expression.get(ROUTE_STATUS_KEY), STATUS_REFERENCE)),
     )
-    // Trazo provisional del dibujo: punteado + vértices visibles.
+
+    // Trazo provisional del dibujo manual.
     style.addLayer(
         LineLayer(DRAW_LINE_LAYER_ID, DRAW_SOURCE_ID).withProperties(
-            PropertyFactory.lineColor(referenceColor.toArgb()),
+            PropertyFactory.lineColor(returnColor.toArgb()),
             PropertyFactory.lineWidth(ROUTE_REFERENCE_WIDTH),
             PropertyFactory.lineDasharray(ROUTE_DASH_PATTERN),
         ),
     )
     style.addLayer(
         CircleLayer(DRAW_VERTEX_LAYER_ID, DRAW_SOURCE_ID).withProperties(
-            PropertyFactory.circleColor(referenceColor.toArgb()),
+            PropertyFactory.circleColor(returnColor.toArgb()),
             PropertyFactory.circleRadius(DRAW_VERTEX_RADIUS),
             PropertyFactory.circleStrokeWidth(MARKER_STROKE_WIDTH),
             PropertyFactory.circleStrokeColor(Color.White.toArgb()),
         ),
     )
-    // Marcadores del destino encima de todo.
+
+    // POIs: estacionamiento, refugio intermedio y atractivo/poza.
     style.addLayer(
         CircleLayer(PARKING_LAYER_ID, MARKER_SOURCE_ID)
             .withProperties(
@@ -718,9 +963,17 @@ private fun installDestinationLayers(
                 PropertyFactory.circleStrokeWidth(MARKER_STROKE_WIDTH),
                 PropertyFactory.circleStrokeColor(Color.White.toArgb()),
             )
-            .withFilter(
-                Expression.eq(Expression.get(MARKER_KIND_KEY), KIND_PARKING),
-            ),
+            .withFilter(Expression.eq(Expression.get(MARKER_KIND_KEY), KIND_PARKING)),
+    )
+    style.addLayer(
+        CircleLayer(SHELTER_LAYER_ID, MARKER_SOURCE_ID)
+            .withProperties(
+                PropertyFactory.circleColor(shelterColor.toArgb()),
+                PropertyFactory.circleRadius(SHELTER_MARKER_RADIUS),
+                PropertyFactory.circleStrokeWidth(MARKER_STROKE_WIDTH),
+                PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+            )
+            .withFilter(Expression.eq(Expression.get(MARKER_KIND_KEY), KIND_SHELTER)),
     )
     style.addLayer(
         CircleLayer(ATTRACTION_LAYER_ID, MARKER_SOURCE_ID)
@@ -730,42 +983,93 @@ private fun installDestinationLayers(
                 PropertyFactory.circleStrokeWidth(MARKER_STROKE_WIDTH),
                 PropertyFactory.circleStrokeColor(Color.White.toArgb()),
             )
-            .withFilter(
-                Expression.eq(Expression.get(MARKER_KIND_KEY), KIND_ATTRACTION),
-            ),
+            .withFilter(Expression.eq(Expression.get(MARKER_KIND_KEY), KIND_ATTRACTION)),
     )
-    Triple(markerSource, routesSource, drawSource)
+    InstalledSources(markerSource, curatedSource, routesSource, drawSource)
 }.getOrNull()
 
-/** Marcadores del destino con la clase de cada uno como propiedad. */
-private fun markerFeatures(destination: Destination): FeatureCollection = FeatureCollection.fromFeatures(
-    listOf(
-        Feature.fromGeometry(
-            Point.fromLngLat(destination.parking.longitude, destination.parking.latitude),
-        ).apply { addStringProperty(MARKER_KIND_KEY, KIND_PARKING) },
-        Feature.fromGeometry(
-            Point.fromLngLat(destination.attraction.longitude, destination.attraction.latitude),
-        ).apply { addStringProperty(MARKER_KIND_KEY, KIND_ATTRACTION) },
-    ),
-)
-
-/** Colección de rutas con su estado como propiedad para filtrar capas. */
-private fun referenceRouteFeatures(routes: List<ReferenceRoute>): FeatureCollection = FeatureCollection.fromFeatures(
-    routes.filter { route -> route.points.size >= 2 }.map { route ->
-        Feature.fromGeometry(
-            LineString.fromLngLats(
-                route.points.map { (latitude, longitude) -> Point.fromLngLat(longitude, latitude) },
-            ),
-        ).apply {
-            addStringProperty(
-                ROUTE_STATUS_KEY,
-                if (route.status == ReferenceRouteStatus.GPS_VERIFIED) STATUS_VERIFIED else STATUS_REFERENCE,
-            )
+private fun buildDestinationBounds(
+    destination: Destination,
+    curatedTracks: List<CuratedGpxTrack>,
+    pois: List<TrailPoi>,
+): LatLngBounds {
+    val builder = LatLngBounds.Builder()
+        .include(LatLng(destination.parking.latitude, destination.parking.longitude))
+        .include(LatLng(destination.attraction.latitude, destination.attraction.longitude))
+    pois.forEach { poi ->
+        builder.include(LatLng(poi.point.latitude, poi.point.longitude))
+    }
+    curatedTracks.forEach { track ->
+        track.points.forEach { sample ->
+            builder.include(LatLng(sample.point.latitude, sample.point.longitude))
         }
-    },
-)
+    }
+    return builder.build()
+}
 
-/** Trazo provisional: una polilínea y un vértice por punto. */
+private fun markerFeatures(
+    destination: Destination,
+    pois: List<TrailPoi>,
+): FeatureCollection {
+    if (pois.isNotEmpty()) {
+        val features = pois.map { poi ->
+            val kind = when (poi.kind) {
+                TrailPoiKind.PARKING -> KIND_PARKING
+                TrailPoiKind.SHELTER -> KIND_SHELTER
+                TrailPoiKind.POOL -> KIND_ATTRACTION
+            }
+            Feature.fromGeometry(
+                Point.fromLngLat(poi.point.longitude, poi.point.latitude),
+            ).apply { addStringProperty(MARKER_KIND_KEY, kind) }
+        }
+        return FeatureCollection.fromFeatures(features)
+    }
+    return FeatureCollection.fromFeatures(
+        listOf(
+            Feature.fromGeometry(
+                Point.fromLngLat(destination.parking.longitude, destination.parking.latitude),
+            ).apply { addStringProperty(MARKER_KIND_KEY, KIND_PARKING) },
+            Feature.fromGeometry(
+                Point.fromLngLat(destination.attraction.longitude, destination.attraction.latitude),
+            ).apply { addStringProperty(MARKER_KIND_KEY, KIND_ATTRACTION) },
+        ),
+    )
+}
+
+private fun curatedTrackFeatures(tracks: List<CuratedGpxTrack>): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        tracks.filter { it.points.size >= 2 }.map { track ->
+            Feature.fromGeometry(
+                LineString.fromLngLats(
+                    track.points.map { sample ->
+                        Point.fromLngLat(sample.point.longitude, sample.point.latitude)
+                    },
+                ),
+            ).apply {
+                addStringProperty(
+                    DIRECTION_KEY,
+                    if (track.direction == TrailDirection.OUTBOUND) DIRECTION_OUTBOUND else DIRECTION_RETURN,
+                )
+            }
+        },
+    )
+
+private fun referenceRouteFeatures(routes: List<ReferenceRoute>): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        routes.filter { route -> route.points.size >= 2 }.map { route ->
+            Feature.fromGeometry(
+                LineString.fromLngLats(
+                    route.points.map { (latitude, longitude) -> Point.fromLngLat(longitude, latitude) },
+                ),
+            ).apply {
+                addStringProperty(
+                    ROUTE_STATUS_KEY,
+                    if (route.status == ReferenceRouteStatus.GPS_VERIFIED) STATUS_VERIFIED else STATUS_REFERENCE,
+                )
+            }
+        },
+    )
+
 private fun drawFeatures(drawState: ReferenceDrawState): FeatureCollection {
     val drawing = drawState as? ReferenceDrawState.Drawing ?: return FeatureCollection.fromFeatures(emptyList())
     val features = mutableListOf<Feature>()
@@ -784,60 +1088,48 @@ private fun drawFeatures(drawState: ReferenceDrawState): FeatureCollection {
     return FeatureCollection.fromFeatures(features)
 }
 
-private fun isNetworkAvailable(context: Context): Boolean {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        ?: return false
-    val network = manager.activeNetwork ?: return false
-    val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-}
-
-private val MAP_HEIGHT = 320.dp
+private val MAP_HEIGHT = 280.dp
 private val SCHEMATIC_LINE_HEIGHT = 56.dp
 private val CHIP_CORNER = 20.dp
 private const val MINIMUM_DRAW_POINTS = 2
 private const val LOAD_TIMEOUT_MILLIS = 10_000L
-private const val CAMERA_PADDING_PX = 96
-private const val MARKER_RADIUS = 9f
-private const val MARKER_STROKE_WIDTH = 2f
-private const val DRAW_VERTEX_RADIUS = 5f
-private const val ROUTE_VERIFIED_WIDTH = 5f
-private const val ROUTE_REFERENCE_WIDTH = 4f
-private val ROUTE_DASH_PATTERN = arrayOf(2f, 2f)
-private const val MARKER_SOURCE_ID = "detail-markers"
-private const val ROUTES_SOURCE_ID = "detail-routes"
-private const val DRAW_SOURCE_ID = "detail-draw"
-private const val ROUTE_VERIFIED_LAYER_ID = "detail-route-verified"
-private const val ROUTE_REFERENCE_LAYER_ID = "detail-route-reference"
-private const val DRAW_LINE_LAYER_ID = "detail-draw-line"
-private const val DRAW_VERTEX_LAYER_ID = "detail-draw-vertex"
-private const val PARKING_LAYER_ID = "detail-marker-parking"
-private const val ATTRACTION_LAYER_ID = "detail-marker-attraction"
-private const val ROUTE_STATUS_KEY = "routeStatus"
-private const val STATUS_REFERENCE = "REFERENCE"
-private const val STATUS_VERIFIED = "GPS_VERIFIED"
+private const val CAMERA_PADDING_PX = 100
+private const val CAMERA_ANIM_MS = 450
+private const val TILT_3D_DEGREES = 52.0
+
+private const val MARKER_SOURCE_ID = "destination-markers-source"
+private const val CURATED_SOURCE_ID = "destination-curated-gpx-source"
+private const val ROUTES_SOURCE_ID = "destination-routes-source"
+private const val DRAW_SOURCE_ID = "destination-draw-source"
+
+private const val CURATED_OUTBOUND_LAYER_ID = "destination-curated-outbound-layer"
+private const val CURATED_RETURN_LAYER_ID = "destination-curated-return-layer"
+private const val ROUTE_VERIFIED_LAYER_ID = "destination-route-verified-layer"
+private const val ROUTE_REFERENCE_LAYER_ID = "destination-route-reference-layer"
+private const val DRAW_LINE_LAYER_ID = "destination-draw-line-layer"
+private const val DRAW_VERTEX_LAYER_ID = "destination-draw-vertex-layer"
+private const val PARKING_LAYER_ID = "destination-parking-layer"
+private const val SHELTER_LAYER_ID = "destination-shelter-layer"
+private const val ATTRACTION_LAYER_ID = "destination-attraction-layer"
+
+private const val DIRECTION_KEY = "direction"
+private const val DIRECTION_OUTBOUND = "outbound"
+private const val DIRECTION_RETURN = "return"
+private const val ROUTE_STATUS_KEY = "status"
+private const val STATUS_VERIFIED = "verified"
+private const val STATUS_REFERENCE = "reference"
 private const val MARKER_KIND_KEY = "kind"
 private const val KIND_PARKING = "parking"
+private const val KIND_SHELTER = "shelter"
 private const val KIND_ATTRACTION = "attraction"
 
-private const val OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
-
-/** Estilo satelital raster: teselas públicas de Esri World Imagery, sin API key. */
-private const val ESRI_SATELLITE_STYLE_JSON = """{
-  "version": 8,
-  "name": "Esri World Imagery",
-  "sources": {
-    "esri-imagery": {
-      "type": "raster",
-      "tiles": [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-      ],
-      "tileSize": 256,
-      "attribution": "Esri"
-    }
-  },
-  "layers": [
-    { "id": "esri-imagery-layer", "type": "raster", "source": "esri-imagery" }
-  ]
-}"""
+private const val CURATED_OUTBOUND_WIDTH = 4.5f
+private const val CURATED_RETURN_WIDTH = 3.8f
+private const val ROUTE_VERIFIED_WIDTH = 4.0f
+private const val ROUTE_REFERENCE_WIDTH = 3.2f
+private const val MARKER_RADIUS = 8.0f
+private const val SHELTER_MARKER_RADIUS = 7.0f
+private const val DRAW_VERTEX_RADIUS = 5.5f
+private const val MARKER_STROKE_WIDTH = 2.5f
+private val ROUTE_DASH_PATTERN = arrayOf(2f, 2f)
+private val RETURN_DASH_PATTERN = arrayOf(4f, 2f)

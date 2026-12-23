@@ -41,16 +41,24 @@ object BrandPalette {
     const val OutlineLight = 0xFF707972
     const val OutlineVariantLight = 0xFFC0C9C2
 
-    // Neutros oscuros OLED con elevación tonal limpia
-    const val Night = 0xFF000000
-    const val NightLow = 0xFF0E1310
-    const val NightMid = 0xFF141A16
-    const val NightHigh = 0xFF1E2521
-    const val NightHighest = 0xFF28302B
+    // Neutros oscuros Noche (carbón selva, distinto de OLED puro)
+    const val Night = 0xFF101513
+    const val NightLow = 0xFF161C19
+    const val NightMid = 0xFF1C231F
+    const val NightHigh = 0xFF232B26
+    const val NightHighest = 0xFF2B342E
     const val NightVariant = 0xFF3A433D
-    const val Paper = 0xFFE1E3DF
+    const val Paper = 0xFFE6E9E5
     const val PaperMuted = 0xFFC0C9C2
     const val OutlineDark = 0xFF8A938C
+
+    // Neutros OLED puro (#000000) de alto contraste
+    const val OledBlack = 0xFF000000
+    const val OledLow = 0xFF0B0E0C
+    const val OledMid = 0xFF121714
+    const val OledHigh = 0xFF1A201C
+    const val OledHighest = 0xFF232B26
+    const val OledPaper = 0xFFF2F5F2
 
     // Neutros puros
     const val White = 0xFFFFFFFF

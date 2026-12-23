@@ -203,22 +203,22 @@ object SeedCatalog {
         ),
         SeedDestination(
             id = "la-silampa",
-            name = "La Silampa (acceso largo)",
-            province = "Coclé",
-            ecosystem = Ecosystem.CLOUD_FOREST,
-            summary = "Bosque nuboso coclesano con el tramo a pie más largo del catálogo: 3,2 km de filo entre bromelias y 511 m de subida.",
-            description = "El sendero arranca a 369 m y trepa por bosque nuboso hasta los 703 m, entre " +
-                "bromelias, heliconias y tramos de lodo casi permanente. La caminata de ida cubre 3,20 km " +
-                "y 01:20:06 en movimiento, con +511 m de ganancia; el regreso baja 2,94 km en 01:10:54 y " +
-                "aún suma +496 m en los rellanos (393→692 m). En una sesión completa se registran unas " +
-                "~6 200 pasos: conviene salir temprano, llevar dos litros de agua y bastones.",
-            accessNotes = "Acceso largo: se recomienda 4x4 para llegar al claro de estacionamiento. " +
-                "El tiempo en movimiento (01:20:06 ida) es distinto del tiempo total de registro de la " +
-                "sesión, que incluye paradas; planifica la vuelta con margen de luz.",
-            parkingLatitude = 8.47206,
-            parkingLongitude = -80.90034,
-            attractionLatitude = 8.46459,
-            attractionLongitude = -80.92072,
+            name = "La Silampa (Calobre)",
+            province = "Veraguas",
+            ecosystem = Ecosystem.WATERFALL,
+            summary = "Sabana abierta, terreno rocoso y pozas cristalinas en Calobre, Veraguas: 3,2 km de ida y 511 m de desnivel.",
+            description = "Sendero expuesto de sabana abierta y lomas de terreno rocoso en Calobre, " +
+                "Veraguas, que desciende hacia las pozas y cascadas de La Silampa. La ida cubre " +
+                "3,20 km en 01:20:06 activo (+511 m de ganancia, hasta 703 m) pasando por el " +
+                "refugio intermedio; el regreso suma 2,94 km en 01:10:54 (+496 m). Precauciones: " +
+                "exposición solar constante en la sabana, piedra suelta y roca resbalosa cerca de " +
+                "la poza; lleva gorra, bloqueador, dos litros de agua y calzado con buen agarre.",
+            accessNotes = "Estacionamiento en Calobre (8.471275, -80.900096); se recomienda 4x4 " +
+                "por tramos de piedra suelta y pendiente. Planifica el regreso con margen de luz.",
+            parkingLatitude = 8.471275,
+            parkingLongitude = -80.900096,
+            attractionLatitude = 8.464590,
+            attractionLongitude = -80.920720,
             heroImageUrl = "https://picsum.photos/seed/la-silampa/1200/1500",
             walkDistanceMeters = 3200,
             walkMinutes = 80,
@@ -404,8 +404,8 @@ object SeedCatalog {
         SeedReview("rv-14", "rio-lagarto", "Omar Cedeño", 4, "El último tramo de lastre castiga al carro bajo. Con SUV se llega sin drama.", 14),
         SeedReview("rv-15", "bahia-portobelo", "Rafael Beitia", 5, "Amanecer sobre la bahía con garzas y veleros. El malecón está impecable.", 3),
         SeedReview("rv-16", "bahia-portobelo", "Sofía Lasso", 4, "Muy fácil de llegar y perfecto para caminar. Llevar repelente al atardecer.", 20),
-        SeedReview("rv-17", "la-silampa", "Mariela Cedeño", 5, "El filo de nube más completo de Coclé. Acceso largo: sal con 4x4 y con la mañana completa por delante.", 7),
-        SeedReview("rv-18", "la-silampa", "Iván Rodríguez", 4, "3,2 km de ida que se hacen sentir y un regreso que también suma. Llevar bastones y agua de sobra.", 16),
+        SeedReview("rv-17", "la-silampa", "Mariela Cedeño", 5, "Sabana abierta con vistas increíbles en Calobre y una poza helada que premia el tramo rocoso. Llevar bloqueador y agua extra.", 7),
+        SeedReview("rv-18", "la-silampa", "Iván Rodríguez", 4, "Terreno rocoso exigente de 3,2 km de ida con parada clave en el refugio intermedio. Calzado con agarre y salir temprano.", 16),
     )
 
     val guides: List<SeedGuide> = listOf(
@@ -494,7 +494,7 @@ object SeedCatalog {
             id = "guide-silampa-mariela",
             destinationId = "la-silampa",
             name = "Mariela Cedeño",
-            headline = "Filos de bosque nuboso en Coclé con orientación y ritmo pausado.",
+            headline = "Rutas por sabana abierta, terreno rocoso y pozas en Calobre, Veraguas.",
             languages = listOf("SPANISH", "ENGLISH"),
             rateCents = 6500,
             whatsappNumber = "50761234510",

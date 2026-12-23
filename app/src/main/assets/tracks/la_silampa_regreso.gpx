@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Panama-Trip v0.12.1-alpha" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>La Silampa - regreso</name>
+    <desc>Calobre, Veraguas — Regreso desde la poza al estacionamiento (2.94 km, +496 m)</desc>
+  </metadata>
+  <wpt lat="8.464590" lon="-80.920720"><ele>692.0</ele><name>Poza La Silampa</name></wpt>
+  <wpt lat="8.468240" lon="-80.910420"><ele>544.0</ele><name>Refugio intermedio</name></wpt>
+  <wpt lat="8.471275" lon="-80.900096"><ele>393.0</ele><name>Estacionamiento</name></wpt>
+  <trk>
+    <name>La Silampa - regreso</name>
+    <trkseg>
+      <trkpt lat="8.464590" lon="-80.920720"><ele>692.0</ele></trkpt>
+      <trkpt lat="8.464890" lon="-80.919020"><ele>681.0</ele></trkpt>
+      <trkpt lat="8.465320" lon="-80.917460"><ele>656.0</ele></trkpt>
+      <trkpt lat="8.465840" lon="-80.915920"><ele>634.0</ele></trkpt>
+      <trkpt lat="8.466420" lon="-80.914410"><ele>608.0</ele></trkpt>
+      <trkpt lat="8.466980" lon="-80.912940"><ele>584.0</ele></trkpt>
+      <trkpt lat="8.467590" lon="-80.911580"><ele>561.0</ele></trkpt>
+      <trkpt lat="8.468090" lon="-80.910180"><ele>544.0</ele></trkpt>
+      <trkpt lat="8.468540" lon="-80.908740"><ele>521.0</ele></trkpt>
+      <trkpt lat="8.468990" lon="-80.907320"><ele>495.0</ele></trkpt>
+      <trkpt lat="8.469460" lon="-80.905890"><ele>469.0</ele></trkpt>
+      <trkpt lat="8.469950" lon="-80.904480"><ele>442.0</ele></trkpt>
+      <trkpt lat="8.470440" lon="-80.903020"><ele>418.0</ele></trkpt>
+      <trkpt lat="8.470910" lon="-80.901560"><ele>401.0</ele></trkpt>
+      <trkpt lat="8.471275" lon="-80.900096"><ele>393.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

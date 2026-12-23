@@ -5,10 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.panamatrip.app.core.datastore.EmojiStyle
 import com.panamatrip.app.core.datastore.ThemeMode
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.di.AppContainer
+import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.LocalDataWiper
@@ -16,28 +16,73 @@ import com.panamatrip.app.domain.repository.PreferencesRepository
 import com.panamatrip.app.domain.repository.UpdateCheckOutcome
 import com.panamatrip.app.domain.repository.UpdateRepository
 import com.panamatrip.app.domain.repository.UpdateStatus
+import com.panamatrip.app.domain.theme.AppThemeStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class SettingsUiState(
-    val loading: Boolean = true,
+/** Valores editables de Configuración que participan en la barra de cambios pendientes. */
+data class SettingsValues(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val emojiStyle: EmojiStyle = EmojiStyle.SYSTEM,
+    val themeStyle: AppThemeStyle = AppThemeStyle.NEOMORPHISM,
+    val appLanguage: AppLanguage = AppLanguage.SPANISH,
     val preferredVehicle: VehicleType? = null,
     val preferredFuelType: FuelType? = null,
     val cashAlertsEnabled: Boolean = true,
-    val update: UpdateStatus = UpdateStatus.NotCheckedYet,
-    val wipeSucceeded: Boolean? = null,
-)
+) {
+    /** Cantidad exacta de preferencias que difieren respecto a [saved]. */
+    fun diffCountFrom(saved: SettingsValues): Int {
+        var count = 0
+        if (themeMode != saved.themeMode) count++
+        if (themeStyle != saved.themeStyle) count++
+        if (appLanguage != saved.appLanguage) count++
+        if (preferredVehicle != saved.preferredVehicle) count++
+        if (preferredFuelType != saved.preferredFuelType) count++
+        if (cashAlertsEnabled != saved.cashAlertsEnabled) count++
+        return count
+    }
+
+    companion object {
+        fun from(preferences: UserPreferences): SettingsValues = SettingsValues(
+            themeMode = preferences.themeMode,
+            themeStyle = preferences.themeStyle,
+            appLanguage = preferences.appLanguage,
+            preferredVehicle = preferences.preferredVehicle,
+            preferredFuelType = preferences.preferredFuelType,
+            cashAlertsEnabled = preferences.cashAlertsEnabled,
+        )
+    }
+}
+
+sealed interface SettingsUiState {
+    data object Loading : SettingsUiState
+
+    data class Content(
+        val saved: SettingsValues,
+        val current: SettingsValues,
+        val pendingChangesCount: Int,
+        val update: UpdateStatus = UpdateStatus.NotCheckedYet,
+        val wipeSucceeded: Boolean? = null,
+    ) : SettingsUiState {
+        val hasPendingChanges: Boolean get() = pendingChangesCount > 0
+        val themeMode: ThemeMode get() = current.themeMode
+        val themeStyle: AppThemeStyle get() = current.themeStyle
+        val appLanguage: AppLanguage get() = current.appLanguage
+        val preferredVehicle: VehicleType? get() = current.preferredVehicle
+        val preferredFuelType: FuelType? get() = current.preferredFuelType
+        val cashAlertsEnabled: Boolean get() = current.cashAlertsEnabled
+    }
+}
 
 /**
- * Configuración (pantalla propia separada del menú ☰): tema, preferencias de
- * ruta/combustible, privacidad y, al final, el bloque Actualizar con el
- * resultado de la última verificación contra GitHub.
+ * Configuración moderna de Panama-Trip:
+ * - Acumula cambios en un borrador local hasta pulsar «Aplicar» o «Descartar».
+ * - Cambiar a OLED bloquea el selector de temas sin borrar `themeStyle`, de modo
+ *   que al salir de OLED se recupera exactamente el tema elegido.
  */
 class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
@@ -45,54 +90,90 @@ class SettingsViewModel(
     private val dataWiper: LocalDataWiper,
 ) : ViewModel() {
 
+    private val draftOverride = MutableStateFlow<SettingsValues?>(null)
     private val wipeResult = MutableStateFlow<Boolean?>(null)
-
-    /** Aviso del resultado de la última verificación manual; null = sin aviso. */
     private val pendingUpdateNotice = MutableStateFlow<UpdateCheckOutcome?>(null)
+    private val pendingAppliedNotice = MutableStateFlow(false)
+
     val updateNotice: StateFlow<UpdateCheckOutcome?> = pendingUpdateNotice
+    val appliedNotice: StateFlow<Boolean> = pendingAppliedNotice
 
     val state: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
+        draftOverride,
         updateRepository.status,
         wipeResult,
-    ) { preferences, update, wiped ->
-        SettingsUiState(
-            loading = false,
-            themeMode = preferences.themeMode,
-            emojiStyle = preferences.emojiStyle,
-            preferredVehicle = preferences.preferredVehicle,
-            preferredFuelType = preferences.preferredFuelType,
-            cashAlertsEnabled = preferences.cashAlertsEnabled,
+    ) { preferences, draft, update, wiped ->
+        val saved = SettingsValues.from(preferences)
+        val current = draft ?: saved
+        val pending = current.diffCountFrom(saved)
+        SettingsUiState.Content(
+            saved = saved,
+            current = current,
+            pendingChangesCount = pending,
             update = update,
             wipeSucceeded = wiped,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = SettingsUiState(),
+        initialValue = SettingsUiState.Loading,
     )
 
-    fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+    fun selectThemeMode(mode: ThemeMode) {
+        updateDraft { it.copy(themeMode = mode) }
     }
 
-    fun setEmojiStyle(style: EmojiStyle) {
-        viewModelScope.launch { preferencesRepository.setEmojiStyle(style) }
+    fun selectThemeStyle(style: AppThemeStyle) {
+        val current = currentValues() ?: return
+        // Regla estricta: con OLED activo el selector de temas está bloqueado.
+        if (current.themeMode == ThemeMode.OLED) return
+        updateDraft { it.copy(themeStyle = style) }
     }
 
-    fun setPreferredVehicle(vehicle: VehicleType) {
-        viewModelScope.launch { preferencesRepository.setPreferredVehicle(vehicle) }
+    fun selectLanguage(language: AppLanguage) {
+        if (!language.isEnabled) return
+        updateDraft { it.copy(appLanguage = language) }
     }
 
-    fun setPreferredFuelType(fuelType: FuelType) {
-        viewModelScope.launch { preferencesRepository.setPreferredFuelType(fuelType) }
+    fun selectPreferredVehicle(vehicle: VehicleType) {
+        updateDraft { it.copy(preferredVehicle = vehicle) }
+    }
+
+    fun selectPreferredFuelType(fuelType: FuelType) {
+        updateDraft { it.copy(preferredFuelType = fuelType) }
     }
 
     fun setCashAlerts(enabled: Boolean) {
-        viewModelScope.launch { preferencesRepository.setCashAlertsEnabled(enabled) }
+        updateDraft { it.copy(cashAlertsEnabled = enabled) }
     }
 
-    /** Verificación manual desde el bloque Actualizar; avisa si no fue limpia. */
+    fun discardPendingChanges() {
+        draftOverride.value = null
+    }
+
+    fun applyPendingChanges() {
+        val content = state.value as? SettingsUiState.Content ?: return
+        if (!content.hasPendingChanges) return
+        val values = content.current
+        viewModelScope.launch {
+            preferencesRepository.applySettings(
+                themeMode = values.themeMode,
+                themeStyle = values.themeStyle,
+                appLanguage = values.appLanguage,
+                preferredVehicle = values.preferredVehicle,
+                preferredFuelType = values.preferredFuelType,
+                cashAlertsEnabled = values.cashAlertsEnabled,
+            )
+            draftOverride.value = null
+            pendingAppliedNotice.value = true
+        }
+    }
+
+    fun consumeAppliedNotice() {
+        pendingAppliedNotice.value = false
+    }
+
     fun checkForUpdates() {
         viewModelScope.launch {
             val outcome = updateRepository.checkForUpdates()
@@ -106,18 +187,24 @@ class SettingsViewModel(
         pendingUpdateNotice.value = null
     }
 
-    fun dismissUpdate(version: String) {
-        viewModelScope.launch { updateRepository.dismissUpdate(version) }
-    }
-
     fun wipeAllData() {
         viewModelScope.launch {
+            draftOverride.value = null
             wipeResult.value = runCatching { dataWiper.wipeAll() }.getOrNull()
         }
     }
 
     fun consumeWipeResult() {
         wipeResult.value = null
+    }
+
+    private fun currentValues(): SettingsValues? = (state.value as? SettingsUiState.Content)?.current
+
+    private fun updateDraft(transform: (SettingsValues) -> SettingsValues) {
+        val content = state.value as? SettingsUiState.Content ?: return
+        val base = draftOverride.value ?: content.saved
+        val next = transform(base)
+        draftOverride.update { if (next == content.saved) null else next }
     }
 
     companion object {

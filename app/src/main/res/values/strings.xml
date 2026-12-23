@@ -5,7 +5,7 @@
     <!-- Navegación -->
     <string name="nav_explore">Inicio</string>
     <string name="nav_route">Mi Ruta</string>
-    <string name="nav_saved">Guardados</string>
+    <string name="nav_saved">Guardado</string>
 
     <string name="nav_profile">Perfil</string>
 
@@ -702,14 +702,54 @@
     <string name="search_post_destination">En %1$s</string>
 
     <!-- v0.7: Configuración (tema y bloque Actualizar) -->
-    <string name="settings_theme_title">Tema de la app</string>
-    <string name="settings_theme_light">Claro</string>
-    <string name="settings_theme_night">Oscuro</string>
+    <string name="settings_subtitle">Apariencia, idioma, alertas y privacidad</string>
+    <string name="settings_base_mode_title">Modo base</string>
+    <string name="settings_base_mode_subtitle">Cambia entre Día, Noche, OLED puro o el sistema.</string>
+    <string name="settings_theme_title">Modo base</string>
+    <string name="settings_theme_light">Día</string>
+    <string name="settings_theme_night">Noche</string>
+    <string name="settings_theme_oled">OLED</string>
     <string name="settings_theme_system">Según sistema</string>
-    <string name="settings_emoji_title">Estilo de emojis</string>
-    <string name="settings_emoji_system">Sistema</string>
-    <string name="settings_emoji_noto">Noto 3D</string>
-    <string name="settings_emoji_body">Noto 3D se descarga una sola vez (~25 MB) bajo demanda y queda en el teléfono; sin red se usa el emoji del sistema.</string>
+    <string name="settings_section_personalization">Personalización</string>
+    <string name="settings_section_alerts">Alertas</string>
+    <string name="settings_section_privacy">Privacidad</string>
+    <string name="settings_appearance_title">Apariencia</string>
+    <string name="settings_appearance_summary_styled">%1$s · %2$s</string>
+    <string name="settings_appearance_summary_oled">OLED · Modo independiente</string>
+    <string name="settings_theme_style_title">Tema visual</string>
+    <string name="settings_theme_style_neomorphism">Neomorphism</string>
+    <string name="settings_theme_style_neomorphism_desc">Tarjetas sólidas con profundidad y relieve suave.</string>
+    <string name="settings_theme_style_skeuomorphism">Skeuomorphism</string>
+    <string name="settings_theme_style_skeuomorphism_desc">Relieve táctil sutil de alto contraste.</string>
+    <string name="settings_oled_note">OLED es un modo independiente en negro puro (#000000) que no se mezcla con temas. Al salir de OLED recuperas tu tema guardado (%1$s).</string>
+    <string name="settings_language_title">Idioma</string>
+    <string name="settings_language_summary">%1$s (%2$s)</string>
+    <string name="settings_language_active_section">Idiomas disponibles</string>
+    <string name="settings_language_upcoming_section">Próximamente</string>
+    <string name="settings_language_upcoming_note">Portugués, francés y alemán se activarán en próximas versiones con respaldo automático hacia inglés.</string>
+    <string name="settings_alerts_route_title">Alertas y ruta</string>
+    <string name="settings_alerts_cash_summary_on">Peajes en efectivo: activas · %1$s · %2$s</string>
+    <string name="settings_alerts_cash_summary_off">Peajes en efectivo: desactivadas · %1$s · %2$s</string>
+    <string name="settings_privacy_summary">Política, términos, licencias y borrado local</string>
+    <string name="settings_pending_one">1 cambio</string>
+    <string name="settings_pending_many">%1$d cambios</string>
+    <string name="settings_pending_discard">Descartar</string>
+    <string name="settings_pending_review">Revisar</string>
+    <string name="settings_pending_apply">Aplicar</string>
+    <string name="settings_review_title">Revisar cambios</string>
+    <string name="settings_review_body">Confirma los ajustes que vas a aplicar:</string>
+    <string name="settings_review_item_mode">Modo base: %1$s</string>
+    <string name="settings_review_item_style">Tema visual: %1$s</string>
+    <string name="settings_review_item_language">Idioma: %1$s (%2$s)</string>
+    <string name="settings_review_item_vehicle">Vehículo: %1$s</string>
+    <string name="settings_review_item_fuel">Combustible: %1$s</string>
+    <string name="settings_review_item_cash">Avisos de efectivo: %1$s</string>
+    <string name="settings_toggle_on">Activados</string>
+    <string name="settings_toggle_off">Desactivados</string>
+    <string name="settings_applied_notice">Ajustes aplicados.</string>
+
+
+
     <string name="settings_wipe_done">Datos borrados: la app quedó como recién instalada.</string>
     <string name="settings_wipe_failed">No se pudieron borrar todos los datos. Intenta de nuevo.</string>
     <string name="settings_update_title">Actualizar</string>
@@ -774,4 +814,40 @@
     <!-- Perfil: afinidad y vitrina de insignias -->
     <string name="profile_affinity_sheet_body">Tu afinidad refleja los ecosistemas que más guardas, exploras y disfrutas. Usamos este balance para priorizar aventuras parecidas en tu feed.</string>
     <string name="profile_badges_tap_hint">Toca cualquier insignia para ver cómo se desbloquea.</string>
+
+    <!-- v0.12.1: Flujo turista / guía, mapa expandible y métricas Cubitt -->
+    <string name="detail_self_guided_eyebrow">POR CUENTA PROPIA</string>
+    <string name="detail_self_guided_title">Explora a tu ritmo</string>
+    <string name="detail_self_guided_body">Consulta el trazo GPX verificado, el estado del terreno, las precauciones de la ficha y las reseñas recientes antes de salir.</string>
+    <string name="detail_self_guided_gpx_badge">GPX real · Ida y regreso</string>
+    <string name="detail_contact_guide_action">Contactar guía</string>
+    <string name="detail_view_zone_guides_action">Ver guías de esta zona</string>
+    <string name="map_layer_relief">Relieve</string>
+    <string name="map_toggle_3d">3D</string>
+    <string name="map_toggle_2d">2D</string>
+    <string name="map_recenter">Recentrar</string>
+    <string name="map_expand">Expandir mapa</string>
+    <string name="map_collapse">Salir de pantalla completa</string>
+    <string name="map_track_outbound">Ida · %1$s</string>
+    <string name="map_track_return">Regreso · %1$s</string>
+    <string name="map_poi_parking">Estacionamiento</string>
+    <string name="map_poi_shelter">Refugio intermedio</string>
+    <string name="map_poi_pool">Poza La Silampa</string>
+    <string name="silampa_tracks_title">Trazos GPX reales (Calobre, Veraguas)</string>
+    <string name="silampa_tracks_subtitle">Toca un tramo para inspeccionar sus métricas de campo y telemetría Cubitt.</string>
+    <string name="cubitt_section_title">Métricas de expedición (Cubitt)</string>
+    <string name="cubitt_stat_max_elevation">Altitud máx.</string>
+    <string name="cubitt_stat_pace">Ritmo prom.</string>
+    <string name="cubitt_stat_hr_avg">PPM medio</string>
+    <string name="cubitt_stat_hr_range">Rango PPM</string>
+    <string name="cubitt_stat_steps">Pasos</string>
+    <string name="cubitt_stat_calories">Calorías</string>
+    <string name="cubitt_stat_power">Potencia</string>
+    <string name="cubitt_elevation_smoothed_note">Altitud suavizada para limpiar picos barométricos.</string>
+    <string name="cubitt_elevation_max_value">%1$d m</string>
+    <string name="cubitt_pace_value">%1$s /km</string>
+    <string name="cubitt_hr_value">%1$d ppm</string>
+    <string name="cubitt_hr_range_value">%1$d–%2$d ppm</string>
+    <string name="cubitt_calories_value">%1$d kcal</string>
+    <string name="cubitt_power_value">%1$d W</string>
 </resources>

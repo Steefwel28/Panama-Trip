@@ -252,13 +252,13 @@ fun dateLabel(epochMillis: Long): String =
     DateFormatter.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 
 private object TimestampFormatter {
-    private val formatter = DateTimeFormatter.ofPattern("dd MMM · HH:mm", Locale.forLanguageTag("es-PA"))
-    fun format(value: ZonedDateTime): String = formatter.format(value)
+    fun format(value: ZonedDateTime): String =
+        DateTimeFormatter.ofPattern("dd MMM · HH:mm", Locale.getDefault()).format(value)
 }
 
 private object DateFormatter {
-    private val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.forLanguageTag("es-PA"))
-    fun format(value: ZonedDateTime): String = formatter.format(value)
+    fun format(value: ZonedDateTime): String =
+        DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()).format(value)
 }
 
 fun clockLabel(minuteOfDay: Int): String {

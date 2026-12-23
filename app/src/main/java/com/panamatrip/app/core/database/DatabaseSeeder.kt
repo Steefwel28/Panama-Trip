@@ -54,19 +54,29 @@ class DatabaseSeeder(
             val missing = SeedCatalog.destinations.filter { seed ->
                 database.destinationDao().getById(seed.id) == null
             }
-            if (missing.isEmpty()) return@runInTransaction
-            // Mapeo del catálogo completo una sola vez: los índices de
-            // reportes preservan las marcas de tiempo de una siembra fresca.
-            val vehicleReports = SeedCatalog.vehicleReports
-                .mapIndexed { index, report -> report.toEntity(now, index) }
-            val reviews = SeedCatalog.reviews.map { it.toEntity(now) }
-            val guides = SeedCatalog.guides.map { it.toEntity() }
-            missing.forEach { seed ->
-                database.destinationDao().insertAll(listOf(seed.toEntity()))
-                database.vehicleReportDao()
-                    .insertAll(vehicleReports.filter { it.destinationId == seed.id })
-                database.reviewDao().insertAll(reviews.filter { it.destinationId == seed.id })
-                database.guideDao().insertAll(guides.filter { it.destinationId == seed.id })
+            if (missing.isNotEmpty()) {
+                // Mapeo del catálogo completo una sola vez: los índices de
+                // reportes preservan las marcas de tiempo de una siembra fresca.
+                val vehicleReports = SeedCatalog.vehicleReports
+                    .mapIndexed { index, report -> report.toEntity(now, index) }
+                val reviews = SeedCatalog.reviews.map { it.toEntity(now) }
+                val guides = SeedCatalog.guides.map { it.toEntity() }
+                missing.forEach { seed ->
+                    database.destinationDao().insertAll(listOf(seed.toEntity()))
+                    database.vehicleReportDao()
+                        .insertAll(vehicleReports.filter { it.destinationId == seed.id })
+                    database.reviewDao().insertAll(reviews.filter { it.destinationId == seed.id })
+                    database.guideDao().insertAll(guides.filter { it.destinationId == seed.id })
+                }
+            }
+            // Refresco editorial idempotente de La Silampa (v0.12.1: Calobre/Veraguas,
+            // terreno rocoso y sabana abierta) para instalaciones que venían de v0.11.0.
+            val existingSilampa = database.destinationDao().getById(LA_SILAMPA_ID)
+            if (existingSilampa != null && existingSilampa.province != VERAGUAS_PROVINCE) {
+                val updated = SeedCatalog.destinations.firstOrNull { it.id == LA_SILAMPA_ID }
+                if (updated != null) {
+                    database.destinationDao().insertAll(listOf(updated.toEntity()))
+                }
             }
         }
     }
@@ -220,6 +230,8 @@ class DatabaseSeeder(
     )
 
     private companion object {
+        const val LA_SILAMPA_ID = "la-silampa"
+        const val VERAGUAS_PROVINCE = "Veraguas"
         const val MILLIS_PER_MINUTE = 60_000L
         const val MILLIS_PER_HOUR = 3_600_000L
         const val MILLIS_PER_DAY = 86_400_000L

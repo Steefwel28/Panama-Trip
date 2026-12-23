@@ -33,8 +33,27 @@ class PreferencesRepositoryImpl(
     override suspend fun setThemeMode(mode: com.panamatrip.app.core.datastore.ThemeMode) =
         store.setThemeMode(mode)
 
-    override suspend fun setEmojiStyle(style: com.panamatrip.app.core.datastore.EmojiStyle) =
-        store.setEmojiStyle(style)
+    override suspend fun setThemeStyle(style: com.panamatrip.app.domain.theme.AppThemeStyle) =
+        store.setThemeStyle(style)
+
+    override suspend fun setAppLanguage(language: com.panamatrip.app.domain.i18n.AppLanguage) =
+        store.setAppLanguage(language)
+
+    override suspend fun applySettings(
+        themeMode: com.panamatrip.app.core.datastore.ThemeMode,
+        themeStyle: com.panamatrip.app.domain.theme.AppThemeStyle,
+        appLanguage: com.panamatrip.app.domain.i18n.AppLanguage,
+        preferredVehicle: VehicleType?,
+        preferredFuelType: FuelType?,
+        cashAlertsEnabled: Boolean,
+    ) = store.applySettings(
+        themeMode = themeMode,
+        themeStyle = themeStyle,
+        appLanguage = appLanguage,
+        preferredVehicle = preferredVehicle,
+        preferredFuelType = preferredFuelType,
+        cashAlertsEnabled = cashAlertsEnabled,
+    )
 
     override suspend fun completeOnboarding(name: String, handle: String, bio: String, guest: Boolean) =
         store.completeOnboarding(name, handle, bio, guest)

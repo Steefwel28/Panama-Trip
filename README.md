@@ -4,7 +4,7 @@
 
 **Panama-Trip** es una aplicación nativa para Android diseñada con una estética minimalista bajo **Material 3 Expressive**. No es solo un catálogo de ríos, cascadas, lagos y montañas; es un copiloto de ruta que calcula tus gastos reales de viaje, anticipa el clima de la jornada y te alerta sobre detalles críticos en la vía antes de que enciendas el motor.
 
-**Estado actual:** ✅ **v0.11.0-alpha** — mapa de detalle de destino, exportación GPX/GeoJSON, rutas de referencia con promoción GPS y datos reales de La Silampa. Base previa: v0.10.1-alpha (mapa de pines MapLibre + OpenFreeMap en el Directorio, grabador GPS y comunidad verificada por EXIF completos).
+**Estado actual:** ✅ **v0.12.1-alpha** — nuevo Settings moderno sin selector de emojis, regla estricta OLED independiente vs. temas (`Neomorphism`/`Skeuomorphism`), idiomas `ES`/`EN` con base escalable (`PT`/`FR`/`DE`), tipografía `Plus Jakarta Sans` + `Inter` tabular, barra inferior de 4 destinos, flujo turista/guía y GPX reales + mapa expandible 3D de La Silampa (Calobre, Veraguas).
 
 ---
 

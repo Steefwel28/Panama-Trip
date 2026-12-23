@@ -39,6 +39,25 @@ const val ESRI_SATELLITE_STYLE_JSON = """{
   ]
 }"""
 
+/** Estilo topográfico / relieve raster público de Esri World Topo (sin API key). */
+const val ESRI_RELIEF_STYLE_JSON = """{
+  "version": 8,
+  "name": "Esri World Topo Relief",
+  "sources": {
+    "esri-topo": {
+      "type": "raster",
+      "tiles": [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+      ],
+      "tileSize": 256,
+      "attribution": "Esri"
+    }
+  },
+  "layers": [
+    { "id": "esri-topo-layer", "type": "raster", "source": "esri-topo" }
+  ]
+}"""
+
 /**
  * Construye el [Style.Builder] respetando si [spec] es una URL remota
  * (`fromUri`) o un documento JSON embebido (`fromJson`). Pasar una URL a

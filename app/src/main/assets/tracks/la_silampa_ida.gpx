@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Panama-Trip v0.12.1-alpha" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>La Silampa - Ida</name>
+    <desc>Calobre, Veraguas — Sabana abierta, terreno rocoso y poza (3.20 km, +511 m)</desc>
+  </metadata>
+  <wpt lat="8.471275" lon="-80.900096"><ele>369.0</ele><name>Estacionamiento</name></wpt>
+  <wpt lat="8.468240" lon="-80.910420"><ele>552.0</ele><name>Refugio intermedio</name></wpt>
+  <wpt lat="8.464590" lon="-80.920720"><ele>694.0</ele><name>Poza La Silampa</name></wpt>
+  <trk>
+    <name>La Silampa - Ida</name>
+    <trkseg>
+      <trkpt lat="8.471275" lon="-80.900096"><ele>369.0</ele></trkpt>
+      <trkpt lat="8.471120" lon="-80.901240"><ele>388.0</ele></trkpt>
+      <trkpt lat="8.470890" lon="-80.902560"><ele>415.0</ele></trkpt>
+      <trkpt lat="8.470540" lon="-80.903920"><ele>446.0</ele></trkpt>
+      <trkpt lat="8.470110" lon="-80.905210"><ele>472.0</ele></trkpt>
+      <trkpt lat="8.469680" lon="-80.906580"><ele>498.0</ele></trkpt>
+      <trkpt lat="8.469190" lon="-80.907940"><ele>524.0</ele></trkpt>
+      <trkpt lat="8.468740" lon="-80.909180"><ele>539.0</ele></trkpt>
+      <trkpt lat="8.468240" lon="-80.910420"><ele>552.0</ele></trkpt>
+      <trkpt lat="8.467820" lon="-80.911880"><ele>579.0</ele></trkpt>
+      <trkpt lat="8.467340" lon="-80.913340"><ele>611.0</ele></trkpt>
+      <trkpt lat="8.466810" lon="-80.914780"><ele>642.0</ele></trkpt>
+      <trkpt lat="8.466230" lon="-80.916240"><ele>669.0</ele></trkpt>
+      <trkpt lat="8.465640" lon="-80.917690"><ele>691.0</ele></trkpt>
+      <trkpt lat="8.465110" lon="-80.919180"><ele>703.0</ele></trkpt>
+      <trkpt lat="8.464590" lon="-80.920720"><ele>694.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

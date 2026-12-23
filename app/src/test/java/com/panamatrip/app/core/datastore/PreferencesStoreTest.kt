@@ -101,4 +101,21 @@ class PreferencesStoreTest {
         assertEquals(HeightUnit.CM, preferences.heightUnit)
         assertEquals(WeightUnit.KG, preferences.weightUnit)
     }
+
+    @Test
+    fun `entrar y salir de OLED preserva el tema visual elegido`() = runBlocking {
+        val store = newStore()
+
+        store.setThemeStyle(com.panamatrip.app.domain.theme.AppThemeStyle.SKEUOMORPHISM)
+        store.setThemeMode(ThemeMode.OLED)
+
+        val inOled = store.preferences.first()
+        assertEquals(ThemeMode.OLED, inOled.themeMode)
+        assertEquals(com.panamatrip.app.domain.theme.AppThemeStyle.SKEUOMORPHISM, inOled.themeStyle)
+
+        store.setThemeMode(ThemeMode.LIGHT)
+        val afterOled = store.preferences.first()
+        assertEquals(ThemeMode.LIGHT, afterOled.themeMode)
+        assertEquals(com.panamatrip.app.domain.theme.AppThemeStyle.SKEUOMORPHISM, afterOled.themeStyle)
+    }
 }
