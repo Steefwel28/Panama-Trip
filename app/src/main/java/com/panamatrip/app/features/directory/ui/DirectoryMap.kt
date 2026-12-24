@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
@@ -337,17 +338,24 @@ private fun DirectoryZoneChip(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.padding(Dimens.tightGap),
+        modifier = modifier
+            .padding(Dimens.tightGap)
+            .defaultMinSize(minHeight = Dimens.minimumTouchTarget),
         shape = RoundedCornerShape(ZONE_CHIP_CORNER),
         color = if (active) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        tonalElevation = Dimens.tonalElevation,
+        contentColor = if (active) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Dimens.itemGap, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = Dimens.itemGap, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
         ) {
@@ -365,7 +373,6 @@ private fun DirectoryZoneChip(
                     },
                 ),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
         }
@@ -382,7 +389,7 @@ private fun SelectedPinCard(
     Surface(
         shape = RoundedCornerShape(Dimens.innerCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = Dimens.raisedElevation,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),

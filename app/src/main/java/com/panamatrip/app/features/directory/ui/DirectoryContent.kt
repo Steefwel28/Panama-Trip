@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +50,7 @@ import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.domain.geo.DistanceBand
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.VehicleType
@@ -66,7 +68,9 @@ fun DirectoryContent(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = Dimens.cardPadding,
             end = Dimens.cardPadding,
@@ -215,20 +219,14 @@ private fun DestinationRow(
         animationSpec = PanamaMotion.spatial(),
         label = "destinationCardContainer",
     )
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                onClick = {
-                    haptics.segment()
-                    onClick()
-                },
-            ),
+    ThemeAwareCard(
+        onClick = {
+            haptics.segment()
+            onClick()
+        },
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Dimens.cardCorner),
-        color = containerColor,
-        tonalElevation = Dimens.tonalElevation,
+        baseColor = containerColor,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),

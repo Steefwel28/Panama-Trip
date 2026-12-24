@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,6 +80,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +97,7 @@ import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.shortLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalThemeStyleTokens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
@@ -438,6 +442,13 @@ fun SettingsScreen(
                         state.health.availability == HealthConnectAvailability.AVAILABLE &&
                             state.health.permissionsGranted ->
                             stringResource(R.string.settings_health_summary_connected)
+                        state.health.availability == HealthConnectAvailability.AVAILABLE &&
+                            state.health.hasPartialPermissions ->
+                            stringResource(
+                                R.string.settings_health_summary_partial,
+                                state.health.grantedPermissionsCount,
+                                state.health.requiredPermissionsCount,
+                            )
                         state.health.availability == HealthConnectAvailability.AVAILABLE ->
                             stringResource(R.string.settings_health_summary_pending)
                         else -> stringResource(R.string.settings_health_summary_unavailable)
@@ -737,7 +748,9 @@ private fun BaseModeSelector(
                         onClick = { onSelect(mode) },
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(Dimens.innerCorner)),
+                            .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
+                            .clip(RoundedCornerShape(Dimens.innerCorner))
+                            .semantics { this.selected = active },
                         shape = RoundedCornerShape(Dimens.innerCorner),
                         color = if (active) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -781,6 +794,7 @@ private fun PendingChangesBar(
     onReview: () -> Unit,
     onApply: () -> Unit,
 ) {
+    val tokens = LocalThemeStyleTokens.current
     val countLabel = if (pendingCount == 1) {
         stringResource(R.string.settings_pending_one)
     } else {
@@ -790,8 +804,8 @@ private fun PendingChangesBar(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Dimens.cardCorner),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        tonalElevation = Dimens.raisedElevation,
-        shadowElevation = 8.dp,
+        tonalElevation = if (tokens.activeStyle == null) 0.dp else Dimens.raisedElevation,
+        shadowElevation = if (tokens.activeStyle == null) 0.dp else 8.dp,
     ) {
         Row(
             modifier = Modifier
@@ -1128,6 +1142,12 @@ private fun HealthDevicesSheet(
             val statusText = when {
                 state.availability == HealthConnectAvailability.AVAILABLE && state.permissionsGranted ->
                     stringResource(R.string.health_status_connected)
+                state.availability == HealthConnectAvailability.AVAILABLE && state.hasPartialPermissions ->
+                    stringResource(
+                        R.string.health_status_partial,
+                        state.grantedPermissionsCount,
+                        state.requiredPermissionsCount,
+                    )
                 state.availability == HealthConnectAvailability.AVAILABLE ->
                     stringResource(R.string.health_status_permissions_needed)
                 state.availability == HealthConnectAvailability.UPDATE_REQUIRED ->
@@ -1159,21 +1179,36 @@ private fun HealthDevicesSheet(
             } else {
                 when (state.availability) {
                     HealthConnectAvailability.AVAILABLE -> {
-                        if (!state.permissionsGranted) {
-                            Button(
-                                onClick = onRequestPermissions,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(Dimens.innerCorner),
-                            ) {
-                                Text(stringResource(R.string.health_action_grant))
-                            }
-                        } else {
+                        if (state.canReadTelemetry) {
                             FilledTonalButton(
                                 onClick = onSync,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                                 shape = RoundedCornerShape(Dimens.innerCorner),
                             ) {
                                 Text(stringResource(R.string.health_action_sync))
+                            }
+                        }
+                        if (!state.permissionsGranted) {
+                            Button(
+                                onClick = onRequestPermissions,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = Dimens.minimumTouchTarget),
+                                shape = RoundedCornerShape(Dimens.innerCorner),
+                            ) {
+                                Text(
+                                    text = if (state.hasPartialPermissions) {
+                                        stringResource(
+                                            R.string.health_action_complete_permissions,
+                                            state.grantedPermissionsCount,
+                                            state.requiredPermissionsCount,
+                                        )
+                                    } else {
+                                        stringResource(R.string.health_action_grant)
+                                    },
+                                )
                             }
                         }
                     }

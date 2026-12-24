@@ -11,10 +11,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -24,7 +26,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -36,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -101,6 +108,7 @@ fun ExoVideoPlayer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var playbackError by remember(uri) { mutableStateOf(false) }
+    var isBuffering by remember(uri) { mutableStateOf(true) }
 
     val exoPlayer = remember(context, uri) {
         ExoPlayer.Builder(context.applicationContext).build().apply {
@@ -123,10 +131,12 @@ fun ExoVideoPlayer(
     DisposableEffect(exoPlayer, lifecycleOwner) {
         val playerListener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                isBuffering = false
                 playbackError = true
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
                     playbackError = false
                 }
@@ -157,12 +167,45 @@ fun ExoVideoPlayer(
                 shape = RoundedCornerShape(Dimens.innerCorner),
                 modifier = Modifier.padding(Dimens.cardPadding),
             ) {
-                Text(
-                    text = stringResource(R.string.post_media_video_error),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+                Column(
+                    modifier = Modifier.padding(Dimens.cardPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.post_media_video_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            playbackError = false
+                            isBuffering = true
+                            exoPlayer.prepare()
+                            if (autoPlay || isActivePage) {
+                                exoPlayer.playWhenReady = true
+                                exoPlayer.play()
+                            }
+                        },
+                        shape = RoundedCornerShape(Dimens.innerCorner),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.post_media_retry),
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                }
             }
         } else {
             AndroidView(
@@ -186,6 +229,13 @@ fun ExoVideoPlayer(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+            if (isBuffering) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
             if (onOpenFullscreen != null) {
                 FilledTonalIconButton(
                     onClick = {
@@ -193,18 +243,18 @@ fun ExoVideoPlayer(
                         onOpenFullscreen()
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.62f),
+                        containerColor = Color.Black.copy(alpha = 0.66f),
                         contentColor = Color.White,
                     ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(Dimens.tightGap)
-                        .size(38.dp),
+                        .size(Dimens.minimumTouchTarget),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Fullscreen,
                         contentDescription = stringResource(R.string.post_media_fullscreen_open),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -255,11 +305,18 @@ fun PostMediaFullscreenDialog(
                             isActivePage = isActive,
                             autoPlay = isActive,
                             showController = true,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding(),
                         )
                     } else {
                         ZoomableFullscreenPhoto(
                             uri = item.uri,
+                            contentDescription = stringResource(
+                                R.string.post_media_photo_description,
+                                page + 1,
+                                items.size,
+                            ),
                             isActivePage = isActive,
                             singlePage = items.size == 1,
                             onZoomChanged = { zoomed ->
@@ -321,6 +378,7 @@ fun PostMediaFullscreenDialog(
 @Composable
 private fun ZoomableFullscreenPhoto(
     uri: String,
+    contentDescription: String,
     isActivePage: Boolean,
     singlePage: Boolean,
     onZoomChanged: (Boolean) -> Unit,
@@ -329,6 +387,9 @@ private fun ZoomableFullscreenPhoto(
     val context = LocalContext.current
     var scale by remember(uri) { mutableFloatStateOf(MIN_ZOOM) }
     var offset by remember(uri) { mutableStateOf(Offset.Zero) }
+    var isLoading by remember(uri) { mutableStateOf(true) }
+    var hasError by remember(uri) { mutableStateOf(false) }
+    var retryNonce by remember(uri) { mutableIntStateOf(0) }
 
     LaunchedEffect(isActivePage) {
         if (!isActivePage) {
@@ -407,10 +468,23 @@ private fun ZoomableFullscreenPhoto(
         AsyncImage(
             model = ImageRequest.Builder(context)
                 .data(uri)
+                .memoryCacheKey("$uri-$retryNonce")
                 .crossfade(true)
                 .build(),
-            contentDescription = null,
+            contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
+            onLoading = {
+                isLoading = true
+                hasError = false
+            },
+            onSuccess = {
+                isLoading = false
+                hasError = false
+            },
+            onError = {
+                isLoading = false
+                hasError = true
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -420,6 +494,56 @@ private fun ZoomableFullscreenPhoto(
                     translationY = offset.y
                 },
         )
+        if (isLoading && !hasError) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(32.dp),
+            )
+        }
+        if (hasError) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = RoundedCornerShape(Dimens.innerCorner),
+                modifier = Modifier.padding(Dimens.cardPadding),
+            ) {
+                Column(
+                    modifier = Modifier.padding(Dimens.cardPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.post_media_photo_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            hasError = false
+                            isLoading = true
+                            retryNonce++
+                        },
+                        shape = RoundedCornerShape(Dimens.innerCorner),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.post_media_retry),
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

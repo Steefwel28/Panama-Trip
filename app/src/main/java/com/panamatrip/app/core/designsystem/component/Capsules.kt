@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.semanticTone
+import com.panamatrip.app.core.designsystem.theme.BrandPalette
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.LocalThemeStyleTokens
 import com.panamatrip.app.core.designsystem.theme.themeAwareChrome
@@ -136,6 +137,7 @@ fun TonalTag(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = style,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -186,6 +188,7 @@ fun OverlayTag(text: String, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -208,14 +211,14 @@ fun Tone.containerColor(): Color = when (this) {
     Tone.Tertiary -> MaterialTheme.colorScheme.tertiaryContainer
     Tone.Neutral -> MaterialTheme.colorScheme.surfaceContainerHigh
     Tone.Success -> if (isAppDark()) {
-        Color(0xFF34A853).copy(alpha = 0.24f)
+        Color(BrandPalette.SuccessContainerDark)
     } else {
-        Color(0xFF188038).copy(alpha = 0.14f)
+        Color(BrandPalette.SuccessContainerLight)
     }
     Tone.Danger -> if (isAppDark()) {
-        Color(0xFFE53935).copy(alpha = 0.26f)
+        Color(BrandPalette.DangerContainerDark)
     } else {
-        Color(0xFFC5221F).copy(alpha = 0.13f)
+        Color(BrandPalette.DangerContainerLight)
     }
 }
 
@@ -225,8 +228,16 @@ fun Tone.contentColor(): Color = when (this) {
     Tone.Secondary -> MaterialTheme.colorScheme.onSecondaryContainer
     Tone.Tertiary -> MaterialTheme.colorScheme.onTertiaryContainer
     Tone.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
-    Tone.Success -> if (isAppDark()) Color(0xFF8FDCA5) else Color(0xFF146B3A)
-    Tone.Danger -> if (isAppDark()) Color(0xFFFF9B93) else Color(0xFFB3261E)
+    Tone.Success -> if (isAppDark()) {
+        Color(BrandPalette.OnSuccessContainerDark)
+    } else {
+        Color(BrandPalette.OnSuccessContainerLight)
+    }
+    Tone.Danger -> if (isAppDark()) {
+        Color(BrandPalette.OnDangerContainerDark)
+    } else {
+        Color(BrandPalette.OnDangerContainerLight)
+    }
 }
 
 @Composable

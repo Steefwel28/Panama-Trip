@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -523,11 +524,11 @@ private fun MapStatusChip(
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
             shape = RoundedCornerShape(CHIP_CORNER),
             color = bgColor,
             contentColor = fgColor,
-            tonalElevation = Dimens.raisedElevation,
+            tonalElevation = 0.dp,
         ) {
             ChipRow(text = text, icon = icon, contentColor = fgColor)
         }
@@ -537,7 +538,7 @@ private fun MapStatusChip(
             shape = RoundedCornerShape(CHIP_CORNER),
             color = bgColor,
             contentColor = fgColor,
-            tonalElevation = Dimens.raisedElevation,
+            tonalElevation = 0.dp,
         ) {
             ChipRow(text = text, icon = icon, contentColor = fgColor)
         }
@@ -554,16 +555,16 @@ private fun MapIconChip(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = Dimens.raisedElevation,
+        tonalElevation = 0.dp,
     ) {
         IconButton(
             onClick = onClick,
-            modifier = Modifier.size(38.dp),
+            modifier = Modifier.size(Dimens.minimumTouchTarget),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

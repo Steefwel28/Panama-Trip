@@ -170,9 +170,7 @@ fun SavedScreen(
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Dimens.sectionGap),
         verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
     ) {
@@ -438,28 +436,41 @@ private fun ViewAllTile(
         },
         shape = RoundedCornerShape(Dimens.cardCorner),
     ) {
+        val titleColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+        val subtitleColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
         Column(
-            modifier = Modifier.height(132.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(132.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Icon(
                 imageVector = PanamaIcons.HeartOutline,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp),
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.saved_view_all),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = titleColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stringResource(R.string.saved_collection_count, postCount),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subtitleColor,
             )
         }
     }
@@ -487,25 +498,29 @@ private fun SavedGridCard(
                         .fillMaxWidth()
                         .aspectRatio(SAVED_THUMB_RATIO),
                 )
-                // Cápsula sólida tonal (sin translucidez) para desguardar
-                // sin salir de la miniatura.
+                // Área táctil garantizada de 48dp con cápsula visual compacta de 32dp.
                 IconButton(
                     onClick = onUnsave,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(Dimens.tightGap)
-                        .size(32.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = CircleShape,
-                        ),
+                        .size(Dimens.minimumTouchTarget),
                 ) {
-                    Icon(
-                        imageVector = PanamaIcons.Bookmark,
-                        contentDescription = stringResource(R.string.action_remove_saved),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = PanamaIcons.Bookmark,
+                            contentDescription = stringResource(R.string.action_remove_saved),
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
             Column(
@@ -555,22 +570,32 @@ private fun CollectionTile(
                     .fillMaxWidth()
                     .height(84.dp),
             )
+            val titleColor = if (collection.selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+            val countColor = if (collection.selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
             Column(modifier = Modifier.padding(Dimens.tightGap)) {
-            Text(
-                text = stringResource(
-                    R.string.saved_collection_title,
-                    collection.symbol,
-                    collection.name,
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                Text(
+                    text = stringResource(
+                        R.string.saved_collection_title,
+                        collection.symbol,
+                        collection.name,
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = stringResource(R.string.saved_collection_count, collection.postCount),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = countColor,
                 )
             }
         }

@@ -63,7 +63,7 @@ fun CollectionPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Column(
             modifier = Modifier
@@ -108,22 +108,32 @@ fun CollectionPickerSheet(
                         modifier = Modifier.padding(Dimens.itemGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val titleColor = if (choice.selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                        val subColor = if (choice.selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                         Text(
                             text = choice.symbol,
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = titleColor,
                         )
                         Spacer(modifier = Modifier.width(Dimens.tightGap))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = choice.name,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = titleColor,
                             )
                             Text(
                                 text = stringResource(R.string.save_sheet_post_count, choice.postCount),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = subColor,
                             )
                         }
                         if (choice.selected) {
@@ -131,7 +141,7 @@ fun CollectionPickerSheet(
                                 imageVector = PanamaIcons.Check,
                                 contentDescription = stringResource(R.string.save_sheet_saved),
                                 modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                     }

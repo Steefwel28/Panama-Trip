@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,12 +33,17 @@ sealed interface SearchUiState {
     /** Sin consulta: pistas de qué se puede buscar. */
     data object Idle : SearchUiState
 
+    /** Consulta en curso mientras carga el índice local. */
+    data object Loading : SearchUiState
+
     data class Results(
         val query: String,
         val results: SearchResults,
     ) : SearchUiState
 
     data object NoMatches : SearchUiState
+
+    data object Error : SearchUiState
 }
 
 /**
@@ -58,8 +64,12 @@ class SearchViewModel(
     val query: StateFlow<String> = _query.asStateFlow()
     private val userLocation = MutableStateFlow<GeoPoint?>(null)
 
-    val state: StateFlow<SearchUiState> = _query
-        .debounce(QUERY_DEBOUNCE_MILLIS)
+    private val retryTick = MutableStateFlow(0)
+
+    val state: StateFlow<SearchUiState> = combine(
+        _query.debounce(QUERY_DEBOUNCE_MILLIS),
+        retryTick,
+    ) { text, _ -> text }
         .flatMapLatest { text ->
             if (text.isBlank()) {
                 flowOf(SearchUiState.Idle)
@@ -79,10 +89,13 @@ class SearchViewModel(
                         origin = origin,
                     )
                     if (results.isEmpty) SearchUiState.NoMatches else SearchUiState.Results(text, results)
+                }.onStart {
+                    emit(SearchUiState.Loading)
+                }.catch {
+                    emit(SearchUiState.Error)
                 }
             }
         }
-        .catch { emit(SearchUiState.Idle) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -96,6 +109,10 @@ class SearchViewModel(
 
     fun updateQuery(text: String) {
         _query.value = text
+    }
+
+    fun retry() {
+        retryTick.value++
     }
 
     companion object {

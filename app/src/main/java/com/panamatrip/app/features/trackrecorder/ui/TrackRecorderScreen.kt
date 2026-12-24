@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -203,8 +204,7 @@ fun TrackRecorderRoute(
     TrackRecorderScreen(
         state = state,
         permissionDenied = permissionDenied,
-        healthConnectReady = healthState.availability == HealthConnectAvailability.AVAILABLE &&
-            healthState.permissionsGranted,
+        healthConnectReady = healthState.canReadTelemetry,
         onBack = onBack,
         onStart = {
             haptics.confirm()
@@ -421,7 +421,7 @@ fun TrackRecorderScreen(
                         .padding(Dimens.tightGap),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = RoundedCornerShape(50),
-                    tonalElevation = Dimens.raisedElevation,
+                    tonalElevation = 0.dp,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -545,7 +545,9 @@ private fun TrackRecorderContent(
     val active = content.active
     val resumable = content.resumable
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = Dimens.cardPadding,
             end = Dimens.cardPadding,
@@ -655,11 +657,10 @@ private fun ResumeTrackCard(
     onKeep: () -> Unit,
     onDiscard: () -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -1115,6 +1116,7 @@ private fun PostRouteSummarySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = Dimens.cardPadding)
                 .padding(bottom = Dimens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),

@@ -27,14 +27,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.ratingLabel
 import com.panamatrip.app.core.designsystem.labels.reportsLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.VehicleAccessSummary
 import com.panamatrip.app.domain.model.VehicleType
@@ -54,11 +59,10 @@ fun VehicleTrafficLightCard(
     summaries: Map<VehicleType, VehicleAccessSummary>,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.innerCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -166,17 +170,20 @@ fun RatingInput(
     rating: Int?,
     onRate: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(RATING_INPUT_GAP),
     ) {
         repeat(MAX_RATING) { index ->
             val starValue = index + 1
-            val selected = rating != null && starValue <= rating
+            val isSelected = rating != null && starValue <= rating
+            val starDescription = stringResource(R.string.rating_star_action, starValue, MAX_RATING)
             val pop = remember { Animatable(initialValue = 1f) }
-            LaunchedEffect(rating) {
-                if (selected) {
+            LaunchedEffect(rating, reducedMotion) {
+                if (isSelected && !reducedMotion) {
                     pop.snapTo(0.4f)
                     delay(index * RATING_STAGGER_MILLIS)
                     pop.animateTo(
@@ -186,19 +193,27 @@ fun RatingInput(
                             stiffness = Spring.StiffnessMedium,
                         ),
                     )
+                } else {
+                    pop.snapTo(1f)
                 }
             }
             IconButton(
                 onClick = { onRate(starValue) },
-                modifier = Modifier.size(RATING_INPUT_TOUCH_TARGET.dp),
+                enabled = enabled,
+                modifier = Modifier
+                    .size(Dimens.minimumTouchTarget)
+                    .semantics {
+                        contentDescription = starDescription
+                        selected = isSelected
+                    },
             ) {
                 Icon(
-                    imageVector = if (selected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    imageVector = if (isSelected) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
-                    tint = if (selected) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
+                    tint = when {
+                        !enabled && isSelected -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+                        isSelected -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.outlineVariant
                     },
                     modifier = Modifier
                         .size(RATING_INPUT_STAR_SIZE)
@@ -213,9 +228,8 @@ fun RatingInput(
 }
 
 private const val MAX_RATING = 5
-private val RATING_INPUT_GAP = 2.dp
+private val RATING_INPUT_GAP = 4.dp
 private val RATING_INPUT_STAR_SIZE = 28.dp
-private const val RATING_INPUT_TOUCH_TARGET = 44
 private const val RATING_STAGGER_MILLIS = 50L
 
 @Composable

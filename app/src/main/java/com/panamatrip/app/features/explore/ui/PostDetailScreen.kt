@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -237,7 +238,11 @@ private fun PostDetailContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
             ) {
-                AuthorBadge(initials = post.authorInitials)
+                AuthorBadge(
+                    initials = post.authorInitials,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = post.authorName,
@@ -336,6 +341,7 @@ private fun PostDetailContent(
                 )
                 RatingInput(
                     rating = content.myRating,
+                    enabled = !readOnly,
                     onRate = { rating ->
                         haptics.segment()
                         onRate(post, rating)
@@ -362,10 +368,11 @@ private fun PostDetailContent(
                 selected = post.isLiked,
                 // Invitado o publicación semilla = solo lectura.
                 enabled = !readOnly,
+                modifier = Modifier.padding(horizontal = Dimens.cardPadding),
             )
         }
 
-        // Comentarios directos, sin textos intermedios.
+        // Comentarios directos en el mismo LazyColumn (sin scroll vertical anidado).
         item(key = "comments-header") {
             Text(
                 text = stringResource(R.string.comments_sheet_title),
@@ -374,12 +381,22 @@ private fun PostDetailContent(
                 modifier = Modifier.padding(horizontal = Dimens.cardPadding),
             )
         }
-        item(key = "comments-list") {
-            Column(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
-                CommentList(
-                    comments = content.comments,
+        if (content.comments.isEmpty()) {
+            item(key = "comments-empty") {
+                Text(
+                    text = stringResource(R.string.comments_sheet_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Dimens.cardPadding, vertical = Dimens.itemGap),
+                )
+            }
+        } else {
+            items(items = content.comments, key = { "detail-comment-${it.id}" }) { comment ->
+                CommentRow(
+                    comment = comment,
                     onToggleLike = onToggleCommentLike.takeIf { !readOnly },
                     likesEnabled = !readOnly,
+                    modifier = Modifier.padding(horizontal = Dimens.cardPadding),
                 )
             }
         }

@@ -960,4 +960,14 @@
     <string name="cubitt_backup_capture_label">Captura Cubitt adjunta (toca para ampliar)</string>
     <string name="cubitt_backup_save">Guardar respaldo</string>
     <string name="cubitt_backup_saved">Respaldo Cubitt guardado sin conexión.</string>
+
+    <string name="state_loading_description">Cargando contenido</string>
+    <string name="rating_star_action">Calificar con %1$d de %2$d estrellas</string>
+    <string name="post_media_photo_description">Fotografía %1$d de %2$d</string>
+    <string name="post_media_photo_error">No se pudo cargar esta foto sin conexión.</string>
+    <string name="post_media_retry">Reintentar</string>
+    <string name="search_clear_action">Limpiar búsqueda</string>
+    <string name="health_status_partial">Permisos parciales (%1$d/%2$d)</string>
+    <string name="health_action_complete_permissions">Completar permisos (%1$d/%2$d)</string>
+    <string name="settings_health_summary_partial">Health Connect parcial (%1$d/%2$d) · deduplicación activa</string>
 </resources>

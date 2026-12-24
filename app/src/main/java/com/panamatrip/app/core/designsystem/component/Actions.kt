@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,31 +50,33 @@ fun PrimaryActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    loading: Boolean = false,
     icon: ImageVector? = null,
 ) {
     val tokens = LocalThemeStyleTokens.current
     val shape = RoundedCornerShape(Dimens.innerCorner)
-    val baseColor = if (enabled) {
+    val effectiveEnabled = enabled && !loading
+    val baseColor = if (effectiveEnabled) {
         MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     }
-    val styledModifier = if (enabled && tokens.activeStyle != null) {
+    val styledModifier = if (effectiveEnabled && tokens.activeStyle != null) {
         modifier
             .fillMaxWidth()
-            .height(Dimens.buttonHeight)
+            .defaultMinSize(minHeight = Dimens.buttonHeight)
             .themeAwareChrome(shape = shape, baseColor = baseColor, elevation = tokens.buttonElevation)
     } else {
         modifier
             .fillMaxWidth()
-            .height(Dimens.buttonHeight)
+            .defaultMinSize(minHeight = Dimens.buttonHeight)
     }
     Button(
         onClick = onClick,
         modifier = styledModifier,
-        enabled = enabled,
+        enabled = effectiveEnabled,
         shape = shape,
-        colors = if (enabled && tokens.activeStyle != null) {
+        colors = if (effectiveEnabled && tokens.activeStyle != null) {
             ButtonDefaults.buttonColors(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -92,10 +95,21 @@ fun PrimaryActionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
         ) {
-            if (icon != null) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else if (icon != null) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(Dimens.iconSize))
             }
-            Text(text = text, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -115,12 +129,12 @@ fun SecondaryActionButton(
     val styledModifier = if (enabled && tokens.activeStyle != null) {
         modifier
             .fillMaxWidth()
-            .height(Dimens.buttonHeight)
+            .defaultMinSize(minHeight = Dimens.buttonHeight)
             .themeAwareChrome(shape = shape, baseColor = baseColor, elevation = tokens.chipElevation)
     } else {
         modifier
             .fillMaxWidth()
-            .height(Dimens.buttonHeight)
+            .defaultMinSize(minHeight = Dimens.buttonHeight)
     }
     FilledTonalButton(
         onClick = onClick,
@@ -149,7 +163,12 @@ fun SecondaryActionButton(
             if (icon != null) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(Dimens.iconSize))
             }
-            Text(text = text, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

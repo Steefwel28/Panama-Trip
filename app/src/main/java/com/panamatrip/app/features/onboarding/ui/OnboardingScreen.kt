@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -259,7 +262,7 @@ private fun LandingActions(
             enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .defaultMinSize(minHeight = 56.dp),
             shape = MaterialTheme.shapes.large,
         ) {
             Text(text = stringResource(R.string.onboarding_register))
@@ -272,7 +275,7 @@ private fun LandingActions(
             enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .defaultMinSize(minHeight = 56.dp),
             shape = MaterialTheme.shapes.large,
         ) {
             Text(text = stringResource(R.string.onboarding_sign_in))
@@ -343,13 +346,6 @@ private fun RegisterForm(
                 imeAction = ImeAction.Done,
             ),
         )
-        state.error?.let { error ->
-            Text(
-                text = stringResource(error.messageRes()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
         Button(
             onClick = {
                 haptics.confirm()
@@ -358,10 +354,18 @@ private fun RegisterForm(
             enabled = !state.isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .defaultMinSize(minHeight = 56.dp),
             shape = MaterialTheme.shapes.large,
             colors = ButtonDefaults.buttonColors(),
         ) {
+            if (state.isSubmitting) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .padding(end = Dimens.tightGap)
+                        .size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
             Text(
                 text = stringResource(
                     if (state.isSubmitting) R.string.onboarding_saving else R.string.onboarding_create_account,
@@ -391,13 +395,6 @@ private fun LoginActions(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        state.error?.let { error ->
-            Text(
-                text = stringResource(error.messageRes()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
         Button(
             onClick = {
                 haptics.confirm()
@@ -406,9 +403,17 @@ private fun LoginActions(
             enabled = !state.isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .defaultMinSize(minHeight = 56.dp),
             shape = MaterialTheme.shapes.large,
         ) {
+            if (state.isSubmitting) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .padding(end = Dimens.tightGap)
+                        .size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
             Text(
                 text = stringResource(
                     if (state.isSubmitting) R.string.onboarding_saving else R.string.onboarding_recover_profile,

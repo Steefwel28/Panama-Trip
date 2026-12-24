@@ -3,6 +3,7 @@ package com.panamatrip.app.core.designsystem.theme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
@@ -42,6 +43,34 @@ private val PlusJakartaFamily = FontFamily(
         googleFont = UiGoogleFont,
         fontProvider = GoogleFontProvider,
         weight = FontWeight.Bold,
+    ),
+    Font(
+        googleFont = UiGoogleFont,
+        fontProvider = GoogleFontProvider,
+        weight = FontWeight.ExtraBold,
+    ),
+    Font(
+        googleFont = UiGoogleFont,
+        fontProvider = GoogleFontProvider,
+        weight = FontWeight.Black,
+    ),
+    Font(
+        googleFont = UiGoogleFont,
+        fontProvider = GoogleFontProvider,
+        weight = FontWeight.Bold,
+        style = FontStyle.Italic,
+    ),
+    Font(
+        googleFont = UiGoogleFont,
+        fontProvider = GoogleFontProvider,
+        weight = FontWeight.ExtraBold,
+        style = FontStyle.Italic,
+    ),
+    Font(
+        googleFont = UiGoogleFont,
+        fontProvider = GoogleFontProvider,
+        weight = FontWeight.Black,
+        style = FontStyle.Italic,
     ),
 )
 
@@ -101,14 +130,35 @@ object MetricType {
     )
 }
 
-/** Tipografía editorial: Plus Jakarta Sans para encabezados y UI general. */
+/** Tipografía editorial completa (los 15 roles): Plus Jakarta Sans para UI y encabezados. */
 val PanamaTripTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = PlusJakartaFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 52.sp,
+        lineHeight = 58.sp,
+        letterSpacing = (-1.0).sp,
+    ),
+    displayMedium = TextStyle(
+        fontFamily = PlusJakartaFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 44.sp,
+        lineHeight = 50.sp,
+        letterSpacing = (-0.9).sp,
+    ),
     displaySmall = TextStyle(
         fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 40.sp,
         lineHeight = 44.sp,
         letterSpacing = (-0.8).sp,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = PlusJakartaFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.5).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = PlusJakartaFamily,
@@ -135,6 +185,13 @@ val PanamaTripTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
+        letterSpacing = 0.1.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = PlusJakartaFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         letterSpacing = 0.1.sp,
     ),
     bodyLarge = TextStyle(

@@ -117,6 +117,7 @@ import com.panamatrip.app.core.designsystem.labels.speedLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.intents.EmergencyIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.core.ui.noticeTextRes
@@ -380,7 +381,7 @@ fun ProfileScreen(
             // suben en un solo flujo, manteniendo el scroll horizontal en
             // colecciones de «Por visitar».
             LazyColumn(
-                modifier = backgroundModifier.navigationBarsPadding(),
+                modifier = backgroundModifier,
                 contentPadding = PaddingValues(bottom = Dimens.sectionGap),
                 verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
             ) {
@@ -690,18 +691,21 @@ private fun ProfileHeader(
                     ),
                 ),
         )
-        IconButton(
-            onClick = onOpenMenu,
+        Surface(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(end = Dimens.tightGap),
+                .padding(top = Dimens.tightGap, end = Dimens.tightGap),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = CircleShape,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Menu,
-                contentDescription = stringResource(R.string.profile_menu),
-                tint = Color.White,
-            )
+            IconButton(onClick = onOpenMenu) {
+                Icon(
+                    imageVector = Icons.Rounded.Menu,
+                    contentDescription = stringResource(R.string.profile_menu),
+                )
+            }
         }
     }
 }
@@ -796,10 +800,9 @@ private fun IdentityBlock(
         if (content.guestMode) {
             // Estado de invitado visible y con salida clara: el mismo editor
             // sirve para crear la cuenta local o gestionarla más tarde.
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ThemeAwareCard(
+                baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(Dimens.cardCorner),
-                tonalElevation = Dimens.tonalElevation,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -912,13 +915,11 @@ private fun CapsuleCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -960,11 +961,10 @@ private fun OdometerCard(
         animationSpec = tween(durationMillis = 900),
         label = "odometer",
     )
-    Surface(
+    ThemeAwareCard(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -1615,13 +1615,11 @@ private fun EcosystemBar(
         MaterialTheme.colorScheme.secondary,
         MaterialTheme.colorScheme.primaryContainer,
     )
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),

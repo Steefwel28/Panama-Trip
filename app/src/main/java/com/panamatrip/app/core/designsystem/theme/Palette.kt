@@ -52,18 +52,30 @@ object BrandPalette {
     const val PaperMuted = 0xFFC0C9C2
     const val OutlineDark = 0xFF8A938C
 
-    // Neutros OLED puro (#000000) de alto contraste
+    // Neutros OLED puro (#000000) de alto contraste con escalón tonal legible sin sombras
     const val OledBlack = 0xFF000000
-    const val OledLow = 0xFF0B0E0C
-    const val OledMid = 0xFF121714
-    const val OledHigh = 0xFF1A201C
-    const val OledHighest = 0xFF232B26
+    const val OledLow = 0xFF121614
+    const val OledMid = 0xFF171C19
+    const val OledHigh = 0xFF1E2420
+    const val OledHighest = 0xFF262D28
     const val OledPaper = 0xFFF2F5F2
 
     // Neutros puros
     const val White = 0xFFFFFFFF
     const val Black = 0xFF000000
     const val SurfaceLowestDark = 0xFF000000
+
+    // Estados semánticos opacos (chips de vía, alertas y trazos de mapa)
+    const val SuccessContainerLight = 0xFFD6E9DB
+    const val OnSuccessContainerLight = 0xFF0F522B
+    const val SuccessContainerDark = 0xFF193C26
+    const val OnSuccessContainerDark = 0xFF9BE6B0
+    const val DangerContainerLight = 0xFFF7DCD9
+    const val OnDangerContainerLight = 0xFF8C1D18
+    const val DangerContainerDark = 0xFF4D1F1C
+    const val OnDangerContainerDark = 0xFFFFB4AB
+    const val TrackStart = 0xFF2E7D32
+    const val TrackEnd = 0xFFC62828
 
     // Error
     const val ErrorLight = 0xFFBA1A1A

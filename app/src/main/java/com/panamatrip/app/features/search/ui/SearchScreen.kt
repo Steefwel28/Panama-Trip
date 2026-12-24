@@ -35,6 +35,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.component.EmptyState
+import com.panamatrip.app.core.designsystem.component.ErrorState
+import com.panamatrip.app.core.designsystem.component.ScreenLoading
 import com.panamatrip.app.core.designsystem.component.TonalImage
 import com.panamatrip.app.core.designsystem.component.TonalTag
 import com.panamatrip.app.core.designsystem.component.Tone
@@ -43,6 +45,7 @@ import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.distanceFromYouLabel
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.VehicleType
@@ -66,6 +69,7 @@ fun SearchRoute(
         state = state,
         query = query,
         onQueryChange = viewModel::updateQuery,
+        onRetry = viewModel::retry,
         onOpenDestination = onOpenDestination,
         onOpenPost = onOpenPost,
         onAuthorClick = viewModel::updateQuery,
@@ -81,6 +85,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     query: String = (state as? SearchUiState.Results)?.query.orEmpty(),
     onOpenPost: (String) -> Unit = {},
+    onRetry: () -> Unit = {},
 ) {
     val haptics = rememberPanamaHaptics()
 
@@ -128,9 +133,19 @@ fun SearchScreen(
                 body = stringResource(R.string.search_idle_body),
                 modifier = Modifier.padding(top = Dimens.sectionGap),
             )
+            SearchUiState.Loading -> ScreenLoading()
+            SearchUiState.Error -> ErrorState(
+                title = stringResource(R.string.error_title),
+                body = stringResource(R.string.error_body),
+                retryLabel = stringResource(R.string.error_retry),
+                onRetry = onRetry,
+                modifier = Modifier.padding(top = Dimens.sectionGap),
+            )
             SearchUiState.NoMatches -> EmptyState(
                 title = stringResource(R.string.search_no_matches_title),
                 body = stringResource(R.string.search_no_matches_body),
+                actionLabel = stringResource(R.string.search_clear_action),
+                onAction = { onQueryChange("") },
                 modifier = Modifier.padding(top = Dimens.sectionGap),
             )
             is SearchUiState.Results -> LazyColumn(
@@ -235,13 +250,11 @@ private fun DestinationHitRow(
     seed: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),
@@ -297,13 +310,11 @@ private fun AuthorHitRow(
     initials: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),
@@ -355,13 +366,11 @@ private fun PostHitRow(
     imageUrl: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ThemeAwareCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Row(
             modifier = Modifier.padding(Dimens.itemGap),

@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -69,7 +70,7 @@ fun CommentsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Column(
             modifier = Modifier
@@ -180,73 +181,86 @@ fun CommentList(
         verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
     ) {
         items(items = comments, key = { it.id }) { comment ->
-            Row(verticalAlignment = Alignment.Top) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = comment.authorName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        comment.terrainStatus?.let { status ->
-                            Spacer(modifier = Modifier.width(Dimens.tightGap))
-                            TonalTag(text = status.displayName(), tone = status.semanticTone())
-                        }
-                    }
-                    if (comment.body.isNotBlank()) {
-                        Text(
-                            text = comment.body,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            CommentRow(
+                comment = comment,
+                onToggleLike = onToggleLike,
+                likesEnabled = likesEnabled,
+            )
+        }
+    }
+}
+
+@Composable
+fun CommentRow(
+    comment: PostComment,
+    modifier: Modifier = Modifier,
+    onToggleLike: ((PostComment) -> Unit)? = null,
+    likesEnabled: Boolean = true,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = comment.authorName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                comment.terrainStatus?.let { status ->
+                    Spacer(modifier = Modifier.width(Dimens.tightGap))
+                    TonalTag(text = status.displayName(), tone = status.semanticTone())
                 }
-                if (onToggleLike != null) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (comment.likedByMe) {
-                                PanamaIcons.Heart
-                            } else {
-                                PanamaIcons.HeartOutline
-                            },
-                            contentDescription = stringResource(R.string.comment_like),
-                            tint = if (comment.likedByMe) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(),
-                                    enabled = likesEnabled,
-                                ) {
-                                    onToggleLike(comment)
-                                }
-                                .padding(6.dp)
-                                .size(20.dp),
-                        )
-                        if (comment.likeCount > 0) {
-                            Text(
-                                text = likesLabel(comment.likeCount),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (comment.likedByMe) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
+            }
+            if (comment.body.isNotBlank()) {
+                Text(
+                    text = comment.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onToggleLike != null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                IconButton(
+                    onClick = { onToggleLike(comment) },
+                    enabled = likesEnabled,
+                    modifier = Modifier.size(Dimens.minimumTouchTarget),
+                ) {
+                    Icon(
+                        imageVector = if (comment.likedByMe) {
+                            PanamaIcons.Heart
+                        } else {
+                            PanamaIcons.HeartOutline
+                        },
+                        contentDescription = stringResource(R.string.comment_like),
+                        tint = if (comment.likedByMe) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (comment.likeCount > 0) {
+                    Text(
+                        text = likesLabel(comment.likeCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (comment.likedByMe) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
                 }
             }
         }

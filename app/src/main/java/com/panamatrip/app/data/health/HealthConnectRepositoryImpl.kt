@@ -24,7 +24,10 @@ class HealthConnectRepositoryImpl(
 ) : HealthConnectRepository {
 
     private val _state = MutableStateFlow(
-        HealthSyncState(availability = dataSource.checkAvailability()),
+        HealthSyncState(
+            availability = dataSource.checkAvailability(),
+            requiredPermissionsCount = dataSource.requiredPermissions.size,
+        ),
     )
     override val state: StateFlow<HealthSyncState> = _state.asStateFlow()
 
@@ -33,14 +36,16 @@ class HealthConnectRepositoryImpl(
     override suspend fun refreshStatus() {
         val availability = dataSource.checkAvailability()
         val granted = if (availability == HealthConnectAvailability.AVAILABLE) {
-            dataSource.hasAllPermissions()
+            dataSource.getGrantedPermissions()
         } else {
-            false
+            emptySet()
         }
         _state.update {
             it.copy(
                 availability = availability,
-                permissionsGranted = granted,
+                permissionsGranted = granted.size == requiredPermissions.size,
+                grantedPermissionsCount = granted.size,
+                requiredPermissionsCount = requiredPermissions.size,
             )
         }
     }
@@ -55,11 +60,11 @@ class HealthConnectRepositoryImpl(
         return try {
             val availability = dataSource.checkAvailability()
             val granted = if (availability == HealthConnectAvailability.AVAILABLE) {
-                dataSource.hasAllPermissions()
+                dataSource.getGrantedPermissions()
             } else {
-                false
+                emptySet()
             }
-            val bundle = if (granted) {
+            val bundle = if (granted.isNotEmpty()) {
                 dataSource.readWindow(start, now)
             } else {
                 HealthConnectWindowBundle()
@@ -76,7 +81,9 @@ class HealthConnectRepositoryImpl(
             _state.update {
                 it.copy(
                     availability = availability,
-                    permissionsGranted = granted,
+                    permissionsGranted = granted.size == requiredPermissions.size,
+                    grantedPermissionsCount = granted.size,
+                    requiredPermissionsCount = requiredPermissions.size,
                     isSyncing = false,
                     summary = summary,
                 )
@@ -100,7 +107,7 @@ class HealthConnectRepositoryImpl(
             steps = track.stepCount,
             distanceMeters = track.distanceMeters,
         )
-        val bundle = if (dataSource.hasAllPermissions()) {
+        val bundle = if (dataSource.hasAnyReadPermission()) {
             dataSource.readWindow(track.startedAtEpochMillis, endMillis)
         } else {
             HealthConnectWindowBundle()

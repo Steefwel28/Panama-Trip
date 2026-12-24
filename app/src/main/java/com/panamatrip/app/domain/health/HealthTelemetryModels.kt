@@ -103,6 +103,17 @@ data class UnifiedHealthSummary(
 data class HealthSyncState(
     val availability: HealthConnectAvailability = HealthConnectAvailability.NOT_SUPPORTED,
     val permissionsGranted: Boolean = false,
+    val grantedPermissionsCount: Int = 0,
+    val requiredPermissionsCount: Int = 5,
     val isSyncing: Boolean = false,
     val summary: UnifiedHealthSummary? = null,
-)
+) {
+    /** Verdadero cuando el usuario concedió parte de los permisos (p. ej. pasos sin calorías). */
+    val hasPartialPermissions: Boolean
+        get() = !permissionsGranted && grantedPermissionsCount > 0
+
+    /** Permite leer las métricas concedidas aunque falte algún permiso opcional. */
+    val canReadTelemetry: Boolean
+        get() = availability == HealthConnectAvailability.AVAILABLE &&
+            (permissionsGranted || grantedPermissionsCount > 0)
+}

@@ -11,12 +11,15 @@ import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.health.HealthConnectRepository
 import com.panamatrip.app.domain.health.HealthSyncState
+import com.panamatrip.app.domain.health.PhoneSensorSnapshot
 import com.panamatrip.app.domain.health.TelemetrySource
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.logistics.FuelType
+import com.panamatrip.app.domain.model.TrackStatus
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.LocalDataWiper
 import com.panamatrip.app.domain.repository.PreferencesRepository
+import com.panamatrip.app.domain.repository.TrackRepository
 import com.panamatrip.app.domain.repository.UpdateCheckOutcome
 import com.panamatrip.app.domain.repository.UpdateRepository
 import com.panamatrip.app.domain.repository.UpdateStatus
@@ -25,9 +28,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 
 /** Valores editables de Configuración que participan en la barra de cambios pendientes. */
 data class SettingsValues(
@@ -100,6 +105,7 @@ class SettingsViewModel(
     private val updateRepository: UpdateRepository,
     private val dataWiper: LocalDataWiper,
     private val healthConnectRepository: HealthConnectRepository? = null,
+    private val trackRepository: TrackRepository? = null,
 ) : ViewModel() {
 
     private val draftOverride = MutableStateFlow<SettingsValues?>(null)
@@ -167,9 +173,38 @@ class SettingsViewModel(
     fun syncHealthConnect() {
         val repo = healthConnectRepository ?: return
         viewModelScope.launch {
-            runCatching { repo.syncRecent() }
+            val phoneFallback = buildRecentPhoneSnapshot()
+            runCatching { repo.syncRecent(windowHours = RECENT_HEALTH_WINDOW_HOURS, phoneFallback = phoneFallback) }
                 .onSuccess { summary -> pendingHealthNotice.value = summary.primarySource }
         }
+    }
+
+    /** Construye el respaldo de sensores locales (GPS + podómetro) de las últimas 24 h para deduplicar contra el reloj. */
+    private suspend fun buildRecentPhoneSnapshot(): PhoneSensorSnapshot? {
+        val tracksRepo = trackRepository ?: return null
+        val now = System.currentTimeMillis()
+        val windowStart = now - TimeUnit.HOURS.toMillis(RECENT_HEALTH_WINDOW_HOURS.toLong())
+        val recentTracks = runCatching { tracksRepo.observeTracks().first() }
+            .getOrDefault(emptyList())
+            .filter {
+                it.status == TrackStatus.COMPLETED &&
+                    (it.finishedAtEpochMillis >= windowStart || it.startedAtEpochMillis >= windowStart)
+            }
+        if (recentTracks.isEmpty()) return null
+        val totalSteps = recentTracks.sumOf { it.stepCount.coerceAtLeast(0) }
+        val totalDistance = recentTracks.sumOf { it.distanceMeters.coerceAtLeast(0) }
+        if (totalSteps == 0 && totalDistance == 0) return null
+        val start = recentTracks.minOf { it.startedAtEpochMillis }
+        val end = recentTracks.maxOf {
+            it.finishedAtEpochMillis.takeIf { f -> f > it.startedAtEpochMillis }
+                ?: (it.startedAtEpochMillis + it.activeDurationMillis)
+        }
+        return PhoneSensorSnapshot(
+            startEpochMillis = start,
+            endEpochMillis = end,
+            steps = totalSteps,
+            distanceMeters = totalDistance,
+        )
     }
 
     fun consumeHealthNotice() {
@@ -280,6 +315,7 @@ class SettingsViewModel(
 
     companion object {
         private const val STOP_TIMEOUT_MILLIS = 5_000L
+        private const val RECENT_HEALTH_WINDOW_HOURS = 24
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -288,6 +324,7 @@ class SettingsViewModel(
                     updateRepository = container.updateRepository,
                     dataWiper = container.localDataWiper,
                     healthConnectRepository = container.healthConnectRepository,
+                    trackRepository = container.trackRepository,
                 )
             }
         }

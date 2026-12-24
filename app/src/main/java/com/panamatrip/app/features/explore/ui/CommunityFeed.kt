@@ -69,6 +69,7 @@ import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.likesLabel
 import com.panamatrip.app.core.designsystem.labels.monthYearLabel
 import com.panamatrip.app.core.designsystem.labels.walkLabel
+import com.panamatrip.app.core.designsystem.theme.BrandPalette
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
@@ -168,7 +169,7 @@ private fun CommunityPostCard(
                     Text(
                         text = post.authorRole,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = Color.White.copy(alpha = 0.90f),
                     )
                 }
                 OverlayTag(text = monthYearLabel(post.visitedMonth, post.visitedYear))
@@ -374,35 +375,38 @@ fun PostMediaCarousel(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
+                    // En el feed nunca montamos un ExoPlayer por tarjeta para evitar
+                    // saturar los decoders de hardware al hacer scroll; la reproducción
+                    // real con Media3 abre al tocar o en el detalle.
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black),
+                            .background(Color.Black)
+                            .clickable {
+                                if (onMediaClick != null) {
+                                    onMediaClick(page)
+                                } else {
+                                    onVideoOpen(item.uri)
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
-                        ExoVideoPlayer(
-                            uri = item.uri,
-                            isActivePage = false,
-                            autoPlay = false,
-                            showController = false,
+                        TonalImage(
+                            imageUrl = post.imageUrl.takeIf { it.isNotBlank() && it != item.uri },
+                            contentDescription = stringResource(R.string.video_play),
+                            seed = "$seed-video-$page",
                             modifier = Modifier.fillMaxSize(),
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clickable {
-                                    if (onMediaClick != null) {
-                                        onMediaClick(page)
-                                    } else {
-                                        onVideoOpen(item.uri)
-                                    }
-                                },
+                                .background(Color.Black.copy(alpha = 0.36f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .background(Color.Black.copy(alpha = 0.52f), CircleShape),
+                                    .background(Color.Black.copy(alpha = 0.64f), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -482,7 +486,7 @@ private fun PostMediaHero(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0f to Color.Black.copy(alpha = 0.45f),
+                            0f to Color.Black.copy(alpha = 0.64f),
                             0.45f to Color.Transparent,
                             1f to Color.Black.copy(alpha = 0.88f),
                         ),
@@ -499,17 +503,21 @@ private fun PostMediaHero(
 }
 
 @Composable
-fun AuthorBadge(initials: String) {
+fun AuthorBadge(
+    initials: String,
+    containerColor: Color = Color.Black.copy(alpha = 0.56f),
+    contentColor: Color = Color.White,
+) {
     Box(
         modifier = Modifier
             .size(36.dp)
-            .background(Color.White.copy(alpha = 0.22f), CircleShape),
+            .background(containerColor, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = initials,
             style = MaterialTheme.typography.labelMedium,
-            color = Color.White,
+            color = contentColor,
         )
     }
 }
@@ -548,7 +556,7 @@ private fun FeedRouteTraceCard(
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
     val routeColor = MaterialTheme.colorScheme.primary
-    val startColor = Color(0xFF2E7D32)
+    val startColor = Color(BrandPalette.TrackStart)
     val endColor = MaterialTheme.colorScheme.tertiary
 
     ThemeAwareCard(

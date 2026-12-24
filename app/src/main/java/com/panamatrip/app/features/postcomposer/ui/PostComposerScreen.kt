@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -289,7 +290,8 @@ private fun ComposerContent(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
         contentPadding = PaddingValues(
             start = Dimens.cardPadding,
             end = Dimens.cardPadding,
@@ -794,16 +796,21 @@ private fun MediaThumbnail(
             enabled = enabled,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(32.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                .size(Dimens.minimumTouchTarget),
         ) {
-            Icon(
-                imageVector = PanamaIcons.Close,
-                contentDescription = stringResource(R.string.composer_media_remove),
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = PanamaIcons.Close,
+                    contentDescription = stringResource(R.string.composer_media_remove),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
         if (item.type == PostMediaType.VIDEO) {
             TonalTag(

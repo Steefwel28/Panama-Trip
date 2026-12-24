@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -59,6 +60,7 @@ import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.usdLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.intents.EmergencyIntents
 import com.panamatrip.app.core.intents.WhatsAppIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
@@ -69,7 +71,10 @@ import com.panamatrip.app.domain.profile.EmergencyProfile
 import kotlinx.coroutines.launch
 
 @Composable
-fun GuidesRoute(container: AppContainer) {
+fun GuidesRoute(
+    container: AppContainer,
+    onBack: (() -> Unit)? = null,
+) {
     val viewModel: GuidesViewModel = viewModel(factory = GuidesViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -80,6 +85,7 @@ fun GuidesRoute(container: AppContainer) {
 
     GuidesScreen(
         state = state,
+        onBack = onBack,
         onSelectDestination = viewModel::selectDestination,
         onRetry = viewModel::retry,
         onOpenEmergency = { showEmergencyCard = true },
@@ -121,11 +127,13 @@ fun GuidesScreen(
     onOpenEmergency: () -> Unit,
     onWhatsApp: (LocalGuide) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             GuidesHeader(
                 modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                onBack = onBack,
                 onOpenEmergency = onOpenEmergency,
             )
 
@@ -158,6 +166,7 @@ fun GuidesScreen(
 private fun GuidesHeader(
     onOpenEmergency: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -165,6 +174,16 @@ private fun GuidesHeader(
             .padding(horizontal = Dimens.cardPadding, vertical = Dimens.itemGap),
         verticalAlignment = Alignment.Top,
     ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = PanamaIcons.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    modifier = Modifier.size(Dimens.iconSize),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -265,7 +284,9 @@ private fun GuidesContent(
         Spacer(modifier = Modifier.height(Dimens.itemGap))
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(
                 start = Dimens.cardPadding,
                 end = Dimens.cardPadding,
@@ -288,11 +309,10 @@ private fun GuideCard(
     guide: LocalGuide,
     onWhatsApp: () -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),

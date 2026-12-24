@@ -51,7 +51,63 @@ class PaletteContrastTest {
     fun `oled scheme keeps high contrast on pure black`() {
         assertContrast(BrandPalette.OledPaper, BrandPalette.OledBlack, "onSurface / OLED black")
         assertContrast(BrandPalette.OledPaper, BrandPalette.OledLow, "onSurface / OLED low")
+        assertContrast(BrandPalette.OledPaper, BrandPalette.OledHigh, "onSurface / OLED high")
         assertContrast(BrandPalette.PaperMuted, BrandPalette.OledBlack, "onSurfaceVariant / OLED black")
+        assertContrast(BrandPalette.PaperMuted, BrandPalette.OledLow, "onSurfaceVariant / OLED low")
+    }
+
+    @Test
+    fun `semantic success and danger tags keep WCAG AA contrast`() {
+        assertContrast(BrandPalette.OnSuccessContainerLight, BrandPalette.SuccessContainerLight, "Success claro")
+        assertContrast(BrandPalette.OnDangerContainerLight, BrandPalette.DangerContainerLight, "Danger claro")
+        assertContrast(BrandPalette.OnSuccessContainerDark, BrandPalette.SuccessContainerDark, "Success oscuro")
+        assertContrast(BrandPalette.OnDangerContainerDark, BrandPalette.DangerContainerDark, "Danger oscuro")
+    }
+
+    @Test
+    fun `primary button keeps WCAG AA across light and dark Neo and Skeuo gradients`() {
+        val lightPrimaryLum = relativeLuminance(BrandPalette.Jungle).toFloat()
+        val neoLightTop = lerpArgb(
+            BrandPalette.Jungle,
+            BrandPalette.White,
+            ThemeChromeMath.neoHighlightFactor(isDark = false, baseLuminance = lightPrimaryLum),
+        )
+        val neoLightLow = lerpArgb(
+            BrandPalette.Jungle,
+            BrandPalette.Black,
+            ThemeChromeMath.neoLowFactor(isDark = false, baseLuminance = lightPrimaryLum),
+        )
+        val skeuoLightTop = lerpArgb(
+            BrandPalette.Jungle,
+            BrandPalette.White,
+            ThemeChromeMath.skeuoCrownFactor(isDark = false, baseLuminance = lightPrimaryLum),
+        )
+        val skeuoLightBottom = lerpArgb(
+            BrandPalette.Jungle,
+            BrandPalette.Black,
+            ThemeChromeMath.skeuoBevelFactor(isDark = false, baseLuminance = lightPrimaryLum),
+        )
+        assertContrast(BrandPalette.White, neoLightTop, "PrimaryActionButton Claro Neo top")
+        assertContrast(BrandPalette.White, neoLightLow, "PrimaryActionButton Claro Neo bottom")
+        assertContrast(BrandPalette.White, skeuoLightTop, "PrimaryActionButton Claro Skeuo top")
+        assertContrast(BrandPalette.White, skeuoLightBottom, "PrimaryActionButton Claro Skeuo bottom")
+
+        val darkPrimaryLum = relativeLuminance(BrandPalette.JungleLight).toFloat()
+        val skeuoDarkBottom = lerpArgb(
+            BrandPalette.JungleLight,
+            BrandPalette.Black,
+            ThemeChromeMath.skeuoBevelFactor(isDark = true, baseLuminance = darkPrimaryLum),
+        )
+        assertContrast(BrandPalette.JungleDeep, skeuoDarkBottom, "PrimaryActionButton Oscuro Skeuo bottom")
+    }
+
+    private fun lerpArgb(start: Long, end: Long, fraction: Float): Long {
+        fun mix(shift: Int): Long {
+            val s = ((start shr shift) and CHANNEL_MASK).toFloat()
+            val e = ((end shr shift) and CHANNEL_MASK).toFloat()
+            return (s + (e - s) * fraction).toLong().coerceIn(0L, 255L)
+        }
+        return (0xFFL shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
     }
 
     private fun assertContrast(

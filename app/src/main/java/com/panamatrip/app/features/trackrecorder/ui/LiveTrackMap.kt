@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,6 +68,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
+import com.panamatrip.app.core.designsystem.theme.BrandPalette
 import com.panamatrip.app.core.designsystem.theme.Dimens
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.ui.BindMapViewLifecycle
@@ -402,6 +404,7 @@ private fun MapControlPill(
 ) {
     Surface(
         onClick = onClick,
+        modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
         color = if (active) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -413,10 +416,10 @@ private fun MapControlPill(
             MaterialTheme.colorScheme.onSurface
         },
         shape = RoundedCornerShape(50),
-        tonalElevation = Dimens.raisedElevation,
+        tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -444,14 +447,14 @@ private fun MapControlIconButton(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = CircleShape,
-        tonalElevation = Dimens.raisedElevation,
-        modifier = Modifier.size(36.dp),
+        tonalElevation = 0.dp,
+        modifier = Modifier.size(Dimens.minimumTouchTarget),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -824,5 +827,5 @@ private const val DIRECTION_TRIANGLE_SIZE = 9f
 private const val DIRECTION_STEP_POINTS = 14
 private const val TRIANGLE_BASE_ANGLE = 90f
 
-private val TRACK_START_COLOR = Color(0xFF2E7D32)
-private val TRACK_END_COLOR = Color(0xFFC62828)
+private val TRACK_START_COLOR = Color(BrandPalette.TrackStart)
+private val TRACK_END_COLOR = Color(BrandPalette.TrackEnd)

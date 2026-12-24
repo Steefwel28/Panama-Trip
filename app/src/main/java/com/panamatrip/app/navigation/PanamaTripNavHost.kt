@@ -18,10 +18,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -32,6 +36,8 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -48,7 +54,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -67,6 +75,7 @@ import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.durationLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
@@ -165,16 +174,25 @@ fun PanamaTripApp(container: AppContainer) {
     val recorderSession by container.trackRecorderController.session.collectAsStateWithLifecycle()
     val activeRecording = recorderSession as? RecorderSession.Active
     val isInRecorder = currentRoute?.startsWith(Routes.TRACK_RECORDER_BASE) == true
+    val reducedMotion = LocalReducedMotion.current
+    val useNavigationRail = LocalConfiguration.current.screenWidthDp >= EXPANDED_NAV_WIDTH_DP
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Desenfoque nativo solo sobre el contenido subyacente (API 31+);
         // en API 26–30 el blur es no-op y el scrim del modal hace el trabajo.
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (updateGateVisible) Modifier.blur(BACKGROUND_BLUR) else Modifier),
         ) {
+            if (isTopLevel && useNavigationRail) {
+                PanamaNavigationRail(
+                    currentRoute = currentRoute,
+                    onNavigate = { route -> navController.navigateToTab(route) },
+                )
+            }
             Scaffold(
+                modifier = Modifier.weight(1f),
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -191,10 +209,16 @@ fun PanamaTripApp(container: AppContainer) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = Dimens.cardPadding, vertical = 6.dp)
-                                    .then(if (!isTopLevel) Modifier.navigationBarsPadding() else Modifier),
+                                    .then(
+                                        if (!isTopLevel || useNavigationRail) {
+                                            Modifier.navigationBarsPadding()
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             )
                         }
-                        if (isTopLevel) {
+                        if (isTopLevel && !useNavigationRail) {
                             PanamaBottomBar(
                                 currentRoute = currentRoute,
                                 onNavigate = { route -> navController.navigateToTab(route) },
@@ -209,18 +233,38 @@ fun PanamaTripApp(container: AppContainer) {
                         startDestination = Routes.EXPLORE,
                         modifier = Modifier.padding(innerPadding),
                         enterTransition = {
-                            slideInHorizontally(
-                                animationSpec = PanamaMotion.spatial<IntOffset>(),
-                                initialOffsetX = { it / 10 },
-                            ) + fadeIn(animationSpec = tween(FADE_MILLIS))
+                            if (reducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                slideInHorizontally(
+                                    animationSpec = PanamaMotion.spatial<IntOffset>(),
+                                    initialOffsetX = { it / 10 },
+                                ) + fadeIn(animationSpec = tween(FADE_MILLIS))
+                            }
                         },
-                        exitTransition = { fadeOut(animationSpec = tween(FADE_EXIT_MILLIS)) },
-                        popEnterTransition = { fadeIn(animationSpec = tween(FADE_MILLIS)) },
+                        exitTransition = {
+                            if (reducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                fadeOut(animationSpec = tween(FADE_EXIT_MILLIS))
+                            }
+                        },
+                        popEnterTransition = {
+                            if (reducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                fadeIn(animationSpec = tween(FADE_MILLIS))
+                            }
+                        },
                         popExitTransition = {
-                            slideOutHorizontally(
-                                animationSpec = PanamaMotion.spatial<IntOffset>(),
-                                targetOffsetX = { it / 10 },
-                            ) + fadeOut(animationSpec = tween(FADE_EXIT_MILLIS))
+                            if (reducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                slideOutHorizontally(
+                                    animationSpec = PanamaMotion.spatial<IntOffset>(),
+                                    targetOffsetX = { it / 10 },
+                                ) + fadeOut(animationSpec = tween(FADE_EXIT_MILLIS))
+                            }
                         },
                     ) {
                         composable(
@@ -281,10 +325,6 @@ fun PanamaTripApp(container: AppContainer) {
                         }
                         composable(
                             route = Routes.ROUTE,
-                            enterTransition = { TabEnter },
-                            exitTransition = { TabExit },
-                            popEnterTransition = { TabEnter },
-                            popExitTransition = { TabExit },
                             arguments = listOf(
                                 navArgument(Routes.ARG_DESTINATION_ID) {
                                     type = NavType.StringType
@@ -295,6 +335,11 @@ fun PanamaTripApp(container: AppContainer) {
                         ) {
                             RoutePlanRoute(
                                 container = container,
+                                onBack = {
+                                    if (!navController.popBackStack()) {
+                                        navController.navigateToTab(Routes.EXPLORE)
+                                    }
+                                },
                                 onExplore = { navController.navigateToTab(Routes.EXPLORE) },
                                 onOpenRecorder = { destinationId ->
                                     navController.navigate(Routes.trackRecorder(destinationId))
@@ -315,7 +360,10 @@ fun PanamaTripApp(container: AppContainer) {
                             )
                         }
                         composable(Routes.GUIDES) {
-                            GuidesRoute(container = container)
+                            GuidesRoute(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                            )
                         }
                         composable(Routes.DIRECTORY) {
                             DirectoryRoute(
@@ -449,7 +497,46 @@ private fun ActiveRecordingBanner(
             Text(
                 text = stringResource(R.string.recorder_banner_return),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+/** Riel lateral adaptativo (tablets / horizontal >= 600dp) con los mismos 4 destinos. */
+@Composable
+private fun PanamaNavigationRail(
+    currentRoute: String?,
+    onNavigate: (String) -> Unit,
+) {
+    val haptics = rememberPanamaHaptics()
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        bottomTabs.forEach { tab ->
+            val selected = currentRoute == tab.route
+            val label = stringResource(tab.labelRes)
+            NavigationRailItem(
+                selected = selected,
+                onClick = {
+                    haptics.segment()
+                    onNavigate(tab.route)
+                },
+                icon = {
+                    Icon(imageVector = tab.icon, contentDescription = null)
+                },
+                label = {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
         }
     }
@@ -466,13 +553,16 @@ private fun PanamaBottomBar(
     onNavigate: (String) -> Unit,
 ) {
     val haptics = rememberPanamaHaptics()
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = Dimens.tightGap, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             bottomTabs.forEach { tab ->
                 val selected = currentRoute == tab.route
@@ -484,6 +574,7 @@ private fun PanamaBottomBar(
                         haptics.segment()
                         onNavigate(tab.route)
                     },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -496,14 +587,16 @@ private fun BottomPillItem(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalReducedMotion.current
     val pillColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
             Color.Transparent
         },
-        animationSpec = PanamaMotion.spatial(),
+        animationSpec = PanamaMotion.spatial(reducedMotion),
         label = "bottomPillColor",
     )
     val iconTint by animateColorAsState(
@@ -512,21 +605,27 @@ private fun BottomPillItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = PanamaMotion.spatial(),
+        animationSpec = PanamaMotion.spatial(reducedMotion),
         label = "bottomPillIconTint",
     )
     val pillScale by animateFloatAsState(
         targetValue = if (selected) 1f else 0.92f,
-        animationSpec = PanamaMotion.bouncy(),
+        animationSpec = PanamaMotion.bouncy(reducedMotion),
         label = "bottomPillScale",
     )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .defaultMinSize(minWidth = Dimens.minimumTouchTarget, minHeight = Dimens.minimumTouchTarget)
             .clip(RoundedCornerShape(Dimens.cardCorner))
-            .clickable(onClick = onClick)
-            .padding(horizontal = Dimens.itemGap),
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
         Box(
             modifier = Modifier
@@ -611,3 +710,4 @@ private const val TAB_SCALE = 0.96f
 
 /** Desenfoque del contenedor de fondo tras el modal: única excepción permitida. */
 private val BACKGROUND_BLUR = 16.dp
+private const val EXPANDED_NAV_WIDTH_DP = 600

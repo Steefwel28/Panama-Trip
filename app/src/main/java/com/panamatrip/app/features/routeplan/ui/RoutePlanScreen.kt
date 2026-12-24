@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -66,6 +68,7 @@ fun RoutePlanRoute(
     container: AppContainer,
     onExplore: () -> Unit,
     onOpenRecorder: (String?) -> Unit,
+    onBack: () -> Unit = onExplore,
 ) {
     val viewModel: RoutePlanViewModel = viewModel(factory = RoutePlanViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -122,6 +125,7 @@ fun RoutePlanRoute(
 
     RoutePlanScreen(
         state = state,
+        onBack = onBack,
         onRetry = viewModel::retry,
         onExplore = viewModel::clearRoute,
         onWaze = { destination ->
@@ -161,11 +165,13 @@ fun RoutePlanScreen(
     onPickerRadiusChange: (Int?) -> Unit,
     onSelectPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             RouteHeader(
                 canChangeDestination = state is RoutePlanUiState.Content,
+                onBack = onBack,
                 onChangeDestination = onExplore,
                 modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
             )
@@ -209,6 +215,7 @@ fun RoutePlanScreen(
 @Composable
 private fun RouteHeader(
     canChangeDestination: Boolean,
+    onBack: (() -> Unit)?,
     onChangeDestination: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -219,11 +226,12 @@ private fun RouteHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
     ) {
-        if (canChangeDestination) {
-            IconButton(onClick = onChangeDestination) {
+        val backAction = onBack ?: onChangeDestination.takeIf { canChangeDestination }
+        if (backAction != null) {
+            IconButton(onClick = backAction) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.route_change_destination),
+                    contentDescription = stringResource(R.string.action_back),
                 )
             }
         }
@@ -275,7 +283,10 @@ private fun RoutePlanContent(
 ) {
     val destination = content.destination
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .imePadding(),
         contentPadding = PaddingValues(
             start = Dimens.cardPadding,
             end = Dimens.cardPadding,

@@ -84,6 +84,7 @@ import com.panamatrip.app.core.designsystem.labels.durationLabel
 import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.ratingOverlayLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.intents.MapIntents
 import com.panamatrip.app.core.intents.WhatsAppIntents
@@ -409,6 +410,7 @@ private fun DetailContent(
 ) {
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val reducedMotion = LocalReducedMotion.current
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -418,7 +420,7 @@ private fun DetailContent(
             item(key = "hero") {
                 Box(
                     modifier = Modifier.graphicsLayer {
-                        translationY = if (listState.firstVisibleItemIndex == 0) {
+                        translationY = if (!reducedMotion && listState.firstVisibleItemIndex == 0) {
                             listState.firstVisibleItemScrollOffset * PARALLAX_FACTOR
                         } else {
                             0f
@@ -611,7 +613,7 @@ private fun DetailContent(
 
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = Dimens.raisedElevation,
+            tonalElevation = 0.dp,
         ) {
             Box(
                 modifier = Modifier
@@ -637,11 +639,10 @@ private fun DestinationGuideCard(
     guide: LocalGuide,
     onWhatsApp: () -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -829,15 +830,14 @@ private fun CoordinateCard(
     accent: Boolean,
     content: @Composable () -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = if (accent) {
+        baseColor = if (accent) {
             MaterialTheme.colorScheme.surfaceContainerHigh
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
         shape = RoundedCornerShape(Dimens.innerCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -890,11 +890,10 @@ private fun MapButton(
 
 @Composable
 private fun ReviewCard(review: DestinationReview) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.innerCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -933,11 +932,10 @@ private fun ReviewCard(review: DestinationReview) {
 @Composable
 private fun CarrierSignalCard(signal: Map<Carrier, SignalLevel>) {
     if (signal.isEmpty()) return
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -1323,11 +1321,10 @@ private fun BentoCell(
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     corner: Dp = Dimens.innerCorner,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = modifier,
-        color = color,
+        baseColor = color,
         shape = RoundedCornerShape(corner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -1357,11 +1354,10 @@ private fun BentoCell(
 /** Semáforo vehicular compacto: chip por vehículo con punto de estado. */
 @Composable
 private fun VehicleAccessCell(destination: Destination) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),

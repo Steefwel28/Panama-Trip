@@ -217,7 +217,7 @@ internal fun ParkingMapPanel(destination: Destination) {
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(Dimens.tightGap)
-                .size(40.dp),
+                .size(Dimens.minimumTouchTarget),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Layers,
@@ -230,7 +230,7 @@ internal fun ParkingMapPanel(destination: Destination) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             shape = RoundedCornerShape(Dimens.innerCorner),
-            tonalElevation = Dimens.raisedElevation,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(Dimens.tightGap),
@@ -263,7 +263,7 @@ private fun ParkingMapFallback(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = RoundedCornerShape(Dimens.innerCorner),
-                tonalElevation = Dimens.raisedElevation,
+                tonalElevation = 0.dp,
             ) {
                 Icon(
                     imageVector = PanamaIcons.Pin,
@@ -445,11 +445,10 @@ internal fun OriginSelector(
     onSelectOrigin: (OriginMode) -> Unit,
 ) {
     val haptics = rememberPanamaHaptics()
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -507,11 +506,10 @@ internal fun OriginSelector(
 @Composable
 internal fun RouteDetailsCard(content: RoutePlanUiState.Content) {
     val destination = content.destination
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.cardPadding),
@@ -549,11 +547,10 @@ internal fun LogisticsControls(
     onSelectScheduleMode: (ScheduleTimeMode) -> Unit,
     onSelectScheduleTime: (Int, Int) -> Unit,
 ) {
-    Surface(
+    ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(Dimens.cardCorner),
-        tonalElevation = Dimens.tonalElevation,
     ) {
         val haptics = rememberPanamaHaptics()
         Column(
@@ -1085,6 +1082,7 @@ private fun FuelStat(
         Text(
             text = value,
             style = if (numeric) MetricType.Medium else MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
     }
 }

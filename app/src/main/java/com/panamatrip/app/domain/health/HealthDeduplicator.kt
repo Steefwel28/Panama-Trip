@@ -24,6 +24,12 @@ object HealthDeduplicator {
         val overlapsAvoided: Int,
         val usedWearable: Boolean,
         val usedHealthConnect: Boolean,
+        val acceptedRecords: List<HealthIntervalRecord> = emptyList(),
+    )
+
+    data class DeduplicatedSessions(
+        val sessions: List<HealthSessionSample>,
+        val overlapsAvoided: Int,
     )
 
     /**
@@ -43,21 +49,49 @@ object HealthDeduplicator {
         val dedupSteps = deduplicateMetric(stepRecords)
         val dedupDistance = deduplicateMetric(distanceRecords)
         val dedupCalories = deduplicateMetric(calorieRecords)
+        val dedupSessions = deduplicateSessions(sessions)
 
         var overlapsAvoided = dedupSteps.overlapsAvoided +
             dedupDistance.overlapsAvoided +
-            dedupCalories.overlapsAvoided
+            dedupCalories.overlapsAvoided +
+            dedupSessions.overlapsAvoided
 
         val hcCoversPhoneSteps = phoneFallback != null &&
             phoneFallback.steps > 0 &&
-            stepRecords.any { overlapsWindow(it.startEpochMillis, it.endEpochMillis, phoneFallback.startEpochMillis, phoneFallback.endEpochMillis) }
+            dedupSteps.acceptedRecords.any {
+                overlapsWindow(
+                    it.startEpochMillis,
+                    it.endEpochMillis,
+                    phoneFallback.startEpochMillis,
+                    phoneFallback.endEpochMillis,
+                )
+            }
 
         val hcCoversPhoneDistance = phoneFallback != null &&
             phoneFallback.distanceMeters > 0 &&
-            distanceRecords.any { overlapsWindow(it.startEpochMillis, it.endEpochMillis, phoneFallback.startEpochMillis, phoneFallback.endEpochMillis) }
+            dedupDistance.acceptedRecords.any {
+                overlapsWindow(
+                    it.startEpochMillis,
+                    it.endEpochMillis,
+                    phoneFallback.startEpochMillis,
+                    phoneFallback.endEpochMillis,
+                )
+            }
+
+        val hcCoversPhoneCalories = phoneFallback != null &&
+            (phoneFallback.caloriesKcal ?: 0) > 0 &&
+            dedupCalories.acceptedRecords.any {
+                overlapsWindow(
+                    it.startEpochMillis,
+                    it.endEpochMillis,
+                    phoneFallback.startEpochMillis,
+                    phoneFallback.endEpochMillis,
+                )
+            }
 
         if (hcCoversPhoneSteps) overlapsAvoided++
         if (hcCoversPhoneDistance) overlapsAvoided++
+        if (hcCoversPhoneCalories) overlapsAvoided++
 
         val hcStepsInt = dedupSteps.total.roundToInt().coerceAtLeast(0)
         val hcDistanceInt = dedupDistance.total.roundToInt().coerceAtLeast(0)
@@ -83,9 +117,14 @@ object HealthDeduplicator {
             else -> phoneFallback?.distanceMeters?.coerceAtLeast(0) ?: 0
         }
 
-        val mergedCalories = manualCubitt?.caloriesKcal?.takeIf { it > 0 }
-            ?: hcCaloriesInt
-            ?: phoneFallback?.caloriesKcal?.takeIf { it > 0 }
+        val mergedCalories = when {
+            manualCubitt?.caloriesKcal != null && manualCubitt.caloriesKcal > 0 -> manualCubitt.caloriesKcal
+            hcCaloriesInt != null && hcCoversPhoneCalories -> hcCaloriesInt
+            hcCaloriesInt != null && (phoneFallback?.caloriesKcal ?: 0) > 0 ->
+                hcCaloriesInt + (phoneFallback?.caloriesKcal ?: 0)
+            hcCaloriesInt != null -> hcCaloriesInt
+            else -> phoneFallback?.caloriesKcal?.takeIf { it > 0 }
+        }
 
         val avgHr = manualCubitt?.avgHeartRateBpm?.takeIf { it > 0 } ?: heartRate?.averageBpm
         val minHr = manualCubitt?.minHeartRateBpm?.takeIf { it > 0 } ?: heartRate?.minBpm
@@ -95,13 +134,13 @@ object HealthDeduplicator {
             dedupDistance.usedWearable ||
             dedupCalories.usedWearable ||
             (heartRate?.isWearable == true) ||
-            sessions.any { it.isWearable }
+            dedupSessions.sessions.any { it.isWearable }
 
         val anyHealthConnect = dedupSteps.usedHealthConnect ||
             dedupDistance.usedHealthConnect ||
             dedupCalories.usedHealthConnect ||
             heartRate != null ||
-            sessions.isNotEmpty()
+            dedupSessions.sessions.isNotEmpty()
 
         val primarySource = when {
             manualCubitt?.hasAnyData == true -> TelemetrySource.CUBITT_MANUAL
@@ -117,7 +156,7 @@ object HealthDeduplicator {
             avgHeartRateBpm = avgHr,
             minHeartRateBpm = minHr,
             maxHeartRateBpm = maxHr,
-            sessions = sessions.sortedByDescending { it.startEpochMillis },
+            sessions = dedupSessions.sessions,
             primarySource = primarySource,
             deduplicatedOverlapCount = overlapsAvoided,
             syncedAtEpochMillis = syncedAtEpochMillis,
@@ -179,6 +218,43 @@ object HealthDeduplicator {
             overlapsAvoided = overlapsAvoided,
             usedWearable = accepted.any { it.isWearable },
             usedHealthConnect = accepted.isNotEmpty(),
+            acceptedRecords = accepted,
+        )
+    }
+
+    /**
+     * Deduplica sesiones de ejercicio solapadas entre apps del teléfono y reloj
+     * (p. ej. Pixel Watch + Google Fit): conserva siempre la del reloj.
+     */
+    fun deduplicateSessions(sessions: List<HealthSessionSample>): DeduplicatedSessions {
+        if (sessions.isEmpty()) return DeduplicatedSessions(emptyList(), 0)
+        val prioritized = sessions
+            .filter { it.endEpochMillis >= it.startEpochMillis }
+            .sortedWith(
+                compareByDescending<HealthSessionSample> { it.isWearable }
+                    .thenBy { it.startEpochMillis }
+                    .thenByDescending { it.endEpochMillis - it.startEpochMillis },
+            )
+        val accepted = mutableListOf<HealthSessionSample>()
+        var overlaps = 0
+        for (candidate in prioritized) {
+            val duplicatesExisting = accepted.any { kept ->
+                overlapsWindow(
+                    kept.startEpochMillis,
+                    kept.endEpochMillis,
+                    candidate.startEpochMillis,
+                    candidate.endEpochMillis,
+                )
+            }
+            if (duplicatesExisting) {
+                overlaps++
+            } else {
+                accepted += candidate
+            }
+        }
+        return DeduplicatedSessions(
+            sessions = accepted.sortedByDescending { it.startEpochMillis },
+            overlapsAvoided = overlaps,
         )
     }
 
@@ -195,9 +271,12 @@ object HealthDeduplicator {
             )
         if (!hasManual && !hasHealth) return null
 
+        // Prioridad sin doble conteo: respaldo manual > reloj/HC > GPS del teléfono.
         val distance = manualCubitt?.distanceMeters?.takeIf { it > 0 }
+            ?: summary?.takeIf { it.primarySource == TelemetrySource.HEALTH_CONNECT_WATCH }
+                ?.distanceMeters?.takeIf { it > 0 }
             ?: track.distanceMeters.takeIf { it > 0 }
-            ?: summary?.distanceMeters
+            ?: summary?.distanceMeters?.takeIf { it > 0 }
             ?: 0
         val steps = manualCubitt?.steps?.takeIf { it > 0 }
             ?: summary?.steps?.takeIf { it > 0 }

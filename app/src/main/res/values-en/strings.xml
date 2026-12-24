@@ -890,4 +890,14 @@
     <string name="cubitt_backup_capture_label">Attached Cubitt capture (tap to zoom)</string>
     <string name="cubitt_backup_save">Save backup</string>
     <string name="cubitt_backup_saved">Cubitt backup saved offline.</string>
+
+    <string name="state_loading_description">Loading content</string>
+    <string name="rating_star_action">Rate %1$d of %2$d stars</string>
+    <string name="post_media_photo_description">Photo %1$d of %2$d</string>
+    <string name="post_media_photo_error">Could not load this photo offline.</string>
+    <string name="post_media_retry">Retry</string>
+    <string name="search_clear_action">Clear search</string>
+    <string name="health_status_partial">Partial permissions (%1$d/%2$d)</string>
+    <string name="health_action_complete_permissions">Complete permissions (%1$d/%2$d)</string>
+    <string name="settings_health_summary_partial">Health Connect partial (%1$d/%2$d) · deduplication active</string>
 </resources>

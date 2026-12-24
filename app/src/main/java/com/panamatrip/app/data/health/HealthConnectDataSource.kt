@@ -61,14 +61,20 @@ class HealthConnectDataSource(
         }
     }
 
-    suspend fun hasAllPermissions(): Boolean = withContext(ioDispatcher) {
-        if (checkAvailability() != HealthConnectAvailability.AVAILABLE) return@withContext false
+    suspend fun getGrantedPermissions(): Set<String> = withContext(ioDispatcher) {
+        if (checkAvailability() != HealthConnectAvailability.AVAILABLE) return@withContext emptySet()
         runCatching {
             val client = HealthConnectClient.getOrCreate(appContext)
-            val granted = client.permissionController.getGrantedPermissions()
-            requiredPermissions.all { it in granted }
-        }.getOrDefault(false)
+            client.permissionController.getGrantedPermissions()
+                .intersect(requiredPermissions)
+        }.getOrDefault(emptySet())
     }
+
+    suspend fun hasAllPermissions(): Boolean =
+        getGrantedPermissions().size == requiredPermissions.size
+
+    suspend fun hasAnyReadPermission(): Boolean =
+        getGrantedPermissions().isNotEmpty()
 
     suspend fun readWindow(
         startEpochMillis: Long,
@@ -89,68 +95,66 @@ class HealthConnectDataSource(
             Instant.ofEpochMilli(endEpochMillis),
         )
 
+        val ownPackage = appContext.packageName
         val steps = if (HealthPermission.getReadPermission(StepsRecord::class) in granted) {
-            runCatching {
-                client.readRecords(ReadRecordsRequest(StepsRecord::class, timeRangeFilter = filter))
-                    .records
-                    .map { record ->
-                        HealthIntervalRecord(
-                            startEpochMillis = record.startTime.toEpochMilli(),
-                            endEpochMillis = record.endTime.toEpochMilli(),
-                            value = record.count.toDouble(),
-                            sourcePackage = record.metadata.dataOrigin.packageName,
-                            isWearable = isWearableOrigin(record.metadata),
-                        )
-                    }
-            }.getOrDefault(emptyList())
+            readAllPages(client, StepsRecord::class, filter)
+                .filter { it.metadata.dataOrigin.packageName != ownPackage }
+                .map { record ->
+                    HealthIntervalRecord(
+                        startEpochMillis = record.startTime.toEpochMilli(),
+                        endEpochMillis = record.endTime.toEpochMilli(),
+                        value = record.count.toDouble(),
+                        sourcePackage = record.metadata.dataOrigin.packageName,
+                        isWearable = isWearableOrigin(record.metadata),
+                    )
+                }
         } else {
             emptyList()
         }
 
         val distances = if (HealthPermission.getReadPermission(DistanceRecord::class) in granted) {
-            runCatching {
-                client.readRecords(ReadRecordsRequest(DistanceRecord::class, timeRangeFilter = filter))
-                    .records
-                    .map { record ->
-                        HealthIntervalRecord(
-                            startEpochMillis = record.startTime.toEpochMilli(),
-                            endEpochMillis = record.endTime.toEpochMilli(),
-                            value = record.distance.inMeters,
-                            sourcePackage = record.metadata.dataOrigin.packageName,
-                            isWearable = isWearableOrigin(record.metadata),
-                        )
-                    }
-            }.getOrDefault(emptyList())
+            readAllPages(client, DistanceRecord::class, filter)
+                .filter { it.metadata.dataOrigin.packageName != ownPackage }
+                .map { record ->
+                    HealthIntervalRecord(
+                        startEpochMillis = record.startTime.toEpochMilli(),
+                        endEpochMillis = record.endTime.toEpochMilli(),
+                        value = record.distance.inMeters,
+                        sourcePackage = record.metadata.dataOrigin.packageName,
+                        isWearable = isWearableOrigin(record.metadata),
+                    )
+                }
         } else {
             emptyList()
         }
 
         val calories = if (HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted) {
-            runCatching {
-                client.readRecords(
-                    ReadRecordsRequest(TotalCaloriesBurnedRecord::class, timeRangeFilter = filter),
-                )
-                    .records
-                    .map { record ->
-                        HealthIntervalRecord(
-                            startEpochMillis = record.startTime.toEpochMilli(),
-                            endEpochMillis = record.endTime.toEpochMilli(),
-                            value = record.energy.inKilocalories,
-                            sourcePackage = record.metadata.dataOrigin.packageName,
-                            isWearable = isWearableOrigin(record.metadata),
-                        )
-                    }
-            }.getOrDefault(emptyList())
+            readAllPages(client, TotalCaloriesBurnedRecord::class, filter)
+                .filter { it.metadata.dataOrigin.packageName != ownPackage }
+                .map { record ->
+                    HealthIntervalRecord(
+                        startEpochMillis = record.startTime.toEpochMilli(),
+                        endEpochMillis = record.endTime.toEpochMilli(),
+                        value = record.energy.inKilocalories,
+                        sourcePackage = record.metadata.dataOrigin.packageName,
+                        isWearable = isWearableOrigin(record.metadata),
+                    )
+                }
         } else {
             emptyList()
         }
 
         val heartRate = if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) {
             runCatching {
-                val hrRecords = client.readRecords(
-                    ReadRecordsRequest(HeartRateRecord::class, timeRangeFilter = filter),
-                ).records
-                val bpms = hrRecords.flatMap { it.samples }.map { it.beatsPerMinute.toInt() }.filter { it > 0 }
+                val hrRecords = readAllPages(client, HeartRateRecord::class, filter)
+                    .filter { it.metadata.dataOrigin.packageName != ownPackage }
+                // Si el reloj registró pulso en la ventana, ignorar muestras del teléfono para evitar ruido.
+                val wearableHr = hrRecords.filter { isWearableOrigin(it.metadata) }
+                val preferredRecords = wearableHr.ifEmpty { hrRecords }
+                val bpms = preferredRecords
+                    .flatMap { it.samples }
+                    .map { it.beatsPerMinute.toInt() }
+                    .filter { it > 0 }
                 if (bpms.isEmpty()) {
                     null
                 } else {
@@ -158,7 +162,7 @@ class HealthConnectDataSource(
                         averageBpm = bpms.average().roundToInt(),
                         minBpm = bpms.min(),
                         maxBpm = bpms.max(),
-                        isWearable = hrRecords.any { isWearableOrigin(it.metadata) },
+                        isWearable = wearableHr.isNotEmpty(),
                     )
                 }
             }.getOrNull()
@@ -167,22 +171,18 @@ class HealthConnectDataSource(
         }
 
         val sessions = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
-            runCatching {
-                client.readRecords(
-                    ReadRecordsRequest(ExerciseSessionRecord::class, timeRangeFilter = filter),
-                )
-                    .records
-                    .map { record ->
-                        HealthSessionSample(
-                            id = record.metadata.id,
-                            startEpochMillis = record.startTime.toEpochMilli(),
-                            endEpochMillis = record.endTime.toEpochMilli(),
-                            title = record.title?.takeIf { it.isNotBlank() },
-                            sourcePackage = record.metadata.dataOrigin.packageName,
-                            isWearable = isWearableOrigin(record.metadata),
-                        )
-                    }
-            }.getOrDefault(emptyList())
+            readAllPages(client, ExerciseSessionRecord::class, filter)
+                .filter { it.metadata.dataOrigin.packageName != ownPackage }
+                .map { record ->
+                    HealthSessionSample(
+                        id = record.metadata.id,
+                        startEpochMillis = record.startTime.toEpochMilli(),
+                        endEpochMillis = record.endTime.toEpochMilli(),
+                        title = record.title?.takeIf { it.isNotBlank() },
+                        sourcePackage = record.metadata.dataOrigin.packageName,
+                        isWearable = isWearableOrigin(record.metadata),
+                    )
+                }
         } else {
             emptyList()
         }
@@ -195,6 +195,29 @@ class HealthConnectDataSource(
             sessions = sessions,
         )
     }
+
+    private suspend fun <T : androidx.health.connect.client.records.Record> readAllPages(
+        client: HealthConnectClient,
+        recordType: kotlin.reflect.KClass<T>,
+        filter: TimeRangeFilter,
+    ): List<T> = runCatching {
+        val collected = mutableListOf<T>()
+        var pageToken: String? = null
+        var pages = 0
+        do {
+            val response = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = recordType,
+                    timeRangeFilter = filter,
+                    pageToken = pageToken,
+                ),
+            )
+            collected += response.records
+            pageToken = response.pageToken
+            pages++
+        } while (pageToken != null && pages < MAX_HEALTH_PAGES)
+        collected
+    }.getOrDefault(emptyList())
 
     private fun isWearableOrigin(metadata: Metadata): Boolean {
         val deviceType = metadata.device?.type
@@ -211,6 +234,7 @@ class HealthConnectDataSource(
 
     companion object {
         const val PROVIDER_PACKAGE = "com.google.android.apps.healthdata"
+        private const val MAX_HEALTH_PAGES = 10
         private val WEARABLE_PACKAGE_HINTS = listOf(
             "wear",
             "fitbit",

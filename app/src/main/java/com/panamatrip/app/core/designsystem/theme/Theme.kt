@@ -1,7 +1,9 @@
 package com.panamatrip.app.core.designsystem.theme
 
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -21,6 +25,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +39,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -137,7 +143,7 @@ private val OledColorScheme = darkColorScheme(
     onSurface = Color(BrandPalette.OledPaper),
     surfaceVariant = Color(BrandPalette.NightVariant),
     onSurfaceVariant = Color(BrandPalette.PaperMuted),
-    surfaceTint = Color(BrandPalette.ForestPrimary),
+    surfaceTint = Color.Transparent,
     inverseSurface = Color(BrandPalette.OledPaper),
     inverseOnSurface = Color(BrandPalette.Ink),
     error = Color(BrandPalette.ErrorDark),
@@ -241,16 +247,28 @@ val LocalThemeStyleTokens = staticCompositionLocalOf {
     )
 }
 
+/** Indica si el usuario activó «Quitar animaciones» en los ajustes del sistema. */
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
 @Composable
 fun PanamaTripTheme(
     resolvedTheme: ResolvedTheme,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
     val colorScheme = when {
         resolvedTheme.isOled -> OledColorScheme
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
             if (resolvedTheme.darkTheme) {
                 dynamicDarkColorScheme(context)
             } else {
@@ -265,6 +283,7 @@ fun PanamaTripTheme(
     CompositionLocalProvider(
         LocalResolvedTheme provides resolvedTheme,
         LocalThemeStyleTokens provides styleTokens,
+        LocalReducedMotion provides reducedMotion,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -275,8 +294,45 @@ fun PanamaTripTheme(
 }
 
 /**
+ * Cálculo puro de paradas de color para Neomorphism y Skeuomorphism.
+ * Separado para validar contraste WCAG AA en pruebas unitarias sin lavar
+ * botones o contenedores saturados (como `primary` en modo claro).
+ */
+internal object ThemeChromeMath {
+    private const val SATURATED_LUMINANCE_THRESHOLD = 0.35f
+
+    fun neoHighlightFactor(isDark: Boolean, baseLuminance: Float): Float = when {
+        isDark -> 0.08f
+        baseLuminance < SATURATED_LUMINANCE_THRESHOLD -> 0.09f
+        else -> 0.55f
+    }
+
+    fun neoLowFactor(isDark: Boolean, baseLuminance: Float): Float = when {
+        isDark -> 0.20f
+        baseLuminance < SATURATED_LUMINANCE_THRESHOLD -> 0.14f
+        else -> 0.06f
+    }
+
+    fun skeuoCrownFactor(isDark: Boolean, baseLuminance: Float): Float = when {
+        isDark -> 0.12f
+        baseLuminance < SATURATED_LUMINANCE_THRESHOLD -> 0.11f
+        else -> 0.65f
+    }
+
+    fun skeuoBevelFactor(isDark: Boolean, baseLuminance: Float): Float = when {
+        isDark -> 0.26f
+        baseLuminance < SATURATED_LUMINANCE_THRESHOLD -> 0.18f
+        else -> 0.55f
+    }
+
+    fun skeuoBevelUsesDarkTarget(isDark: Boolean, baseLuminance: Float): Boolean =
+        isDark || baseLuminance < SATURATED_LUMINANCE_THRESHOLD
+}
+
+/**
  * Aplica la decoración táctil del tema global a cualquier superficie opaca
- * (tarjetas, chips, cápsulas o botones) respetando OLED 100 % plano.
+ * (tarjetas, chips, cápsulas o botones) respetando OLED 100 % plano y
+ * preservando contraste WCAG AA sobre contenedores oscuros o saturados.
  */
 @Composable
 fun Modifier.themeAwareChrome(
@@ -287,6 +343,7 @@ fun Modifier.themeAwareChrome(
     val tokens = LocalThemeStyleTokens.current
     val onSurface = MaterialTheme.colorScheme.onSurface
     val highest = MaterialTheme.colorScheme.surfaceContainerHighest
+    val baseLum = baseColor.luminance()
 
     return when (tokens.activeStyle) {
         null -> this
@@ -298,17 +355,17 @@ fun Modifier.themeAwareChrome(
             val lightHighlight = lerp(
                 baseColor,
                 Color.White,
-                if (tokens.isDark) 0.08f else 0.62f,
+                ThemeChromeMath.neoHighlightFactor(tokens.isDark, baseLum),
             )
             val softLow = lerp(
                 baseColor,
-                if (tokens.isDark) Color.Black else onSurface,
-                if (tokens.isDark) 0.20f else 0.06f,
+                if (tokens.isDark || baseLum < 0.35f) Color.Black else onSurface,
+                ThemeChromeMath.neoLowFactor(tokens.isDark, baseLum),
             )
             val subtleRim = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (tokens.isDark) 0.14f else 0.80f),
-                    onSurface.copy(alpha = if (tokens.isDark) 0.24f else 0.10f),
+                    Color.White.copy(alpha = if (tokens.isDark || baseLum < 0.35f) 0.16f else 0.78f),
+                    onSurface.copy(alpha = if (tokens.isDark) 0.24f else 0.12f),
                 ),
             )
             val shadowDp = elevation ?: tokens.cardElevation
@@ -341,18 +398,23 @@ fun Modifier.themeAwareChrome(
             val crown = lerp(
                 baseColor,
                 Color.White,
-                if (tokens.isDark) 0.14f else 0.72f,
+                ThemeChromeMath.skeuoCrownFactor(tokens.isDark, baseLum),
             )
+            val bevelTarget = if (ThemeChromeMath.skeuoBevelUsesDarkTarget(tokens.isDark, baseLum)) {
+                Color.Black
+            } else {
+                highest
+            }
             val bevel = lerp(
                 baseColor,
-                if (tokens.isDark) Color.Black else highest,
-                if (tokens.isDark) 0.34f else 0.68f,
+                bevelTarget,
+                ThemeChromeMath.skeuoBevelFactor(tokens.isDark, baseLum),
             )
             val bevelRim = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (tokens.isDark) 0.24f else 0.92f),
+                    Color.White.copy(alpha = if (tokens.isDark || baseLum < 0.35f) 0.22f else 0.88f),
                     Color.Transparent,
-                    Color.Black.copy(alpha = if (tokens.isDark) 0.48f else 0.22f),
+                    Color.Black.copy(alpha = if (tokens.isDark) 0.44f else 0.24f),
                 ),
             )
             val shadowDp = elevation ?: tokens.cardElevation
@@ -386,7 +448,8 @@ fun Modifier.themeAwareChrome(
  * - En **Neomorphism**: sombras duales suaves y borde tenue tonal.
  * - En **Skeuomorphism**: mayor profundidad, degradado contenido y bisel marcado.
  *
- * Siempre opaca (sin blur, sin vidrio translúcido y sin `BorderStroke` gris).
+ * Siempre opaca (sin blur, sin vidrio translúcido y sin `BorderStroke` gris)
+ * y propaga [LocalContentColor] coherente con [baseColor].
  */
 @Composable
 fun ThemeAwareCard(
@@ -397,6 +460,7 @@ fun ThemeAwareCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val tokens = LocalThemeStyleTokens.current
+    val resolvedContentColor = MaterialTheme.colorScheme.contentColorFor(baseColor)
     val clickableModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
 
     if (tokens.activeStyle == null) {
@@ -404,17 +468,21 @@ fun ThemeAwareCard(
             modifier = modifier.then(clickableModifier),
             shape = shape,
             color = baseColor,
+            contentColor = resolvedContentColor,
             tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Box(content = content)
         }
     } else {
-        Box(
-            modifier = modifier
-                .themeAwareChrome(shape = shape, baseColor = baseColor)
-                .then(clickableModifier),
-            content = content,
-        )
+        CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+            Box(
+                modifier = modifier
+                    .themeAwareChrome(shape = shape, baseColor = baseColor)
+                    .then(clickableModifier),
+                content = content,
+            )
+        }
     }
 }
 
@@ -461,9 +529,9 @@ fun ThemeAwareDivider(
  */
 object PanamaMotion {
 
-    fun <T> spatial(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.78f, stiffness = 700f)
+    fun <T> spatial(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 700f)
 
-    fun <T> bouncy(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.55f, stiffness = 600f)
+    fun <T> bouncy(reducedMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reducedMotion) snap() else spring(dampingRatio = 0.55f, stiffness = 600f)
 }

@@ -140,4 +140,86 @@ class HealthDeduplicatorTest {
         assertEquals(121, metrics.averageHeartRateBpm)
         assertEquals(88, metrics.averagePowerWatts)
     }
+
+    @Test
+    fun `deduplica sesiones solapadas priorizando reloj sobre app del telefono`() {
+        val watchSession = HealthSessionSample(
+            id = "watch-1",
+            startEpochMillis = 1_000_000L,
+            endEpochMillis = 4_600_000L,
+            title = "Senderismo Pixel Watch",
+            sourcePackage = "com.google.android.wearable.app",
+            isWearable = true,
+        )
+        val phoneSession = HealthSessionSample(
+            id = "phone-1",
+            startEpochMillis = 1_030_000L,
+            endEpochMillis = 4_550_000L,
+            title = "Caminata Google Fit",
+            sourcePackage = "com.google.android.apps.fitness",
+            isWearable = false,
+        )
+
+        val summary = HealthDeduplicator.unify(
+            stepRecords = emptyList(),
+            distanceRecords = emptyList(),
+            calorieRecords = emptyList(),
+            heartRate = null,
+            sessions = listOf(phoneSession, watchSession),
+        )
+
+        assertEquals(1, summary.sessions.size)
+        assertEquals("watch-1", summary.sessions.single().id)
+        assertEquals(TelemetrySource.HEALTH_CONNECT_WATCH, summary.primarySource)
+        assertEquals(1, summary.deduplicatedOverlapCount)
+    }
+
+    @Test
+    fun `registros vacios de Health Connect no descartan el respaldo del telefono y ventanas disjuntas se suman`() {
+        val zeroStepNoise = HealthIntervalRecord(
+            startEpochMillis = 1_000_000L,
+            endEpochMillis = 2_000_000L,
+            value = 0.0,
+            sourcePackage = "com.google.android.apps.fitness",
+            isWearable = false,
+        )
+        val morningWatch = HealthIntervalRecord(
+            startEpochMillis = 1_000_000L,
+            endEpochMillis = 2_000_000L,
+            value = 2_000.0,
+            sourcePackage = "com.google.android.wearable.app",
+            isWearable = true,
+        )
+        val afternoonPhone = PhoneSensorSnapshot(
+            startEpochMillis = 10_000_000L,
+            endEpochMillis = 12_000_000L,
+            steps = 1_500,
+            distanceMeters = 1_100,
+        )
+
+        val summary = HealthDeduplicator.unify(
+            stepRecords = listOf(zeroStepNoise, morningWatch),
+            distanceRecords = emptyList(),
+            calorieRecords = emptyList(),
+            heartRate = null,
+            sessions = emptyList(),
+            phoneFallback = afternoonPhone,
+        )
+
+        assertEquals(3_500, summary.steps)
+        assertEquals(1_100, summary.distanceMeters)
+        assertEquals(0, summary.deduplicatedOverlapCount)
+    }
+
+    @Test
+    fun `estado HealthSyncState habilita lectura parcial cuando hay permisos granulares`() {
+        val partial = HealthSyncState(
+            availability = HealthConnectAvailability.AVAILABLE,
+            permissionsGranted = false,
+            grantedPermissionsCount = 3,
+            requiredPermissionsCount = 5,
+        )
+        assertTrue(partial.hasPartialPermissions)
+        assertTrue(partial.canReadTelemetry)
+    }
 }
