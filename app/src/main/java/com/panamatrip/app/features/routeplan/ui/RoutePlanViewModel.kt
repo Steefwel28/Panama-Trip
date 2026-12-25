@@ -88,9 +88,6 @@ class RoutePlanViewModel(
     )
     private val retryTrigger = MutableStateFlow(0)
     private val vehicleOverride = MutableStateFlow<VehicleType?>(null)
-    private val fuelOverride = MutableStateFlow<FuelType?>(null)
-    private val surchargeOverride = MutableStateFlow<Boolean?>(null)
-    private val multiplierOverrides = MutableStateFlow<Map<VehicleType, Double>>(emptyMap())
     private val manualMapStyle = MutableStateFlow<RouteMapStyle?>(null)
     private val scheduleMode = MutableStateFlow(ScheduleTimeMode.DEPARTURE)
     private val selectedMinuteOfDay = MutableStateFlow(DEFAULT_SCHEDULE_MINUTE)
@@ -321,8 +318,6 @@ class RoutePlanViewModel(
 
     private fun resetTransientSelection() {
         vehicleOverride.value = null
-        fuelOverride.value = null
-        surchargeOverride.value = null
         scheduleMode.value = ScheduleTimeMode.DEPARTURE
         selectedMinuteOfDay.value = DEFAULT_SCHEDULE_MINUTE
         activeLeg.value = RouteLegTab.ROAD_TO_PARKING
@@ -342,21 +337,6 @@ class RoutePlanViewModel(
     }
 
     /**
-     * Ajusta el multiplicador de consumo configurable para el vehículo activo
-     * (Sedán, SUV o 4x4) y lo persiste en preferencias locales.
-     */
-    fun setConsumptionMultiplier(multiplier: Double) {
-        val currentVehicle = (state.value as? RoutePlanUiState.Content)?.vehicle
-            ?: vehicleOverride.value
-            ?: VehicleType.SUV
-        val safe = VehicleConsumptionMultipliers.clamp(multiplier)
-        multiplierOverrides.update { it + (currentVehicle to safe) }
-        viewModelScope.launch {
-            runCatching { preferencesRepository.setVehicleConsumptionMultiplier(currentVehicle, safe) }
-        }
-    }
-
-    /**
      * Alterna el estilo de mapa manualmente. Una vez elegido por el usuario,
      * se conserva durante toda la sesión activa sin ser pisado al cambiar de
      * tramo o al recomponer.
@@ -364,14 +344,6 @@ class RoutePlanViewModel(
     fun cycleMapStyle() {
         val resolvedCurrent = RouteMapStyle.resolve(activeLeg.value, manualMapStyle.value)
         manualMapStyle.value = resolvedCurrent.next()
-    }
-
-    fun selectFuel(fuelType: FuelType) {
-        fuelOverride.value = fuelType
-    }
-
-    fun setSurcharge(enabled: Boolean) {
-        surchargeOverride.value = enabled
     }
 
     fun selectScheduleMode(mode: ScheduleTimeMode) {
@@ -532,30 +504,23 @@ class RoutePlanViewModel(
         preferences: UserPreferences,
     ): Flow<RoutePlanUiState> {
         val defaultVehicle = preferences.preferredVehicle ?: destination.recommendedVehicle
-        val defaultFuel = preferences.preferredFuelType ?: DEFAULT_FUEL
-        val suggestedSurcharge = LogisticsEngine.suggestsMountainSurcharge(destination)
+        val configuredFuel = preferences.preferredFuelType ?: DEFAULT_FUEL
         val scheduleSelection = combine(scheduleMode, selectedMinuteOfDay) { mode, minute ->
             mode to minute
         }
         val logisticsSelection = combine(
             vehicleOverride,
-            fuelOverride,
-            surchargeOverride,
             scheduleSelection,
             activeLeg,
-        ) { vehicle, fuel, surcharge, schedule, leg ->
+            manualMapStyle,
+        ) { vehicle, schedule, leg, styleOverride ->
             LogisticsSelection(
                 vehicle = vehicle,
-                fuel = fuel,
-                surcharge = surcharge,
                 scheduleMode = schedule.first,
                 selectedMinuteOfDay = schedule.second,
                 activeLeg = leg,
+                manualMapStyle = styleOverride,
             )
-        }.combine(multiplierOverrides) { selection, mults ->
-            selection.copy(multiplierOverrides = mults)
-        }.combine(manualMapStyle) { selection, styleOverride ->
-            selection.copy(manualMapStyle = styleOverride)
         }
         val endpointsSelection = combine(
             originSelectionFlow(),
@@ -604,10 +569,9 @@ class RoutePlanViewModel(
             roadRouteFlow,
         ) { savedPlans, logistics, (originSel, parkingOverride, parkingLabel), (favorites, recents, loadedTrails), roadRouteState ->
             val vehicle = logistics.vehicle ?: defaultVehicle
-            val fuel = logistics.fuel ?: defaultFuel
-            val surcharge = logistics.surcharge ?: suggestedSurcharge
-            val consumptionMultiplier = logistics.multiplierOverrides[vehicle]
-                ?: preferences.vehicleConsumptionMultipliers.forVehicle(vehicle)
+            val fuel = configuredFuel
+            val surcharge = false
+            val consumptionMultiplier = VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER
             val origin = resolveOriginPoint(originSel, preferences)
             val originLabel = if (originSel.mode == OriginMode.CUSTOM) {
                 originSel.customLabel
@@ -735,12 +699,9 @@ class RoutePlanViewModel(
 
     private data class LogisticsSelection(
         val vehicle: VehicleType?,
-        val fuel: FuelType?,
-        val surcharge: Boolean?,
         val scheduleMode: ScheduleTimeMode,
         val selectedMinuteOfDay: Int,
         val activeLeg: RouteLegTab,
-        val multiplierOverrides: Map<VehicleType, Double> = emptyMap(),
         val manualMapStyle: RouteMapStyle? = null,
     )
 

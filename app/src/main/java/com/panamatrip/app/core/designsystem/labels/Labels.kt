@@ -51,6 +51,7 @@ fun Ecosystem.displayName(): String = stringResource(
         Ecosystem.WATERFALL -> R.string.ecosystem_waterfall
         Ecosystem.LAGOON -> R.string.ecosystem_lagoon
         Ecosystem.PINE_FOREST -> R.string.ecosystem_pine_forest
+        Ecosystem.COAST -> R.string.ecosystem_coast
     },
 )
 

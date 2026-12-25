@@ -354,8 +354,8 @@
     <string name="composer_photo_pick">Elegir foto</string>
     <string name="composer_photo_change">Cambiar foto</string>
     <string name="composer_photo_selected">Foto seleccionada para la publicación</string>
-    <string name="composer_caption_label">Descripción (usa @ para mencionar)</string>
-    <string name="composer_caption_placeholder">Cómo estuvo el sendero, clima o menciona con @…</string>
+    <string name="composer_caption_label">Descripción (@ cuentas, # lugares y temas)</string>
+    <string name="composer_caption_placeholder">Cómo estuvo el camino, menciona @usuarios o etiqueta #lugares…</string>
     <string name="composer_publish">Guardar actividad</string>
     <string name="composer_publish_hint">La insignia «Foto verificada en sitio» aparece cuando las coordenadas EXIF caen a menos de 5 km del atractivo. Sin metadatos, la publicación sigue disponible sin verificación.</string>
     <string name="composer_distance_to_destination">A %1$s del atractivo</string>
@@ -1038,4 +1038,18 @@
     <string name="social_follow_action">Seguir</string>
     <string name="social_following_action">Siguiendo</string>
     <string name="social_exclude_author_cd">Ocultar sugerencias de %1$s</string>
+    <string name="ecosystem_coast">Costa</string>
+    <string name="composer_mentions_hint">Mencionar cuentas (@)</string>
+    <string name="composer_hashtags_hint">Etiquetas de lugar y tema (#)</string>
+    <string name="composer_location_chip_pick">Elegir ubicación del catálogo</string>
+    <string name="composer_location_chip_catalog">%1$s · %2$s</string>
+    <string name="composer_location_chip_gpx">%1$s · GPX: %2$s</string>
+    <string name="route_profile_from_settings_note">Vehículo, combustible y rendimiento base se configuran en Configuración.</string>
+    <string name="settings_vehicle_base_consumption">Rendimiento base referencial (%1$s): %2$.1f L/100 km</string>
+    <string name="route_shore_metrics_title">Acceso de orilla</string>
+    <string name="route_elevation_estimated_tag">Elevación estimada</string>
+    <string name="seed_status_verified">Verificado</string>
+    <string name="seed_status_community">Comunidad</string>
+    <string name="seed_status_pending">Pendiente</string>
+    <string name="seed_attribution_line">Fuente: %1$s (%2$s) · Verificado %3$s · %4$s</string>
 </resources>

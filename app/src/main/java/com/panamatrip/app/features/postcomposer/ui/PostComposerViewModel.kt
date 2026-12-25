@@ -26,6 +26,8 @@ import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import com.panamatrip.app.domain.repository.TrackRepository
+import com.panamatrip.app.domain.social.CaptionTagParser
+import com.panamatrip.app.domain.social.CaptionTokenKind
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -110,6 +112,20 @@ class PostComposerViewModel(
         )
     }
 
+    private val knownAccountsFlow = combine(
+        communityRepository.observePosts().catch { emit(emptyList()) },
+        preferencesRepository.preferences.catch { emit(com.panamatrip.app.core.datastore.UserPreferences()) },
+    ) { posts, prefs ->
+        buildList {
+            if (prefs.userHandle.isNotBlank()) add(prefs.userHandle)
+            posts.forEach { post ->
+                if (post.authorName.isNotBlank()) {
+                    add(CaptionTagParser.toAccountHandle(post.authorName))
+                }
+            }
+        }.filter { it.isNotBlank() }.distinct()
+    }
+
     val state: StateFlow<PostComposerUiState> = retryTrigger.flatMapLatest {
         combine(
             destinationRepository.observeDestinations(),
@@ -130,6 +146,7 @@ class PostComposerViewModel(
             .combine(linkedTrackId) { bundle, trackId -> bundle.copy(trackId = trackId) }
             .combine(userLocation) { bundle, location -> bundle.copy(location = location) }
             .combine(busy) { bundle, isBusy -> bundle.copy(isBusy = isBusy) }
+            .combine(knownAccountsFlow) { bundle, accounts -> bundle.copy(knownAccounts = accounts) }
             .map(::toUiState)
             .catch { emit(PostComposerUiState.Error(UiError.DATABASE)) }
     }.stateIn(
@@ -188,19 +205,24 @@ class PostComposerViewModel(
         caption.value = value.take(MAX_CAPTION_LENGTH)
     }
 
-    /** Inserta o completa una mención `@` limpia dentro de la descripción. */
+    /** Inserta o completa una mención `@cuenta` (solo usuarios/cuentas) sin prefijos duplicados. */
     fun insertMention(handle: String) {
-        val normalized = if (handle.startsWith("@")) handle else "@$handle"
-        val current = caption.value
-        val activeAtIndex = current.lastIndexOf('@')
-        val updated = if (activeAtIndex >= 0 && !current.substring(activeAtIndex).contains(' ')) {
-            current.substring(0, activeAtIndex) + "$normalized "
-        } else if (current.isEmpty() || current.endsWith(' ') || current.endsWith('\n')) {
-            "$current$normalized "
-        } else {
-            "$current $normalized "
-        }
-        caption.value = updated.take(MAX_CAPTION_LENGTH)
+        caption.value = CaptionTagParser.insertToken(
+            currentText = caption.value,
+            rawToken = handle,
+            kind = CaptionTokenKind.MENTION,
+            maxLength = MAX_CAPTION_LENGTH,
+        )
+    }
+
+    /** Inserta o completa un hashtag `#tema` / `#lugar` sin prefijos duplicados. */
+    fun insertHashtag(hashtag: String) {
+        caption.value = CaptionTagParser.insertToken(
+            currentText = caption.value,
+            rawToken = hashtag,
+            kind = CaptionTokenKind.HASHTAG,
+            maxLength = MAX_CAPTION_LENGTH,
+        )
     }
 
     fun selectActivityType(activity: TrackActivity) {
@@ -243,7 +265,16 @@ class PostComposerViewModel(
     }
 
     fun selectTrack(trackId: String) {
-        linkedTrackId.value = if (linkedTrackId.value == trackId) null else trackId
+        val nextTrackId = if (linkedTrackId.value == trackId) null else trackId
+        linkedTrackId.value = nextTrackId
+        if (nextTrackId != null) {
+            val content = state.value as? PostComposerUiState.Content
+            val linkedTrack = content?.tracks?.firstOrNull { it.id == nextTrackId }
+            val trackDestinationId = linkedTrack?.destinationId
+            if (!trackDestinationId.isNullOrBlank()) {
+                selectDestination(trackDestinationId)
+            }
+        }
     }
 
     fun publish(activityTagLabel: String? = null) {
@@ -363,29 +394,6 @@ class PostComposerViewModel(
         destination?.let { ExifLocationVerifier.verify(metadata, it.attraction) }
             ?: ExifCheck(ExifVerification.NO_GPS)
 
-    private fun buildMentionSuggestions(
-        captionText: String,
-        selectedDestination: Destination?,
-    ): List<String> {
-        val base = buildList {
-            selectedDestination?.let { dest ->
-                val slug = dest.id.replace("-", "")
-                add("@$slug")
-            }
-            add("@panamatrip")
-            add("@calobre")
-            add("@senderismo")
-            add("@conpasofirme")
-        }.distinct()
-
-        val lastAt = captionText.lastIndexOf('@')
-        if (lastAt < 0) return base.take(4)
-        val token = captionText.substring(lastAt)
-        if (token.contains(' ') || token.contains('\n')) return base.take(4)
-        val filtered = base.filter { it.startsWith(token, ignoreCase = true) }
-        return if (filtered.isNotEmpty()) filtered else base.take(4)
-    }
-
     private fun toUiState(bundle: Bundle): PostComposerUiState {
         if (bundle.destinations.isEmpty()) return PostComposerUiState.Empty
         val selected = bundle.destinations.firstOrNull { it.id == bundle.destinationId }
@@ -420,8 +428,19 @@ class PostComposerViewModel(
                     name = track.destinationName.orEmpty(),
                     distanceMeters = track.distanceMeters,
                     finishedAtEpochMillis = track.finishedAtEpochMillis,
+                    destinationId = track.destinationId,
                 )
             }
+        val activeTrack = tracks.firstOrNull { it.id == bundle.trackId }
+        val locationBinding = selected?.let { dest ->
+            ComposerLocationBinding(
+                destinationId = dest.id,
+                destinationName = dest.name,
+                province = dest.province,
+                linkedTrackName = activeTrack?.let { track -> track.name.ifBlank { dest.name } },
+                linkedTrackDistanceMeters = activeTrack?.distanceMeters,
+            )
+        }
         return PostComposerUiState.Content(
             destinations = visibleDestinations,
             selectedDestination = selected,
@@ -429,7 +448,15 @@ class PostComposerViewModel(
             caption = bundle.draft.caption,
             activityType = bundle.draft.activityType,
             difficulty = bundle.draft.difficulty,
-            mentionSuggestions = buildMentionSuggestions(bundle.draft.caption, selected),
+            mentionSuggestions = CaptionTagParser.buildMentionSuggestions(
+                captionText = bundle.draft.caption,
+                knownAccounts = bundle.knownAccounts,
+            ),
+            hashtagSuggestions = CaptionTagParser.buildHashtagSuggestions(
+                captionText = bundle.draft.caption,
+                selectedDestination = selected,
+            ),
+            locationBinding = locationBinding,
             media = bundle.media,
             searchQuery = bundle.query,
             nearby = nearby,
@@ -458,6 +485,7 @@ class PostComposerViewModel(
         val trackId: String? = null,
         val location: GeoPoint? = null,
         val isBusy: Boolean = false,
+        val knownAccounts: List<String> = emptyList(),
     )
 
     companion object {

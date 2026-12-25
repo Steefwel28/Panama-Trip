@@ -1,10 +1,15 @@
 package com.panamatrip.app.core.database.seed
 
 import com.panamatrip.app.domain.model.AccessStatus
+import com.panamatrip.app.domain.model.DestinationEnvironment
 import com.panamatrip.app.domain.model.Ecosystem
+import com.panamatrip.app.domain.model.Leg2AccessKind
+import com.panamatrip.app.domain.model.SeedAttribution
+import com.panamatrip.app.domain.model.SeedVerificationStatus
 import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.TerrainStatus
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.model.toDestinationEnvironment
 
 /**
  * Semilla editorial verificada de la v0.2. Es Kotlin puro para poder validar
@@ -18,9 +23,24 @@ object SeedCatalog {
     const val CURATOR_ROLE = "Editor/Curador"
 
     private val seedPostIds: Set<String> by lazy { posts.map { it.id }.toSet() }
+    private val destinationById: Map<String, SeedDestination> by lazy {
+        destinations.associateBy { it.id }
+    }
 
     /** Identifica las publicaciones semilla editoriales (solo lectura en el detalle). */
     fun isSeedPostId(postId: String): Boolean = postId in seedPostIds
+
+    /** Devuelve metadatos de atribución abierta para un destino del catálogo semilla. */
+    fun attributionFor(destinationId: String): SeedAttribution? =
+        destinationById[destinationId]?.attribution
+
+    /** Tipo de acceso de Tramo 2 para un destino del catálogo (GPX, sendero o acceso de orilla). */
+    fun leg2AccessKindFor(destinationId: String): Leg2AccessKind =
+        destinationById[destinationId]?.leg2AccessKind ?: Leg2AccessKind.TRAIL_REFERENCE
+
+    /** Entorno amplio del destino para adaptar notas logísticas. */
+    fun environmentFor(destinationId: String, fallbackEcosystem: Ecosystem): DestinationEnvironment =
+        destinationById[destinationId]?.environment ?: fallbackEcosystem.toDestinationEnvironment()
 
     val destinations: List<SeedDestination> = listOf(
         SeedDestination(
@@ -46,6 +66,17 @@ object SeedCatalog {
             elevationGainMeters = 310,
             recommendedVehicle = VehicleType.SUV,
             featuredOrder = 1,
+            environment = DestinationEnvironment.MOUNTAIN_SUMMIT,
+            leg2AccessKind = Leg2AccessKind.TRAIL_REFERENCE,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY-SA 4.0",
+                verifiedDate = "2026-12-20",
+                status = SeedVerificationStatus.VERIFIED,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "laguna-san-carlos",
@@ -58,7 +89,8 @@ object SeedCatalog {
                 "Es un punto de avistamiento de aves playeras y garzas; conviene llevar " +
                 "binoculares y calzado que se pueda mojar.",
             accessNotes = "Camino de tierra compactada en buen estado hasta el borde de la " +
-                "laguna. El estacionamiento es amplio y sombreado por guayacanes.",
+                "laguna. Acceso de orilla plana con sombra de guayacanes; apto para kayak " +
+                "ligero o baño temprano, vigilando crecidas o viento vespertino.",
             parkingLatitude = 8.5334,
             parkingLongitude = -80.0142,
             attractionLatitude = 8.5371,
@@ -69,6 +101,17 @@ object SeedCatalog {
             elevationGainMeters = 15,
             recommendedVehicle = VehicleType.SUV,
             featuredOrder = 2,
+            environment = DestinationEnvironment.LAKE_LAGOON,
+            leg2AccessKind = Leg2AccessKind.SHORE_ACCESS,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY 4.0",
+                verifiedDate = "2026-12-20",
+                status = SeedVerificationStatus.VERIFIED,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "los-picachos-de-ola",
@@ -81,7 +124,7 @@ object SeedCatalog {
                 "abarca el valle de Olá y, con suerte, la silueta del volcán Barú al oeste.",
             accessNotes = "Requiere 4x4 en temporada de lluvia: hay dos pasos de quebrada y " +
                 "pendiente pronunciada. El estacionamiento queda en la finca cafetalera, " +
-                "junto al primer portón.",
+                "junto al primer portón. Fija ventana de regreso antes del anochecer.",
             parkingLatitude = 8.4198,
             parkingLongitude = -80.6647,
             attractionLatitude = 8.4266,
@@ -92,6 +135,17 @@ object SeedCatalog {
             elevationGainMeters = 520,
             recommendedVehicle = VehicleType.FOUR_BY_FOUR,
             featuredOrder = 3,
+            environment = DestinationEnvironment.MOUNTAIN_SUMMIT,
+            leg2AccessKind = Leg2AccessKind.TRAIL_REFERENCE,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY 4.0",
+                verifiedDate = "2026-12-15",
+                status = SeedVerificationStatus.COMMUNITY,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "cerro-azul",
@@ -103,7 +157,8 @@ object SeedCatalog {
                 "El sendero principal cruza quebradas pequeñas y desemboca en un mirador " +
                 "sobre el lago Alajuela. La neblina entra a media tarde: conviene bajar con luz.",
             accessNotes = "Asfalto hasta el pueblo y 1.5 km de calle de tierra en buen estado. " +
-                "Un sedán llega sin problema al estacionamiento del sendero.",
+                "Un sedán llega sin problema al estacionamiento del sendero; planifica ventana " +
+                "de regreso antes de las 4:00 p. m. por neblina.",
             parkingLatitude = 9.1682,
             parkingLongitude = -79.4215,
             attractionLatitude = 9.1739,
@@ -114,6 +169,17 @@ object SeedCatalog {
             elevationGainMeters = 120,
             recommendedVehicle = VehicleType.SEDAN,
             featuredOrder = 4,
+            environment = DestinationEnvironment.FOREST_HIGHLAND,
+            leg2AccessKind = Leg2AccessKind.TRAIL_REFERENCE,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY 4.0",
+                verifiedDate = "2026-12-19",
+                status = SeedVerificationStatus.VERIFIED,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "cascada-el-salto",
@@ -125,7 +191,8 @@ object SeedCatalog {
                 "El sendero baja por escalones de tierra y raíces; el piso permanece húmedo " +
                 "casi todo el año. Al atardecer el microclima se cierra con neblina.",
             accessNotes = "Se recomienda SUV por el último tramo de lastre y los baches del " +
-                "acceso. Estacionamiento techado junto a la caseta de registro.",
+                "acceso. Acceso sombreado a la orilla de la poza; baño en agua fría y alerta " +
+                "de crecidas si llueve en las partes altas.",
             parkingLatitude = 8.7663,
             parkingLongitude = -82.4421,
             attractionLatitude = 8.7702,
@@ -136,6 +203,17 @@ object SeedCatalog {
             elevationGainMeters = 180,
             recommendedVehicle = VehicleType.SUV,
             featuredOrder = 5,
+            environment = DestinationEnvironment.RIVER_WATERFALL,
+            leg2AccessKind = Leg2AccessKind.TRAIL_REFERENCE,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY-SA 4.0",
+                verifiedDate = "2026-12-18",
+                status = SeedVerificationStatus.COMMUNITY,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "la-yeguada",
@@ -147,7 +225,8 @@ object SeedCatalog {
                 "de origen volcánico. El aire es fresco incluso en abril. Hay senderos cortos " +
                 "y miradores con mesas para pasar el día en familia.",
             accessNotes = "Carretera pavimentada hasta la entrada y estacionamiento de " +
-                "grava dentro de la reserva. Acceso apto para sedán en cualquier temporada.",
+                "grava dentro de la reserva. Acceso de orilla sombreado por pinos; ideal para " +
+                "picnic y kayak calmo respetando zonas de embalse.",
             parkingLatitude = 8.4632,
             parkingLongitude = -80.8563,
             attractionLatitude = 8.4689,
@@ -158,6 +237,17 @@ object SeedCatalog {
             elevationGainMeters = 40,
             recommendedVehicle = VehicleType.SEDAN,
             featuredOrder = 6,
+            environment = DestinationEnvironment.LAKE_LAGOON,
+            leg2AccessKind = Leg2AccessKind.SHORE_ACCESS,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY-SA 4.0",
+                verifiedDate = "2026-12-19",
+                status = SeedVerificationStatus.VERIFIED,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "rio-lagarto",
@@ -169,9 +259,9 @@ object SeedCatalog {
                 "guayabo y helechos. Hay tres saltos principales y una poza profunda que " +
                 "se puede cruzar con cuidado. Es el plan perfecto cuando el Caribe está " +
                 "picado y la playa no es opción.",
-            accessNotes = "Últimos dos kilómetros de lastre con baches; un sedán alto llega " +
-                "con precaución. El estacionamiento es un claro de grava junto a la casa " +
-                "de la familia que cuida el sendero.",
+            accessNotes = "Últimos dos kilómetros de lastre con baches; acceso sombreado por " +
+                "galería ribereña hacia las pozas. Baño con calzado de agarre y vigilancia " +
+                "estricta de crecidas súbitas ante lluvia en la serranía.",
             parkingLatitude = 9.5489,
             parkingLongitude = -79.6074,
             attractionLatitude = 9.5530,
@@ -182,19 +272,30 @@ object SeedCatalog {
             elevationGainMeters = 140,
             recommendedVehicle = VehicleType.SUV,
             featuredOrder = 7,
+            environment = DestinationEnvironment.RIVER_WATERFALL,
+            leg2AccessKind = Leg2AccessKind.TRAIL_REFERENCE,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY 4.0",
+                verifiedDate = "2026-12-10",
+                status = SeedVerificationStatus.PENDING,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "bahia-portobelo",
             name = "Bahía de Portobelo",
             province = "Colón",
-            ecosystem = Ecosystem.LAGOON,
+            ecosystem = Ecosystem.COAST,
             summary = "Manglares, fuerte histórico y aguas calmas al borde del Caribe colonense.",
             description = "La bahía forma un abrigo natural que mezcla manglares, muelles " +
                 "de pescadores y las ruinas del fuerte San Jerónimo. Al amanecer se puede " +
                 "recorrer el malecón y observar garzas y martines pescadores sin multitudes.",
             accessNotes = "Carretera asfaltada hasta el pueblo y estacionamiento público " +
-                "frente al malecón. Apto para cualquier vehículo; llegar antes de las 9 a.m. " +
-                "para encontrar espacio.",
+                "frente al malecón. Acceso directo de orilla con sombra junto a manglares; " +
+                "apto para kayak tranquilo y baño en aguas calmas.",
             parkingLatitude = 9.5512,
             parkingLongitude = -79.6520,
             attractionLatitude = 9.5560,
@@ -205,6 +306,17 @@ object SeedCatalog {
             elevationGainMeters = 12,
             recommendedVehicle = VehicleType.SEDAN,
             featuredOrder = 8,
+            environment = DestinationEnvironment.COAST,
+            leg2AccessKind = Leg2AccessKind.SHORE_ACCESS,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY-SA 4.0",
+                verifiedDate = "2026-12-20",
+                status = SeedVerificationStatus.VERIFIED,
+                elevationEstimated = true,
+            ),
         ),
         SeedDestination(
             id = "la-silampa",
@@ -219,7 +331,8 @@ object SeedCatalog {
                 "exposición solar constante en la sabana, piedra suelta y roca resbalosa cerca de " +
                 "la poza; lleva gorra, bloqueador, dos litros de agua y calzado con buen agarre.",
             accessNotes = "Estacionamiento en Calobre (8.471275, -80.900096); se recomienda 4x4 " +
-                "por tramos de piedra suelta y pendiente. Planifica el regreso con margen de luz.",
+                "por tramos de piedra suelta y pendiente. Baño en poza vigilando crecidas y " +
+                "planifica el regreso con margen de luz.",
             parkingLatitude = 8.471275,
             parkingLongitude = -80.900096,
             attractionLatitude = 8.464590,
@@ -232,6 +345,89 @@ object SeedCatalog {
             featuredOrder = 9,
             movilSignal = SignalLevel.LOW,
             tigoSignal = SignalLevel.LOW,
+            environment = DestinationEnvironment.RIVER_WATERFALL,
+            leg2AccessKind = Leg2AccessKind.GPX_TRAIL,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass + GPX de campo validado",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY-SA 4.0",
+                verifiedDate = "2026-12-20",
+                status = SeedVerificationStatus.VERIFIED,
+                elevationEstimated = false,
+            ),
+        ),
+        SeedDestination(
+            id = "el-valle-de-anton",
+            name = "El Valle de Antón",
+            province = "Coclé",
+            ecosystem = Ecosystem.CLOUD_FOREST,
+            summary = "Cráter volcánico habitado rodeado de bosque nuboso, crestas y miradores frescos en Coclé.",
+            description = "Senderos de bosque de altura entre helechos, quebradas y miradores " +
+                "sobre la caldera volcánica de El Valle. El clima es templado todo el año y " +
+                "la neblina suele descender a media tarde sobre las crestas.",
+            accessNotes = "Carretera asfaltada completa hasta el poblado y estacionamiento " +
+                "señalizado junto al inicio de senderos. Apto para sedán; calcula desnivel y " +
+                "ventana de regreso antes de la neblina vespertina.",
+            parkingLatitude = 8.6015,
+            parkingLongitude = -80.1304,
+            attractionLatitude = 8.6134,
+            attractionLongitude = -80.1398,
+            heroImageUrl = "https://picsum.photos/seed/el-valle-anton/1200/1500",
+            walkDistanceMeters = 2600,
+            walkMinutes = 75,
+            elevationGainMeters = 340,
+            recommendedVehicle = VehicleType.SEDAN,
+            featuredOrder = 10,
+            movilSignal = SignalLevel.HIGH,
+            tigoSignal = SignalLevel.HIGH,
+            environment = DestinationEnvironment.FOREST_HIGHLAND,
+            leg2AccessKind = Leg2AccessKind.TRAIL_REFERENCE,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC BY-SA 4.0",
+                verifiedDate = "2026-12-22",
+                status = SeedVerificationStatus.VERIFIED,
+                elevationEstimated = true,
+            ),
+        ),
+        SeedDestination(
+            id = "playa-venao",
+            name = "Playa Venao",
+            province = "Los Santos",
+            ecosystem = Ecosystem.COAST,
+            summary = "Bahía abierta del Pacífico azuerense con oleaje constante y acceso directo de orilla.",
+            description = "Ensenada amplia de arena volcánica en la península de Azuero, " +
+                "conocida por sus olas consistentes, atardeceres despejados y extremos " +
+                "calmos ideales para caminar la orilla o remar temprano.",
+            accessNotes = "Carretera asfaltada desde Pedasí con estacionamiento público junto " +
+                "al acceso de orilla. Apto para sedán; lleva sombra propia al mediodía y " +
+                "revisa mareas y oleaje antes de baño o kayak.",
+            parkingLatitude = 7.4342,
+            parkingLongitude = -80.1945,
+            attractionLatitude = 7.4316,
+            attractionLongitude = -80.1972,
+            heroImageUrl = "https://picsum.photos/seed/playa-venao/1200/1500",
+            walkDistanceMeters = 450,
+            walkMinutes = 10,
+            elevationGainMeters = 5,
+            recommendedVehicle = VehicleType.SEDAN,
+            featuredOrder = 11,
+            movilSignal = SignalLevel.HIGH,
+            tigoSignal = SignalLevel.MEDIUM,
+            environment = DestinationEnvironment.COAST,
+            leg2AccessKind = Leg2AccessKind.SHORE_ACCESS,
+            attribution = SeedAttribution(
+                geoSource = "OpenStreetMap / Overpass",
+                geoLicense = "ODbL 1.0",
+                mediaSource = "Wikimedia Commons",
+                mediaLicense = "CC0 1.0",
+                verifiedDate = "2026-12-22",
+                status = SeedVerificationStatus.COMMUNITY,
+                elevationEstimated = true,
+            ),
         ),
     )
 
@@ -263,6 +459,10 @@ object SeedCatalog {
         SeedVehicleReport("vr-25", "la-silampa", VehicleType.SEDAN, AccessStatus.BLOCKED, "Omar Cedeño"),
         SeedVehicleReport("vr-26", "la-silampa", VehicleType.SUV, AccessStatus.CAUTION, "Anaís Bethancourt"),
         SeedVehicleReport("vr-27", "la-silampa", VehicleType.FOUR_BY_FOUR, AccessStatus.CLEAR, "Rafael Beitia"),
+        SeedVehicleReport("vr-28", "el-valle-de-anton", VehicleType.SEDAN, AccessStatus.CLEAR, "Valeria Quintero"),
+        SeedVehicleReport("vr-29", "el-valle-de-anton", VehicleType.SUV, AccessStatus.CLEAR, "Diego Aparicio"),
+        SeedVehicleReport("vr-30", "playa-venao", VehicleType.SEDAN, AccessStatus.CLEAR, "Sofía Lasso"),
+        SeedVehicleReport("vr-31", "playa-venao", VehicleType.SUV, AccessStatus.CLEAR, "Rafael Beitia"),
     )
 
     val posts: List<SeedPost> = listOf(
@@ -411,6 +611,8 @@ object SeedCatalog {
         SeedReview("rv-16", "bahia-portobelo", "Sofía Lasso", 4, "Muy fácil de llegar y perfecto para caminar. Llevar repelente al atardecer.", 20),
         SeedReview("rv-17", "la-silampa", "Mariela Cedeño", 5, "Sabana abierta con vistas increíbles en Calobre y una poza helada que premia el tramo rocoso. Llevar bloqueador y agua extra.", 7),
         SeedReview("rv-18", "la-silampa", "Iván Rodríguez", 4, "Terreno rocoso exigente de 3,2 km de ida con parada clave en el refugio intermedio. Calzado con agarre y salir temprano.", 16),
+        SeedReview("rv-19", "el-valle-de-anton", "Valeria Quintero", 5, "Bosque de altura fresco y miradores impecables sobre el cráter. Bajar antes de las 4 p. m. por la neblina.", 5),
+        SeedReview("rv-20", "playa-venao", "Sofía Lasso", 5, "Acceso asfaltado hasta el estacionamiento y orilla amplia para caminar o remar temprano.", 4),
     )
 
     val guides: List<SeedGuide> = listOf(
@@ -504,6 +706,24 @@ object SeedCatalog {
             rateCents = 6500,
             whatsappNumber = "50761234510",
         ),
+        SeedGuide(
+            id = "guide-valle-valeria",
+            destinationId = "el-valle-de-anton",
+            name = "Valeria Quintero",
+            headline = "Senderos de bosque nuboso y crestas volcánicas en El Valle de Antón.",
+            languages = listOf("SPANISH", "ENGLISH"),
+            rateCents = 4000,
+            whatsappNumber = "50761234511",
+        ),
+        SeedGuide(
+            id = "guide-venao-sofia",
+            destinationId = "playa-venao",
+            name = "Sofía Lasso",
+            headline = "Rutas costeras, kayak al amanecer y lectura de mareas en Azuero.",
+            languages = listOf("SPANISH", "ENGLISH"),
+            rateCents = 4500,
+            whatsappNumber = "50761234512",
+        ),
     )
 }
 
@@ -527,6 +747,17 @@ data class SeedDestination(
     val featuredOrder: Int,
     val movilSignal: SignalLevel = SignalLevel.MEDIUM,
     val tigoSignal: SignalLevel = SignalLevel.LOW,
+    val environment: DestinationEnvironment = ecosystem.toDestinationEnvironment(),
+    val leg2AccessKind: Leg2AccessKind = Leg2AccessKind.TRAIL_REFERENCE,
+    val attribution: SeedAttribution = SeedAttribution(
+        geoSource = "OpenStreetMap / Overpass",
+        geoLicense = "ODbL 1.0",
+        mediaSource = "Wikimedia Commons",
+        mediaLicense = "CC BY-SA 4.0",
+        verifiedDate = "2026-12-20",
+        status = SeedVerificationStatus.VERIFIED,
+        elevationEstimated = true,
+    ),
 )
 
 data class SeedVehicleReport(

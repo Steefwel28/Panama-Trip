@@ -13,7 +13,7 @@ class SeedCatalogTest {
     private val postIds = SeedCatalog.posts.map { it.id }.toSet()
 
     @Test
-    fun `catalog ships exactly the nine agreed destinations`() {
+    fun `catalog ships the eleven diverse attributable Panama destinations`() {
         val expected = setOf(
             "cerro-picacho",
             "laguna-san-carlos",
@@ -24,10 +24,14 @@ class SeedCatalogTest {
             "rio-lagarto",
             "bahia-portobelo",
             "la-silampa",
+            "el-valle-de-anton",
+            "playa-venao",
         )
 
-        assertEquals(9, SeedCatalog.destinations.size)
+        assertEquals(11, SeedCatalog.destinations.size)
         assertEquals(expected, destinationIds)
+        assertTrue(SeedCatalog.destinations.all { it.attribution.geoLicense.contains("ODbL") })
+        assertTrue(SeedCatalog.destinations.all { it.attribution.mediaSource.contains("Wikimedia") })
     }
 
     @Test

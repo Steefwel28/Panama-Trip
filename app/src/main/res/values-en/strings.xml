@@ -284,6 +284,7 @@
     <string name="ecosystem_waterfall">Waterfall</string>
     <string name="ecosystem_lagoon">Lagoon</string>
     <string name="ecosystem_pine_forest">Pine forest</string>
+    <string name="ecosystem_coast">Coast</string>
     <string name="terrain_road_clear">Road clear</string>
     <string name="terrain_heavy_mud">Heavy mud</string>
     <string name="terrain_river_high">High river</string>
@@ -452,8 +453,8 @@
     <string name="composer_photo_pick">Choose photo</string>
     <string name="composer_photo_change">Change photo</string>
     <string name="composer_photo_selected">Selected photo for post</string>
-    <string name="composer_caption_label">Description (use @ to mention)</string>
-    <string name="composer_caption_placeholder">How was the trail, weather, or mention with @…</string>
+    <string name="composer_caption_label">Description (@ accounts, # places &amp; topics)</string>
+    <string name="composer_caption_placeholder">How was the trail? Mention @accounts or tag #places…</string>
     <string name="composer_publish">Save activity</string>
     <string name="composer_publish_hint">The “Verified on-site photo” badge appears when EXIF coordinates fall within 5 km of the attraction.</string>
     <string name="composer_distance_to_destination">%1$s from attraction</string>
@@ -969,4 +970,17 @@
     <string name="social_follow_action">Follow</string>
     <string name="social_following_action">Following</string>
     <string name="social_exclude_author_cd">Hide suggestions from %1$s</string>
+    <string name="composer_mentions_hint">Mention accounts (@)</string>
+    <string name="composer_hashtags_hint">Place &amp; topic tags (#)</string>
+    <string name="composer_location_chip_pick">Pick catalog location</string>
+    <string name="composer_location_chip_catalog">%1$s · %2$s</string>
+    <string name="composer_location_chip_gpx">%1$s · GPX: %2$s</string>
+    <string name="route_profile_from_settings_note">Vehicle, fuel, and base consumption are configured in Settings.</string>
+    <string name="settings_vehicle_base_consumption">Reference base consumption (%1$s): %2$.1f L/100 km</string>
+    <string name="route_shore_metrics_title">Shore access</string>
+    <string name="route_elevation_estimated_tag">Estimated elevation</string>
+    <string name="seed_status_verified">Verified</string>
+    <string name="seed_status_community">Community</string>
+    <string name="seed_status_pending">Pending</string>
+    <string name="seed_attribution_line">Source: %1$s (%2$s) · Verified %3$s · %4$s</string>
 </resources>

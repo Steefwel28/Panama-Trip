@@ -348,28 +348,39 @@ class RoutePlanViewModelTest {
     }
 
     @Test
-    fun `multiplicador de consumo configurable recalcula gasolina y se persiste`() = runTest {
+    fun `calculo en mi ruta usa combustible de configuracion y rendimiento base sin multiplicador manual`() = runTest {
         val destination = destination(id = "chame", parking = GeoPoint(8.6421, -79.9538), province = "Panamá Oeste")
-        val preferences = FakePreferencesRepository(activeRoute = destination.id)
+        val preferences = FakePreferencesRepository(
+            activeRoute = destination.id,
+            preferredFuel = FuelType.DIESEL,
+        )
+        // Aunque en DataStore existiera un multiplicador histórico, Mi Ruta calcula la estimación referencial base (1.0x, sin recargo manual).
+        preferences.setVehicleConsumptionMultiplier(VehicleType.SUV, 1.30)
+        val realRoute = RoadRoute(
+            polyline = listOf(GeoPoint(8.9824, -79.5199), destination.parking),
+            distanceMeters = 80_000,
+            durationMinutes = 75,
+        )
         val viewModel = createViewModel(
             destinations = listOf(destination),
             preferences = preferences,
+            roadRoutingProvider = FakeRoadRoutingProvider { _, _ -> RoadRouteResult.Success(realRoute) },
         )
         startCollecting(viewModel)
         advanceUntilIdle()
 
-        val baseline = viewModel.state.value as RoutePlanUiState.Content
-        viewModel.setConsumptionMultiplier(1.30)
-        advanceUntilIdle()
-
-        val adjusted = viewModel.state.value as RoutePlanUiState.Content
-        assertEquals(1.30, adjusted.consumptionMultiplier, 0.001)
-        assertTrue(adjusted.plan.fuel.costCents > baseline.plan.fuel.costCents)
-        assertEquals(
-            1.30,
-            preferences.state.value.vehicleConsumptionMultipliers.forVehicle(adjusted.vehicle),
-            0.001,
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(FuelType.DIESEL, content.fuelType)
+        assertEquals(1.0, content.consumptionMultiplier, 0.001)
+        assertFalse(content.surchargeEnabled)
+        assertFalse(content.plan.fuel.surchargeApplied)
+        assertTrue(content.plan.usesRealRoadRoute)
+        val expectedFuel = com.panamatrip.app.domain.logistics.FuelCalculator.estimateReference(
+            oneWayRoadMeters = 80_000,
+            vehicle = content.vehicle,
+            fuelType = FuelType.DIESEL,
         )
+        assertEquals(expectedFuel.costCents, content.plan.fuel.costCents)
     }
 
     @Test

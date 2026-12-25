@@ -12,8 +12,6 @@ import com.panamatrip.app.domain.search.SearchMatcher
  */
 object SocialFeedFilter {
 
-    private val hashtagRegex = Regex("#([\\p{L}\\p{N}_-]+)")
-
     fun normalizeAuthorKey(name: String): String =
         SearchMatcher.normalize(name).removePrefix("@")
 
@@ -123,8 +121,7 @@ object SocialFeedFilter {
     /** Extrae hashtags (#etiqueta) de una publicación, preservando su forma legible. */
     fun extractHashtags(post: CommunityPost): List<String> {
         val found = linkedMapOf<String, String>()
-        hashtagRegex.findAll(post.caption).forEach { match ->
-            val raw = "#${match.groupValues[1]}"
+        CaptionTagParser.parse(post.caption).hashtags.forEach { raw ->
             val key = SearchMatcher.normalize(raw)
             if (key.length > 1) found.putIfAbsent(key, raw)
         }
@@ -136,4 +133,8 @@ object SocialFeedFilter {
         }
         return found.values.toList()
     }
+
+    /** Extrae menciones válidas de usuarios/cuentas (`@cuenta`) desde una publicación. */
+    fun extractMentions(post: CommunityPost): List<String> =
+        CaptionTagParser.parse(post.caption).mentions
 }

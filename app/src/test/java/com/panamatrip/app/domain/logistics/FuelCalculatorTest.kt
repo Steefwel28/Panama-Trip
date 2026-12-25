@@ -103,4 +103,26 @@ class FuelCalculatorTest {
         assertEquals(ParkingApproachSuitability.CAUTION, suvOn4x4.suitability)
         assertEquals(ParkingApproachSuitability.OPTIMAL, fourByFourOn4x4.suitability)
     }
+
+    @Test
+    fun `reference estimation uses base vehicle consumption without manual multiplier or surcharge`() {
+        val direct = FuelCalculator.estimateReference(
+            oneWayRoadMeters = 50_000,
+            vehicle = VehicleType.SUV,
+            fuelType = FuelType.GASOLINE_95,
+        )
+        val explicitBase = FuelCalculator.estimate(
+            oneWayRoadMeters = 50_000,
+            vehicle = VehicleType.SUV,
+            fuelType = FuelType.GASOLINE_95,
+            mountainSurcharge = false,
+            consumptionMultiplier = 1.0,
+        )
+
+        assertEquals(explicitBase, direct)
+        assertEquals(1.0, direct.consumptionMultiplier, 0.0001)
+        assertEquals(0, direct.surchargePercent)
+        assertEquals(FuelCalculator.baseConsumptionLitersPer100Km(VehicleType.SUV), direct.effectiveLitersPer100Km, 0.0001)
+        assertEquals(100.0, direct.roundTripKilometers, 0.001)
+    }
 }

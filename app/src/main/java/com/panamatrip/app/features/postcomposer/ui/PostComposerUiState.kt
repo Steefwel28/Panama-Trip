@@ -52,7 +52,19 @@ data class TrackOptionUi(
     val name: String,
     val distanceMeters: Int,
     val finishedAtEpochMillis: Long,
+    val destinationId: String? = null,
 )
+
+/** Ubicación estructurada vinculada al catálogo de destinos y/o track GPX. */
+data class ComposerLocationBinding(
+    val destinationId: String,
+    val destinationName: String,
+    val province: String,
+    val linkedTrackName: String? = null,
+    val linkedTrackDistanceMeters: Int? = null,
+) {
+    val isGpxLinked: Boolean get() = linkedTrackName != null
+}
 
 sealed interface PostComposerUiState {
 
@@ -65,7 +77,12 @@ sealed interface PostComposerUiState {
         val caption: String,
         val activityType: TrackActivity = TrackActivity.CAMINATA,
         val difficulty: PerceivedDifficulty = PerceivedDifficulty.MODERATE,
+        /** Solo cuentas/usuarios (`@usuario`), nunca lugares ni temas. */
         val mentionSuggestions: List<String> = emptyList(),
+        /** Lugares, ecosistemas y temas (`#cerropicacho`, `#cascadas`, `#4x4`). */
+        val hashtagSuggestions: List<String> = emptyList(),
+        /** Chip estructurado de ubicación vinculado al catálogo o track GPX. */
+        val locationBinding: ComposerLocationBinding? = null,
         val media: List<ComposerMediaUi>,
         val searchQuery: String,
         val nearby: NearbyDestinationUi?,

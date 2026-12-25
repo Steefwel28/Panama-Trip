@@ -176,8 +176,6 @@ fun RoutePlanRoute(
             val target = (state as? RoutePlanUiState.Content)?.effectiveParking ?: destination.parking
             context.launchFirstAvailable(MapIntents.googleMaps(target, destination.name))
         },
-        onSelectFuel = viewModel::selectFuel,
-        onSetSurcharge = viewModel::setSurcharge,
         onSelectScheduleMode = viewModel::selectScheduleMode,
         onSelectScheduleTime = viewModel::selectScheduleTime,
         onSelectOrigin = onSelectOrigin,
@@ -187,7 +185,6 @@ fun RoutePlanRoute(
         onPickerRadiusChange = viewModel::updatePickerRadius,
         onSelectPick = viewModel::selectPick,
         onSelectVehicle = viewModel::selectVehicle,
-        onSetConsumptionMultiplier = viewModel::setConsumptionMultiplier,
         onSelectLeg = viewModel::selectLeg,
         onCycleMapStyle = viewModel::cycleMapStyle,
         onSelectCustomOrigin = viewModel::selectCustomOrigin,
@@ -203,8 +200,6 @@ fun RoutePlanScreen(
     onExplore: () -> Unit,
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
-    onSelectFuel: (FuelType) -> Unit,
-    onSetSurcharge: (Boolean) -> Unit,
     onSelectScheduleMode: (ScheduleTimeMode) -> Unit,
     onSelectScheduleTime: (Int, Int) -> Unit,
     onSelectOrigin: (OriginMode) -> Unit,
@@ -216,6 +211,8 @@ fun RoutePlanScreen(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onSelectVehicle: (VehicleType) -> Unit = {},
+    onSelectFuel: (FuelType) -> Unit = {},
+    onSetSurcharge: (Boolean) -> Unit = {},
     onSetConsumptionMultiplier: (Double) -> Unit = {},
     onSelectLeg: (RouteLegTab) -> Unit = {},
     onCycleMapStyle: () -> Unit = {},
@@ -272,12 +269,9 @@ fun RoutePlanScreen(
                     onSelectLeg = onSelectLeg,
                     onCycleMapStyle = onCycleMapStyle,
                     onSelectVehicle = onSelectVehicle,
-                    onSetConsumptionMultiplier = onSetConsumptionMultiplier,
                     onWaze = onWaze,
                     onGoogleMaps = onGoogleMaps,
                     onExplore = onExplore,
-                    onSelectFuel = onSelectFuel,
-                    onSetSurcharge = onSetSurcharge,
                     onSelectScheduleMode = onSelectScheduleMode,
                     onSelectScheduleTime = onSelectScheduleTime,
                     onSavePlan = onSavePlan,
@@ -455,12 +449,9 @@ private fun RoutePlanContent(
     onSelectLeg: (RouteLegTab) -> Unit,
     onCycleMapStyle: () -> Unit,
     onSelectVehicle: (VehicleType) -> Unit,
-    onSetConsumptionMultiplier: (Double) -> Unit,
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
     onExplore: () -> Unit,
-    onSelectFuel: (FuelType) -> Unit,
-    onSetSurcharge: (Boolean) -> Unit,
     onSelectScheduleMode: (ScheduleTimeMode) -> Unit,
     onSelectScheduleTime: (Int, Int) -> Unit,
     onSavePlan: () -> Unit,
@@ -606,7 +597,6 @@ private fun RoutePlanContent(
                             VehicleFilterCard(
                                 content = content,
                                 onSelectVehicle = onSelectVehicle,
-                                onSetConsumptionMultiplier = onSetConsumptionMultiplier,
                             )
                         }
                         item(key = "actions") {
@@ -639,8 +629,6 @@ private fun RoutePlanContent(
                         item(key = "engine") {
                             LogisticsControls(
                                 content = content,
-                                onSelectFuel = onSelectFuel,
-                                onSetSurcharge = onSetSurcharge,
                                 onSelectScheduleMode = onSelectScheduleMode,
                                 onSelectScheduleTime = onSelectScheduleTime,
                             )

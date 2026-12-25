@@ -78,6 +78,14 @@ class DatabaseSeeder(
                     database.destinationDao().insertAll(listOf(updated.toEntity()))
                 }
             }
+            // Refresco editorial idempotente de Bahía de Portobelo a ecosistema costero (v0.12.8).
+            val existingPortobelo = database.destinationDao().getById(PORTOBELO_ID)
+            if (existingPortobelo != null && existingPortobelo.ecosystem != COAST_ECOSYSTEM) {
+                val updated = SeedCatalog.destinations.firstOrNull { it.id == PORTOBELO_ID }
+                if (updated != null) {
+                    database.destinationDao().insertAll(listOf(updated.toEntity()))
+                }
+            }
         }
     }
 
@@ -232,6 +240,8 @@ class DatabaseSeeder(
     private companion object {
         const val LA_SILAMPA_ID = "la-silampa"
         const val VERAGUAS_PROVINCE = "Veraguas"
+        const val PORTOBELO_ID = "bahia-portobelo"
+        const val COAST_ECOSYSTEM = "COAST"
         const val MILLIS_PER_MINUTE = 60_000L
         const val MILLIS_PER_HOUR = 3_600_000L
         const val MILLIS_PER_DAY = 86_400_000L

@@ -29,12 +29,12 @@ data class LogisticsInput(
     val destination: Destination,
     val vehicle: VehicleType,
     val fuelType: FuelType,
-    val mountainSurcharge: Boolean,
+    val mountainSurcharge: Boolean = false,
     val departureMinuteOfDay: Int,
     val month: Int,
     /** Si no es nulo, se calcula la hora de salida restando la duración vial a esta meta. */
     val targetArrivalMinuteOfDay: Int? = null,
-    /** Multiplicador de consumo configurable para el vehículo activo (default 1.0x). */
+    /** Multiplicador de consumo (1.0x por defecto; cálculo referencial directo). */
     val consumptionMultiplier: Double = VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
     /** Geometría y métricas viales reales obtenidas por carretera; null = respaldo offline. */
     val roadRouteOverride: RoadRoute? = null,

@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "generated_date": "2026-12-25",
+  "map_style_defaults": {
+    "leg1_road": "street",
+    "leg2_trail": "relief",
+    "hybrid_option": "satellite_hybrid"
+  },
+  "destinations": [
+    {
+      "id": "cerro-picacho",
+      "name": "Cerro Picacho",
+      "province": "Panamá Oeste",
+      "environment": "mountain_summit",
+      "ecosystem": "MOUNTAIN",
+      "leg1_road_access": {
+        "parking_lat": 8.6421,
+        "parking_lon": -79.9538,
+        "recommended_vehicle": "SUV",
+        "road_surface": "Asfalto y 3 km de terracería con piedra suelta",
+        "parking_notes": "Claro junto al portón de la finca; espacio para cuatro vehículos sin bloquear paso rural.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "trail_reference",
+        "attraction_lat": 8.6479,
+        "attraction_lon": -79.9596,
+        "distance_meters": 2300,
+        "walk_minutes": 65,
+        "elevation_gain_meters": 310,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Desnivel exigente (+310 m estimado) con tramos expuestos al sol; inicia temprano y fija ventana de regreso antes de las 4:30 p. m."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY-SA 4.0",
+        "verified_date": "2026-12-20",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "laguna-san-carlos",
+      "name": "Laguna de San Carlos",
+      "province": "Panamá Oeste",
+      "environment": "lake_lagoon",
+      "ecosystem": "LAGOON",
+      "leg1_road_access": {
+        "parking_lat": 8.5334,
+        "parking_lon": -80.0142,
+        "recommended_vehicle": "SUV",
+        "road_surface": "Tierra compactada y grava firme",
+        "parking_notes": "Estacionamiento amplio junto al borde con árboles de sombra.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "shore_access",
+        "attraction_lat": 8.5371,
+        "attraction_lon": -80.0089,
+        "distance_meters": 1100,
+        "walk_minutes": 25,
+        "elevation_gain_meters": 15,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Acceso de orilla plana con sombra parcial de árboles; ideal para kayak ligero y baño temprano, vigilando crecidas o viento vespertino."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY 4.0",
+        "verified_date": "2026-12-20",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "la-silampa",
+      "name": "La Silampa (Calobre)",
+      "province": "Veraguas",
+      "environment": "river_waterfall",
+      "ecosystem": "WATERFALL",
+      "leg1_road_access": {
+        "parking_lat": 8.471275,
+        "parking_lon": -80.900096,
+        "recommended_vehicle": "FOUR_BY_FOUR",
+        "road_surface": "Lastre con piedra suelta y pendiente en Calobre",
+        "parking_notes": "Estacionamiento de inicio de sendero en Calobre; recomendado 4x4 por pendiente y piedra suelta.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "gpx_trail",
+        "attraction_lat": 8.464590,
+        "attraction_lon": -80.920720,
+        "distance_meters": 3200,
+        "walk_minutes": 80,
+        "elevation_gain_meters": 511,
+        "elevation_estimated": false,
+        "gpx_assets": [
+          "gpx/la-silampa/la_silampa_ida.gpx",
+          "gpx/la-silampa/la_silampa_regreso.gpx"
+        ],
+        "map_default_style": "relief",
+        "logistics_note": "Sabana abierta con poca sombra hasta el refugio intermedio y acceso de orilla rocosa a las pozas; apto para baño vigilando crecidas de quebrada y ventana de regreso con luz."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass + GPX de campo validado",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY-SA 4.0",
+        "verified_date": "2026-12-20",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "cascada-el-salto",
+      "name": "Cascada El Salto",
+      "province": "Chiriquí",
+      "environment": "river_waterfall",
+      "ecosystem": "WATERFALL",
+      "leg1_road_access": {
+        "parking_lat": 8.7663,
+        "parking_lon": -82.4421,
+        "recommended_vehicle": "SUV",
+        "road_surface": "Asfalto y último tramo en lastre con baches",
+        "parking_notes": "Estacionamiento techado junto a la caseta de registro en Boquete.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "trail_reference",
+        "attraction_lat": 8.7702,
+        "attraction_lon": -82.4470,
+        "distance_meters": 900,
+        "walk_minutes": 30,
+        "elevation_gain_meters": 180,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Acceso sombreado entre helechos hacia la orilla de la poza; baño en agua fría con roca resbalosa y vigilancia de crecidas cuando llueve en tierras altas."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY-SA 4.0",
+        "verified_date": "2026-12-18",
+        "status": "community"
+      }
+    },
+    {
+      "id": "cerro-azul",
+      "name": "Cerro Azul",
+      "province": "Panamá",
+      "environment": "forest_highland",
+      "ecosystem": "CLOUD_FOREST",
+      "leg1_road_access": {
+        "parking_lat": 9.1682,
+        "parking_lon": -79.4215,
+        "recommended_vehicle": "SEDAN",
+        "road_surface": "Asfalto hasta el poblado y 1,5 km de tierra firme",
+        "parking_notes": "Estacionamiento junto al inicio del sendero; apto para sedán.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "trail_reference",
+        "attraction_lat": 9.1739,
+        "attraction_lon": -79.4288,
+        "distance_meters": 1400,
+        "walk_minutes": 35,
+        "elevation_gain_meters": 120,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Bosque nuboso con desnivel moderado (+120 m estimado) bajo sombra de dosel; la neblina baja a media tarde, planifica ventana de regreso antes de las 4:00 p. m."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY 4.0",
+        "verified_date": "2026-12-19",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "el-valle-de-anton",
+      "name": "El Valle de Antón",
+      "province": "Coclé",
+      "environment": "forest_highland",
+      "ecosystem": "CLOUD_FOREST",
+      "leg1_road_access": {
+        "parking_lat": 8.6015,
+        "parking_lon": -80.1304,
+        "recommended_vehicle": "SEDAN",
+        "road_surface": "Carretera asfaltada completa hasta el cráter",
+        "parking_notes": "Estacionamiento público señalizado cerca del inicio de senderos de La India Dormida y bosque de altura.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "trail_reference",
+        "attraction_lat": 8.6134,
+        "attraction_lon": -80.1398,
+        "distance_meters": 2600,
+        "walk_minutes": 75,
+        "elevation_gain_meters": 340,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Ascenso de bosque de altura (+340 m estimado) con miradores de cresta; lleva capa impermeable ligera y fija ventana de regreso antes de la neblina vespertina."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY-SA 4.0",
+        "verified_date": "2026-12-22",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "playa-venao",
+      "name": "Playa Venao",
+      "province": "Los Santos",
+      "environment": "coast",
+      "ecosystem": "COAST",
+      "leg1_road_access": {
+        "parking_lat": 7.4342,
+        "parking_lon": -80.1945,
+        "recommended_vehicle": "SEDAN",
+        "road_surface": "Carretera asfaltada desde Pedasí con acceso firme al litoral",
+        "parking_notes": "Áreas de estacionamiento público junto al acceso principal de la bahía; apto para sedán.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "shore_access",
+        "attraction_lat": 7.4316,
+        "attraction_lon": -80.1972,
+        "distance_meters": 450,
+        "walk_minutes": 10,
+        "elevation_gain_meters": 5,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Acceso directo de orilla arenosa con poca sombra al mediodía; ideal para baño en extremos resguardados y kayak/surf revisando oleaje y mareas."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC0 1.0",
+        "verified_date": "2026-12-22",
+        "status": "community"
+      }
+    },
+    {
+      "id": "bahia-portobelo",
+      "name": "Bahía de Portobelo",
+      "province": "Colón",
+      "environment": "coast",
+      "ecosystem": "COAST",
+      "leg1_road_access": {
+        "parking_lat": 9.5512,
+        "parking_lon": -79.6520,
+        "recommended_vehicle": "SEDAN",
+        "road_surface": "Carretera asfaltada hasta el malecón de Portobelo",
+        "parking_notes": "Estacionamiento público frente al malecón; llegar antes de las 9:00 a. m. los fines de semana.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "shore_access",
+        "attraction_lat": 9.5560,
+        "attraction_lon": -79.6488,
+        "distance_meters": 700,
+        "walk_minutes": 18,
+        "elevation_gain_meters": 12,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Acceso de orilla y malecón con zonas de sombra junto a manglares; apto para kayak tranquilo y baño en aguas calmas revisando pronóstico de lluvia caribeña."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY-SA 4.0",
+        "verified_date": "2026-12-20",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "los-picachos-de-ola",
+      "name": "Los Picachos de Olá",
+      "province": "Coclé",
+      "environment": "mountain_summit",
+      "ecosystem": "MOUNTAIN",
+      "leg1_road_access": {
+        "parking_lat": 8.4198,
+        "parking_lon": -80.6647,
+        "recommended_vehicle": "FOUR_BY_FOUR",
+        "road_surface": "Trocha rural con dos pasos de quebrada y pendiente pronunciada",
+        "parking_notes": "Estacionamiento en la finca cafetalera junto al primer portón; 4x4 requerido en temporada lluviosa.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "trail_reference",
+        "attraction_lat": 8.4266,
+        "attraction_lon": -80.6702,
+        "distance_meters": 3200,
+        "walk_minutes": 85,
+        "elevation_gain_meters": 520,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Cumbre técnica con +520 m de desnivel estimado y último tramo en roca; salir antes de las 7:00 a. m. para garantizar ventana de regreso con luz."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY 4.0",
+        "verified_date": "2026-12-15",
+        "status": "community"
+      }
+    },
+    {
+      "id": "la-yeguada",
+      "name": "La Yeguada",
+      "province": "Veraguas",
+      "environment": "lake_lagoon",
+      "ecosystem": "PINE_FOREST",
+      "leg1_road_access": {
+        "parking_lat": 8.4632,
+        "parking_lon": -80.8563,
+        "recommended_vehicle": "SEDAN",
+        "road_surface": "Carretera pavimentada hasta la entrada y grava en reserva",
+        "parking_notes": "Estacionamiento amplio de grava dentro de la reserva forestal; apto para sedán.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "shore_access",
+        "attraction_lat": 8.4689,
+        "attraction_lon": -80.8615,
+        "distance_meters": 800,
+        "walk_minutes": 18,
+        "elevation_gain_meters": 40,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Acceso de orilla del lago volcánico con abundante sombra de pinos; ideal para picnic y kayak calmo, respetando zonas restringidas por nivel de embalse."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY-SA 4.0",
+        "verified_date": "2026-12-19",
+        "status": "verified"
+      }
+    },
+    {
+      "id": "rio-lagarto",
+      "name": "Río Lagarto",
+      "province": "Colón",
+      "environment": "river_waterfall",
+      "ecosystem": "WATERFALL",
+      "leg1_road_access": {
+        "parking_lat": 9.5489,
+        "parking_lon": -79.6074,
+        "recommended_vehicle": "SUV",
+        "road_surface": "Asfalto y 2 km de lastre con baches",
+        "parking_notes": "Claro de grava junto a la casa de cuidadores del sendero.",
+        "map_default_style": "street"
+      },
+      "leg2_trail_or_shore": {
+        "access_kind": "trail_reference",
+        "attraction_lat": 9.5530,
+        "attraction_lon": -79.6012,
+        "distance_meters": 1200,
+        "walk_minutes": 30,
+        "elevation_gain_meters": 140,
+        "elevation_estimated": true,
+        "gpx_assets": [],
+        "map_default_style": "relief",
+        "logistics_note": "Acceso sombreado por galería ribereña hacia pozas de agua dulce; apto para baño con calzado de agarre y atención estricta a crecidas súbitas del río."
+      },
+      "attribution": {
+        "geo_source": "OpenStreetMap / Overpass",
+        "geo_license": "ODbL 1.0",
+        "media_source": "Wikimedia Commons",
+        "media_license": "CC BY 4.0",
+        "verified_date": "2026-12-10",
+        "status": "pending"
+      }
+    }
+  ]
+}

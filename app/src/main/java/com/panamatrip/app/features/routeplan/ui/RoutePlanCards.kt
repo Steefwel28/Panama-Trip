@@ -40,7 +40,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
@@ -107,18 +106,20 @@ import com.panamatrip.app.core.ui.OPENFREEMAP_LIBERTY_STYLE_URL
 import com.panamatrip.app.core.ui.createTextureMapView
 import com.panamatrip.app.core.ui.isMapNetworkAvailable
 import com.panamatrip.app.core.ui.mapLibreStyleBuilder
+import com.panamatrip.app.core.database.seed.SeedCatalog
 import com.panamatrip.app.domain.currency.AppCurrency
 import com.panamatrip.app.domain.logistics.FoodStopSuggestion
 import com.panamatrip.app.domain.logistics.FuelCalculator
-import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsPlan
 import com.panamatrip.app.domain.logistics.ParkingApproachSuitability
 import com.panamatrip.app.domain.logistics.ScheduleTimeMode
-import com.panamatrip.app.domain.logistics.VehicleConsumptionMultipliers
 import com.panamatrip.app.domain.logistics.WeatherOutlook
 import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.Destination
+import com.panamatrip.app.domain.model.EnvironmentLogisticsAdvisor
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.Leg2AccessKind
+import com.panamatrip.app.domain.model.SeedVerificationStatus
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.track.CubittMetrics
 import com.panamatrip.app.domain.track.CuratedGpxTrack
@@ -766,21 +767,17 @@ internal fun RouteLegDetailsCard(content: RoutePlanUiState.Content) {
 
 /**
  * Filtro interactivo de vehículo para Tramo 1 (Sedán, SUV y 4x4) con
- * criterios de aproximación al parking y multiplicador de consumo configurable.
+ * criterios de aproximación al parking y rendimiento base referencial.
  */
 @Composable
 internal fun VehicleFilterCard(
     content: RoutePlanUiState.Content,
     onSelectVehicle: (VehicleType) -> Unit,
-    onSetConsumptionMultiplier: (Double) -> Unit = {},
 ) {
     val haptics = rememberPanamaHaptics()
     val options = VehicleType.entries
     val summary = content.destination.vehicleAccess[content.vehicle]
-    val effectiveConsumption = FuelCalculator.consumptionLitersPer100Km(
-        vehicle = content.vehicle,
-        consumptionMultiplier = content.consumptionMultiplier,
-    )
+    val baseConsumption = FuelCalculator.baseConsumptionLitersPer100Km(content.vehicle)
     val approachTextRes = when (content.parkingApproach.suitability) {
         ParkingApproachSuitability.OPTIMAL -> R.string.route_vehicle_approach_optimal
         ParkingApproachSuitability.CAUTION -> R.string.route_vehicle_approach_caution
@@ -809,7 +806,7 @@ internal fun VehicleFilterCard(
                     Text(
                         text = stringResource(
                             R.string.route_vehicle_value,
-                            effectiveConsumption.toFloat(),
+                            baseConsumption.toFloat(),
                         ),
                         style = MetricType.Small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -855,37 +852,6 @@ internal fun VehicleFilterCard(
                     ParkingApproachSuitability.RESTRICTED -> MaterialTheme.colorScheme.error
                 },
             )
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-                Text(
-                    text = stringResource(R.string.route_vehicle_multiplier_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    val presets = VehicleConsumptionMultipliers.PRESETS
-                    presets.forEachIndexed { index, preset ->
-                        val selected = kotlin.math.abs(content.consumptionMultiplier - preset) < 0.02
-                        SegmentedButton(
-                            selected = selected,
-                            onClick = {
-                                haptics.segment()
-                                onSetConsumptionMultiplier(preset)
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index, presets.size),
-                            modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
-                            label = {
-                                Text(
-                                    text = stringResource(
-                                        R.string.route_vehicle_multiplier_value,
-                                        preset.toFloat(),
-                                    ),
-                                    maxLines = 1,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -908,6 +874,16 @@ internal fun TrailLegSection(
     val elevationMeters = primaryTrack?.elevationGainMeters ?: destination.elevationGainMeters
     val durationText = primaryTrack?.let { durationLabel(it.durationMillis) }
         ?: compactMinutesLabel(destination.walkMinutes)
+    val attribution = SeedCatalog.attributionFor(destination.id)
+    val leg2Kind = SeedCatalog.leg2AccessKindFor(destination.id)
+    val environment = SeedCatalog.environmentFor(destination.id, destination.ecosystem)
+    val elevationEstimated = primaryTrack == null && (attribution?.elevationEstimated ?: true)
+    val envProfile = EnvironmentLogisticsAdvisor.profileFor(
+        environment = environment,
+        leg2AccessKind = leg2Kind,
+        elevationGainMeters = elevationMeters,
+        elevationEstimated = elevationEstimated,
+    )
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -922,11 +898,29 @@ internal fun TrailLegSection(
                 modifier = Modifier.padding(Dimens.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
             ) {
-                Text(
-                    text = stringResource(R.string.route_trail_metrics_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (leg2Kind == Leg2AccessKind.SHORE_ACCESS) {
+                                R.string.route_shore_metrics_title
+                            } else {
+                                R.string.route_trail_metrics_title
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    if (elevationEstimated) {
+                        TonalTag(
+                            text = stringResource(R.string.route_elevation_estimated_tag),
+                            tone = Tone.Secondary,
+                        )
+                    }
+                }
                 InfoRow(
                     label = stringResource(R.string.recorder_stat_distance),
                     value = distanceLabel(distanceMeters),
@@ -958,6 +952,32 @@ internal fun TrailLegSection(
                             TonalTag(text = tag, tone = Tone.Neutral)
                         }
                     }
+                }
+                ThemeAwareDivider()
+                Text(
+                    text = envProfile.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (attribution != null) {
+                    val statusLabel = stringResource(
+                        when (attribution.status) {
+                            SeedVerificationStatus.VERIFIED -> R.string.seed_status_verified
+                            SeedVerificationStatus.COMMUNITY -> R.string.seed_status_community
+                            SeedVerificationStatus.PENDING -> R.string.seed_status_pending
+                        },
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.seed_attribution_line,
+                            attribution.geoSource,
+                            attribution.geoLicense,
+                            attribution.verifiedDate,
+                            statusLabel,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -1037,8 +1057,6 @@ internal fun TrailLegSection(
 @Composable
 internal fun LogisticsControls(
     content: RoutePlanUiState.Content,
-    onSelectFuel: (FuelType) -> Unit,
-    onSetSurcharge: (Boolean) -> Unit,
     onSelectScheduleMode: (ScheduleTimeMode) -> Unit,
     onSelectScheduleTime: (Int, Int) -> Unit,
 ) {
@@ -1053,20 +1071,6 @@ internal fun LogisticsControls(
             verticalArrangement = Arrangement.spacedBy(Dimens.cardPadding),
         ) {
             VehicleBlock(content = content)
-            FuelBlock(
-                fuelType = content.fuelType,
-                onSelectFuel = { fuel ->
-                    haptics.segment()
-                    onSelectFuel(fuel)
-                },
-            )
-            SurchargeBlock(
-                enabled = content.surchargeEnabled,
-                onSetSurcharge = { enabled ->
-                    haptics.toggle(enabled)
-                    onSetSurcharge(enabled)
-                },
-            )
             DynamicScheduleBlock(
                 mode = content.scheduleMode,
                 selectedMinuteOfDay = content.selectedMinuteOfDay,
@@ -1086,96 +1090,34 @@ internal fun LogisticsControls(
 
 @Composable
 private fun VehicleBlock(content: RoutePlanUiState.Content) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.route_vehicle_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = content.vehicle.displayName(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        TonalTag(
-            text = stringResource(
-                R.string.route_vehicle_value,
-                FuelCalculator.consumptionLitersPer100Km(
-                    vehicle = content.vehicle,
-                    consumptionMultiplier = content.consumptionMultiplier,
-                ).toFloat(),
-            ),
-            tone = Tone.Neutral,
-            style = MetricType.Small,
-        )
-    }
-}
-
-@Composable
-private fun FuelBlock(
-    fuelType: FuelType,
-    onSelectFuel: (FuelType) -> Unit,
-) {
-    val options = FuelType.entries
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
-        Text(
-            text = stringResource(R.string.route_fuel_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, fuel ->
-                SegmentedButton(
-                    selected = fuelType == fuel,
-                    onClick = { onSelectFuel(fuel) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    label = {
-                        Text(
-                            text = fuel.shortLabel(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SurchargeBlock(
-    enabled: Boolean,
-    onSetSurcharge: (Boolean) -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(Dimens.innerCorner),
-    ) {
-        Row(
-            modifier = Modifier.padding(Dimens.itemGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.route_surcharge_title),
+                    text = stringResource(R.string.route_vehicle_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "${content.vehicle.displayName()} · ${content.fuelType.shortLabel()}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    text = stringResource(R.string.route_surcharge_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            Spacer(modifier = Modifier.width(Dimens.tightGap))
-            Switch(checked = enabled, onCheckedChange = onSetSurcharge)
+            TonalTag(
+                text = stringResource(
+                    R.string.route_vehicle_value,
+                    FuelCalculator.baseConsumptionLitersPer100Km(content.vehicle).toFloat(),
+                ),
+                tone = Tone.Neutral,
+                style = MetricType.Small,
+            )
         }
+        Text(
+            text = stringResource(R.string.route_profile_from_settings_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

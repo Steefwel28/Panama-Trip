@@ -17,6 +17,7 @@ enum class Ecosystem {
     WATERFALL,
     LAGOON,
     PINE_FOREST,
+    COAST,
 }
 
 /** Operadoras con cobertura registrada en el destino. */

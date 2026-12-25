@@ -153,17 +153,35 @@ object FuelCalculator {
         FuelType.DIESEL -> DIESEL_CENTS_PER_GALLON
     }
 
+    /** Rendimiento base referencial (L/100 km) por categoría abierta de vehículo. */
+    fun baseConsumptionLitersPer100Km(vehicle: VehicleType): Double = when (vehicle) {
+        VehicleType.SEDAN -> SEDAN_LITERS_PER_100_KM
+        VehicleType.SUV -> SUV_LITERS_PER_100_KM
+        VehicleType.FOUR_BY_FOUR -> FOUR_BY_FOUR_LITERS_PER_100_KM
+    }
+
     fun consumptionLitersPer100Km(
         vehicle: VehicleType,
         consumptionMultiplier: Double = VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
-    ): Double {
-        val base = when (vehicle) {
-            VehicleType.SEDAN -> SEDAN_LITERS_PER_100_KM
-            VehicleType.SUV -> SUV_LITERS_PER_100_KM
-            VehicleType.FOUR_BY_FOUR -> FOUR_BY_FOUR_LITERS_PER_100_KM
-        }
-        return base * VehicleConsumptionMultipliers.clamp(consumptionMultiplier)
-    }
+    ): Double = baseConsumptionLitersPer100Km(vehicle) *
+        VehicleConsumptionMultipliers.clamp(consumptionMultiplier)
+
+    /**
+     * Estimación referencial directa sin multiplicador manual ni recargo inline:
+     * usa únicamente la distancia vial (OSRM/caché o fallback offline), el perfil
+     * de vehículo y el combustible configurado.
+     */
+    fun estimateReference(
+        oneWayRoadMeters: Int,
+        vehicle: VehicleType,
+        fuelType: FuelType,
+    ): FuelEstimate = estimate(
+        oneWayRoadMeters = oneWayRoadMeters,
+        vehicle = vehicle,
+        fuelType = fuelType,
+        mountainSurcharge = false,
+        consumptionMultiplier = VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
+    )
 
     /**
      * @param oneWayRoadMeters distancia vial de ida (real por carretera cuando hay
@@ -173,7 +191,7 @@ object FuelCalculator {
         oneWayRoadMeters: Int,
         vehicle: VehicleType,
         fuelType: FuelType,
-        mountainSurcharge: Boolean,
+        mountainSurcharge: Boolean = false,
         consumptionMultiplier: Double = VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
     ): FuelEstimate {
         val safeMultiplier = VehicleConsumptionMultipliers.clamp(consumptionMultiplier)

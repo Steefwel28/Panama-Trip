@@ -51,6 +51,7 @@ object WeatherAdvisor {
         Ecosystem.WATERFALL to ClimateProfile(21, 29, 20, 28, 25, 65),
         Ecosystem.LAGOON to ClimateProfile(24, 32, 23, 31, 15, 50),
         Ecosystem.PINE_FOREST to ClimateProfile(16, 25, 15, 24, 20, 55),
+        Ecosystem.COAST to ClimateProfile(25, 33, 24, 31, 15, 45),
     )
 
     fun outlookFor(ecosystem: Ecosystem, month: Int): WeatherOutlook {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,11 +35,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -52,7 +54,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -153,6 +158,7 @@ fun PostComposerRoute(
         onTitleChange = viewModel::updateTitle,
         onCaptionChange = viewModel::updateCaption,
         onInsertMention = viewModel::insertMention,
+        onInsertHashtag = viewModel::insertHashtag,
         onSelectActivityType = viewModel::selectActivityType,
         onSelectDifficulty = viewModel::selectDifficulty,
         onSearchChange = viewModel::updateSearch,
@@ -173,6 +179,7 @@ fun PostComposerScreen(
     onTitleChange: (String) -> Unit = {},
     onCaptionChange: (String) -> Unit,
     onInsertMention: (String) -> Unit = {},
+    onInsertHashtag: (String) -> Unit = {},
     onSelectActivityType: (TrackActivity) -> Unit = {},
     onSelectDifficulty: (PerceivedDifficulty) -> Unit = {},
     onSearchChange: (String) -> Unit,
@@ -220,6 +227,7 @@ fun PostComposerScreen(
                         onTitleChange = onTitleChange,
                         onCaptionChange = onCaptionChange,
                         onInsertMention = onInsertMention,
+                        onInsertHashtag = onInsertHashtag,
                         onSelectActivityType = onSelectActivityType,
                         onSelectDifficulty = onSelectDifficulty,
                         onSearchChange = onSearchChange,
@@ -276,6 +284,7 @@ private fun ComposerContent(
     onTitleChange: (String) -> Unit,
     onCaptionChange: (String) -> Unit,
     onInsertMention: (String) -> Unit,
+    onInsertHashtag: (String) -> Unit,
     onSelectActivityType: (TrackActivity) -> Unit,
     onSelectDifficulty: (PerceivedDifficulty) -> Unit,
     onSearchChange: (String) -> Unit,
@@ -283,11 +292,15 @@ private fun ComposerContent(
     onPublish: (String?) -> Unit,
 ) {
     val haptics = rememberPanamaHaptics()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val activityLabel = content.activityType.displayName()
     val difficultyLabel = content.difficulty.displayName()
     val composedActivityTag = "$activityLabel · $difficultyLabel"
+    val destinationItemIndex = if (content.isBusy) 4 else 3
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
@@ -306,7 +319,7 @@ private fun ComposerContent(
             }
         }
 
-        // 1. Título y descripción con soporte de menciones `@`
+        // 1. Título, descripción con `@` solo para cuentas, `#` para lugares/temas y chip de ubicación
         item(key = "title-and-description") {
             ThemeAwareCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -317,6 +330,50 @@ private fun ComposerContent(
                     modifier = Modifier.padding(Dimens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
                 ) {
+                    // Chip/selector estructurado de ubicación vinculado al catálogo o GPX
+                    val binding = content.locationBinding
+                    val locationChipLabel = when {
+                        binding == null -> stringResource(R.string.composer_location_chip_pick)
+                        binding.isGpxLinked -> stringResource(
+                            R.string.composer_location_chip_gpx,
+                            binding.destinationName,
+                            binding.linkedTrackName.orEmpty(),
+                        )
+                        else -> stringResource(
+                            R.string.composer_location_chip_catalog,
+                            binding.destinationName,
+                            binding.province,
+                        )
+                    }
+                    FilterChip(
+                        selected = binding != null,
+                        onClick = {
+                            haptics.segment()
+                            scope.launch {
+                                listState.animateScrollToItem(destinationItemIndex)
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
+                        label = {
+                            Text(
+                                text = locationChipLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (binding?.isGpxLinked == true) {
+                                    PanamaIcons.Route
+                                } else {
+                                    PanamaIcons.Pin
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+
                     OutlinedTextField(
                         value = content.title,
                         onValueChange = onTitleChange,
@@ -337,23 +394,50 @@ private fun ComposerContent(
                         maxLines = 5,
                     )
                     if (content.mentionSuggestions.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.composer_mentions_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
                         ) {
-                            items(content.mentionSuggestions, key = { it }) { mention ->
+                            items(content.mentionSuggestions, key = { "m-$it" }) { mention ->
                                 AssistChip(
                                     onClick = {
                                         haptics.segment()
                                         onInsertMention(mention)
                                     },
+                                    modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                                     label = { Text(mention) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Rounded.AlternateEmail,
+                                            imageVector = Icons.Rounded.Person,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     },
+                                )
+                            }
+                        }
+                    }
+                    if (content.hashtagSuggestions.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.composer_hashtags_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        ) {
+                            items(content.hashtagSuggestions, key = { "h-$it" }) { hashtag ->
+                                AssistChip(
+                                    onClick = {
+                                        haptics.segment()
+                                        onInsertHashtag(hashtag)
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
+                                    label = { Text(hashtag) },
                                 )
                             }
                         }
@@ -390,6 +474,7 @@ private fun ComposerContent(
                                         haptics.segment()
                                         onSelectActivityType(option)
                                     },
+                                    modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                                     label = { Text(option.displayName()) },
                                 )
                             }
@@ -413,6 +498,7 @@ private fun ComposerContent(
                                         haptics.segment()
                                         onSelectDifficulty(level)
                                     },
+                                    modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                                     label = { Text(level.displayName()) },
                                 )
                             }
@@ -637,6 +723,7 @@ private fun DestinationSection(
             FilterChip(
                 selected = content.selectedDestination?.id == nearby.destination.id,
                 onClick = { onSelectDestination(nearby.destination.id) },
+                modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                 label = {
                     Text(
                         text = stringResource(
@@ -669,6 +756,7 @@ private fun DestinationSection(
                     FilterChip(
                         selected = destination.id == content.selectedDestination?.id,
                         onClick = { onSelectDestination(destination.id) },
+                        modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                         label = { Text(destination.name) },
                     )
                 }
@@ -867,6 +955,7 @@ private fun TrackSection(
                 FilterChip(
                     selected = content.linkedTrackId == track.id,
                     onClick = { onSelectTrack(track.id) },
+                    modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                     label = {
                         Text(
                             text = stringResource(

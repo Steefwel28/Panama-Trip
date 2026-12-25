@@ -110,6 +110,7 @@ import com.panamatrip.app.domain.health.HealthConnectAvailability
 import com.panamatrip.app.domain.health.HealthSyncState
 import com.panamatrip.app.domain.health.TelemetrySource
 import com.panamatrip.app.domain.i18n.AppLanguage
+import com.panamatrip.app.domain.logistics.FuelCalculator
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.UpdateCheckOutcome
@@ -1074,16 +1075,27 @@ private fun AlertsRouteSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             val vehicles = VehicleType.entries
+            val activeVehicle = preferredVehicle ?: VehicleType.SUV
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 vehicles.forEachIndexed { index, vehicle ->
                     SegmentedButton(
                         selected = preferredVehicle == vehicle,
                         onClick = { onSetPreferredVehicle(vehicle) },
                         shape = SegmentedButtonDefaults.itemShape(index, vehicles.size),
+                        modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                         label = { Text(vehicle.displayName()) },
                     )
                 }
             }
+            Text(
+                text = stringResource(
+                    R.string.settings_vehicle_base_consumption,
+                    activeVehicle.displayName(),
+                    FuelCalculator.baseConsumptionLitersPer100Km(activeVehicle).toFloat(),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 text = stringResource(R.string.settings_fuel_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -1096,6 +1108,7 @@ private fun AlertsRouteSheet(
                         selected = preferredFuelType == fuel,
                         onClick = { onSetPreferredFuel(fuel) },
                         shape = SegmentedButtonDefaults.itemShape(index, fuels.size),
+                        modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                         label = { Text(fuel.shortLabel()) },
                     )
                 }

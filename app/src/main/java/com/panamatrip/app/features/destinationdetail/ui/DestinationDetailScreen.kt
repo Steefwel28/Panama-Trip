@@ -99,8 +99,10 @@ import com.panamatrip.app.domain.model.Carrier
 import com.panamatrip.app.domain.model.LocalGuide
 import com.panamatrip.app.domain.model.SignalLevel
 import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.core.database.seed.SeedCatalog
 import com.panamatrip.app.core.designsystem.labels.usdLabel
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
+import com.panamatrip.app.domain.model.SeedVerificationStatus
 import com.panamatrip.app.domain.repository.ReferenceRoute
 import com.panamatrip.app.domain.track.CuratedGpxTrack
 import com.panamatrip.app.domain.track.CuratedTrailCatalog
@@ -453,6 +455,31 @@ private fun DetailContent(
                         text = destination.accessNotes,
                         icon = PanamaIcons.Pin,
                     )
+                    SeedCatalog.attributionFor(destination.id)?.let { attr ->
+                        val statusLabel = stringResource(
+                            when (attr.status) {
+                                SeedVerificationStatus.VERIFIED -> R.string.seed_status_verified
+                                SeedVerificationStatus.COMMUNITY -> R.string.seed_status_community
+                                SeedVerificationStatus.PENDING -> R.string.seed_status_pending
+                            },
+                        )
+                        val elevNote = if (attr.elevationEstimated) {
+                            " · ${stringResource(R.string.route_elevation_estimated_tag)}"
+                        } else {
+                            ""
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.seed_attribution_line,
+                                attr.geoSource,
+                                attr.geoLicense,
+                                attr.verifiedDate,
+                                statusLabel,
+                            ) + elevNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     TouristGuideFlowCard(
                         curatedTracks = curatedTracks,
                         primaryGuide = guides.firstOrNull(),
