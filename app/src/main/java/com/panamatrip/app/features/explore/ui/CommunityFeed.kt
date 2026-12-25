@@ -618,7 +618,7 @@ private fun PlanRouteButton(
  * y acción principal dentro de [ThemeAwareCard] (OLED puro plano vs Neo/Skeuo).
  */
 @Composable
-internal fun RouteTraceCard(
+fun RouteTraceCard(
     destinationName: String,
     path: List<GeoPoint>,
     walkDistanceMeters: Int,

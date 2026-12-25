@@ -9,19 +9,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,6 +84,7 @@ import com.panamatrip.app.core.designsystem.labels.compactMinutesLabel
 import com.panamatrip.app.core.designsystem.labels.distanceLabel
 import com.panamatrip.app.core.designsystem.labels.displayName
 import com.panamatrip.app.core.designsystem.labels.driveLabel
+import com.panamatrip.app.core.designsystem.labels.durationLabel
 import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.gallonsPriceLabel
 import com.panamatrip.app.core.designsystem.labels.kilometersLabel
@@ -88,10 +94,12 @@ import com.panamatrip.app.core.designsystem.labels.shortLabel
 import com.panamatrip.app.core.designsystem.labels.usdLabel
 import com.panamatrip.app.core.designsystem.labels.walkLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareDivider
 import com.panamatrip.app.core.ui.BindMapViewLifecycle
+import com.panamatrip.app.core.ui.ESRI_RELIEF_STYLE_JSON
 import com.panamatrip.app.core.ui.ESRI_SATELLITE_STYLE_JSON
 import com.panamatrip.app.core.ui.OPENFREEMAP_LIBERTY_STYLE_URL
 import com.panamatrip.app.core.ui.createTextureMapView
@@ -104,7 +112,16 @@ import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsPlan
 import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.logistics.WeatherOutlook
+import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.Destination
+import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.track.CubittMetrics
+import com.panamatrip.app.domain.track.CuratedGpxTrack
+import com.panamatrip.app.domain.track.TrailDirection
+import com.panamatrip.app.domain.track.TrailPoi
+import com.panamatrip.app.domain.track.TrailPoiKind
+import com.panamatrip.app.features.explore.ui.RouteTraceCard
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -133,6 +150,9 @@ private enum class RouteMapEngine { CHECKING, READY, OFFLINE }
 private enum class RouteMapLayer(val styleSpec: String, val labelRes: Int) {
     STREET(OPENFREEMAP_LIBERTY_STYLE_URL, R.string.recorder_layer_street),
     SATELLITE(ESRI_SATELLITE_STYLE_JSON, R.string.recorder_layer_satellite),
+    RELIEF(ESRI_RELIEF_STYLE_JSON, R.string.map_layer_relief);
+
+    fun next(): RouteMapLayer = entries[(ordinal + 1) % entries.size]
 }
 
 private data class RouteMapHandle(
@@ -140,18 +160,30 @@ private data class RouteMapHandle(
     val map: MapLibreMap,
     val markerSource: GeoJsonSource,
     val legSource: GeoJsonSource,
+    val returnLegSource: GeoJsonSource,
 )
 
+/**
+ * Un único `MapView` MapLibre para ambos tramos de Planificar ruta (Tramo 1:
+ * carretera origen → parking; Tramo 2: sendero/GPX + POIs), sin duplicar mapas
+ * pesados. Encuadra los límites completos con margen y respeta [LocalReducedMotion].
+ */
 @Composable
-internal fun ParkingMapPanel(destination: Destination) {
+internal fun UnifiedRouteMapPanel(
+    content: RoutePlanUiState.Content,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val haptics = rememberPanamaHaptics()
+    val reducedMotion = LocalReducedMotion.current
     var layer by rememberSaveable { mutableStateOf(RouteMapLayer.STREET) }
     var engine by remember { mutableStateOf(RouteMapEngine.CHECKING) }
     var composeRealMap by remember { mutableStateOf(false) }
+    var recenterTrigger by remember { mutableIntStateOf(0) }
     var styleAttempt by remember { mutableStateOf<CompletableDeferred<RouteMapHandle>?>(null) }
     val parkingColor = MaterialTheme.colorScheme.primary
     val attractionColor = MaterialTheme.colorScheme.tertiary
+    val shelterColor = MaterialTheme.colorScheme.secondary
 
     LaunchedEffect(layer) {
         engine = RouteMapEngine.CHECKING
@@ -167,18 +199,20 @@ internal fun ParkingMapPanel(destination: Destination) {
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(MAP_PANEL_HEIGHT)
             .clip(RoundedCornerShape(Dimens.cardCorner))
-            .background(tonalGradient("parking-${destination.id}")),
+            .background(tonalGradient("parking-${content.destination.id}")),
     ) {
         if (composeRealMap) {
-            RealRouteMap(
-                destination = destination,
+            RealUnifiedRouteMap(
+                content = content,
                 layer = layer,
+                recenterTrigger = recenterTrigger,
+                reducedMotion = reducedMotion,
                 parkingColor = parkingColor,
                 attractionColor = attractionColor,
+                shelterColor = shelterColor,
                 visible = engine == RouteMapEngine.READY,
                 onStyleReady = { loaded ->
                     if (loaded.layer == layer) {
@@ -190,42 +224,69 @@ internal fun ParkingMapPanel(destination: Destination) {
         }
         if (engine != RouteMapEngine.READY) {
             ParkingMapFallback(
-                destination = destination,
+                destination = content.destination,
+                parkingPoint = content.effectiveParking,
                 loading = engine == RouteMapEngine.CHECKING,
             )
         }
         OverlayTag(
-            text = stringResource(R.string.route_parking_label),
+            text = stringResource(
+                if (content.activeLeg == RouteLegTab.ROAD_TO_PARKING) {
+                    R.string.route_leg_road_badge
+                } else {
+                    R.string.route_leg_trail_badge
+                },
+            ),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(Dimens.itemGap),
         )
         val layerRotation by animateFloatAsState(
-            targetValue = if (layer == RouteMapLayer.SATELLITE) 180f else 0f,
+            targetValue = layer.ordinal * 120f,
             animationSpec = spring(stiffness = Spring.StiffnessMedium),
             label = "routeLayerIcon",
         )
-        FilledIconButton(
-            onClick = {
-                haptics.toggle(true)
-                layer = if (layer == RouteMapLayer.STREET) {
-                    RouteMapLayer.SATELLITE
-                } else {
-                    RouteMapLayer.STREET
-                }
-            },
+        Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(Dimens.tightGap)
-                .size(Dimens.minimumTouchTarget),
+                .padding(Dimens.tightGap),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Layers,
-                contentDescription = stringResource(R.string.recorder_layer_toggle) +
-                    " " + stringResource(R.string.separator_dot) + " " +
-                    stringResource(layer.labelRes),
-                modifier = Modifier.rotate(layerRotation),
-            )
+            Surface(
+                onClick = {
+                    haptics.segment()
+                    recenterTrigger += 1
+                },
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = CircleShape,
+                tonalElevation = 0.dp,
+                modifier = Modifier.size(Dimens.minimumTouchTarget),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.MyLocation,
+                        contentDescription = stringResource(R.string.map_recenter),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            FilledIconButton(
+                onClick = {
+                    haptics.toggle(true)
+                    layer = layer.next()
+                },
+                modifier = Modifier.size(Dimens.minimumTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Layers,
+                    contentDescription = stringResource(R.string.recorder_layer_toggle) +
+                        " " + stringResource(R.string.separator_dot) + " " +
+                        stringResource(layer.labelRes),
+                    modifier = Modifier.rotate(layerRotation),
+                )
+            }
         }
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -236,7 +297,18 @@ internal fun ParkingMapPanel(destination: Destination) {
                 .padding(Dimens.tightGap),
         ) {
             Text(
-                text = destination.parking.formatted,
+                text = if (content.activeLeg == RouteLegTab.ROAD_TO_PARKING) {
+                    stringResource(
+                        R.string.route_origin_value,
+                        distanceLabel(content.plan.oneWayRoadMeters),
+                        compactMinutesLabel(content.plan.driveMinutes),
+                    )
+                } else {
+                    val primaryTrack = content.curatedTracks.firstOrNull()
+                    val dist = primaryTrack?.distanceMeters ?: content.destination.walkDistanceMeters
+                    val elev = primaryTrack?.elevationGainMeters ?: content.destination.elevationGainMeters
+                    "${distanceLabel(dist)} · ${elevationLabel(elev)}"
+                },
                 style = MetricType.Small,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = Dimens.itemGap, vertical = 6.dp),
@@ -248,6 +320,7 @@ internal fun ParkingMapPanel(destination: Destination) {
 @Composable
 private fun ParkingMapFallback(
     destination: Destination,
+    parkingPoint: GeoPoint,
     loading: Boolean,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -278,7 +351,7 @@ private fun ParkingMapFallback(
                 text = if (loading) {
                     stringResource(R.string.map_loading)
                 } else {
-                    destination.parking.formatted
+                    parkingPoint.formatted.ifBlank { destination.parking.formatted }
                 },
                 style = MetricType.Small,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -288,11 +361,14 @@ private fun ParkingMapFallback(
 }
 
 @Composable
-private fun RealRouteMap(
-    destination: Destination,
+private fun RealUnifiedRouteMap(
+    content: RoutePlanUiState.Content,
     layer: RouteMapLayer,
+    recenterTrigger: Int,
+    reducedMotion: Boolean,
     parkingColor: Color,
     attractionColor: Color,
+    shelterColor: Color,
     visible: Boolean,
     onStyleReady: (RouteMapHandle) -> Unit,
 ) {
@@ -300,6 +376,7 @@ private fun RealRouteMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var handle by remember { mutableStateOf<RouteMapHandle?>(null) }
     var pendingBounds by remember { mutableStateOf<LatLngBounds?>(null) }
+    var hasFittedOnce by remember(content.destination.id) { mutableStateOf(false) }
 
     AndroidView(
         modifier = Modifier
@@ -313,16 +390,17 @@ private fun RealRouteMap(
         },
     )
 
-    LaunchedEffect(map, layer, parkingColor, attractionColor) {
+    LaunchedEffect(map, layer, parkingColor, attractionColor, shelterColor) {
         val activeMap = map ?: return@LaunchedEffect
         activeMap.setStyle(mapLibreStyleBuilder(layer.styleSpec)) { style ->
-            val sources = installRoutePlanLayers(style, parkingColor, attractionColor)
+            val sources = installRoutePlanLayers(style, parkingColor, attractionColor, shelterColor)
             if (sources != null) {
                 val built = RouteMapHandle(
                     layer = layer,
                     map = activeMap,
-                    markerSource = sources.first,
-                    legSource = sources.second,
+                    markerSource = sources.markerSource,
+                    legSource = sources.legSource,
+                    returnLegSource = sources.returnLegSource,
                 )
                 handle = built
                 onStyleReady(built)
@@ -330,43 +408,145 @@ private fun RealRouteMap(
         }
     }
 
-    LaunchedEffect(handle, destination.id) {
+    LaunchedEffect(
+        handle,
+        content.destination.id,
+        content.origin,
+        content.effectiveParking,
+        content.activeLeg,
+        content.curatedTracks,
+        content.trailPois,
+        recenterTrigger,
+    ) {
         val active = handle ?: return@LaunchedEffect
-        val parkingPt = Point.fromLngLat(destination.parking.longitude, destination.parking.latitude)
-        val attractionPt = Point.fromLngLat(destination.attraction.longitude, destination.attraction.latitude)
-        val markers = FeatureCollection.fromFeatures(
-            listOf(
-                Feature.fromGeometry(parkingPt).apply { addStringProperty(ROLE_KEY, ROLE_PARKING) },
-                Feature.fromGeometry(attractionPt).apply { addStringProperty(ROLE_KEY, ROLE_ATTRACTION) },
-            ),
-        )
-        active.markerSource.setGeoJson(markers)
-        active.legSource.setGeoJson(
-            Feature.fromGeometry(LineString.fromLngLats(listOf(parkingPt, attractionPt))),
-        )
-        val parkingLatLng = LatLng(destination.parking.latitude, destination.parking.longitude)
-        val attractionLatLng = LatLng(destination.attraction.latitude, destination.attraction.longitude)
-        val samePoint = destination.parking.latitude == destination.attraction.latitude &&
-            destination.parking.longitude == destination.attraction.longitude
-        if (samePoint) {
-            active.map.moveCamera(CameraUpdateFactory.newLatLngZoom(parkingLatLng, 14.5))
-        } else {
-            val bounds = LatLngBounds.Builder()
-                .include(parkingLatLng)
-                .include(attractionLatLng)
-                .build()
-            val view = mapView
-            if (view != null && view.width > 0 && view.height > 0) {
-                active.map.moveCamera(
-                    CameraUpdateFactory.newLatLngBounds(bounds, ROUTE_MAP_PADDING_PX),
+        val boundsPoints = mutableListOf<GeoPoint>()
+
+        when (content.activeLeg) {
+            RouteLegTab.ROAD_TO_PARKING -> {
+                val originPt = Point.fromLngLat(content.origin.longitude, content.origin.latitude)
+                val parkingPt = Point.fromLngLat(
+                    content.effectiveParking.longitude,
+                    content.effectiveParking.latitude,
                 )
+                active.markerSource.setGeoJson(
+                    FeatureCollection.fromFeatures(
+                        listOf(
+                            Feature.fromGeometry(originPt).apply { addStringProperty(ROLE_KEY, ROLE_PARKING) },
+                            Feature.fromGeometry(parkingPt).apply { addStringProperty(ROLE_KEY, ROLE_ATTRACTION) },
+                        ),
+                    ),
+                )
+                active.legSource.setGeoJson(
+                    Feature.fromGeometry(LineString.fromLngLats(listOf(originPt, parkingPt))),
+                )
+                active.returnLegSource.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+                boundsPoints += content.origin
+                boundsPoints += content.effectiveParking
+            }
+            RouteLegTab.TRAIL_FROM_PARKING -> {
+                val outbound = content.curatedTracks.firstOrNull { it.direction == TrailDirection.OUTBOUND }
+                    ?: content.curatedTracks.firstOrNull()
+                val ret = content.curatedTracks.firstOrNull { it.direction == TrailDirection.RETURN }
+
+                if (outbound != null && outbound.points.size >= 2) {
+                    val outLine = outbound.points.map {
+                        Point.fromLngLat(it.point.longitude, it.point.latitude)
+                    }
+                    active.legSource.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(outLine)))
+                    outbound.points.forEach { boundsPoints += it.point }
+                } else {
+                    val parkingPt = Point.fromLngLat(
+                        content.effectiveParking.longitude,
+                        content.effectiveParking.latitude,
+                    )
+                    val attractionPt = Point.fromLngLat(
+                        content.destination.attraction.longitude,
+                        content.destination.attraction.latitude,
+                    )
+                    active.legSource.setGeoJson(
+                        Feature.fromGeometry(LineString.fromLngLats(listOf(parkingPt, attractionPt))),
+                    )
+                    boundsPoints += content.effectiveParking
+                    boundsPoints += content.destination.attraction
+                }
+
+                if (ret != null && ret.points.size >= 2) {
+                    val retLine = ret.points.map {
+                        Point.fromLngLat(it.point.longitude, it.point.latitude)
+                    }
+                    active.returnLegSource.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(retLine)))
+                    ret.points.forEach { boundsPoints += it.point }
+                } else {
+                    active.returnLegSource.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+                }
+
+                val markerFeatures = if (content.trailPois.isNotEmpty()) {
+                    content.trailPois.map { poi ->
+                        boundsPoints += poi.point
+                        val role = when (poi.kind) {
+                            TrailPoiKind.PARKING -> ROLE_PARKING
+                            TrailPoiKind.SHELTER -> ROLE_SHELTER
+                            TrailPoiKind.POOL -> ROLE_ATTRACTION
+                        }
+                        Feature.fromGeometry(Point.fromLngLat(poi.point.longitude, poi.point.latitude))
+                            .apply { addStringProperty(ROLE_KEY, role) }
+                    }
+                } else {
+                    val parkingPt = Point.fromLngLat(
+                        content.effectiveParking.longitude,
+                        content.effectiveParking.latitude,
+                    )
+                    val attractionPt = Point.fromLngLat(
+                        content.destination.attraction.longitude,
+                        content.destination.attraction.latitude,
+                    )
+                    listOf(
+                        Feature.fromGeometry(parkingPt).apply { addStringProperty(ROLE_KEY, ROLE_PARKING) },
+                        Feature.fromGeometry(attractionPt).apply { addStringProperty(ROLE_KEY, ROLE_ATTRACTION) },
+                    )
+                }
+                active.markerSource.setGeoJson(FeatureCollection.fromFeatures(markerFeatures))
+            }
+        }
+
+        val distinct = boundsPoints.distinctBy { it.latitude to it.longitude }
+        if (distinct.size < 2) {
+            val single = distinct.firstOrNull() ?: content.effectiveParking
+            val update = CameraUpdateFactory.newLatLngZoom(
+                LatLng(single.latitude, single.longitude),
+                14.0,
+            )
+            if (reducedMotion || !hasFittedOnce) {
+                active.map.moveCamera(update)
             } else {
-                pendingBounds = bounds
+                active.map.animateCamera(update, ROUTE_CAMERA_ANIM_MILLIS)
+            }
+            hasFittedOnce = true
+        } else {
+            val bounds = runCatching {
+                LatLngBounds.Builder().apply {
+                    distinct.forEach { pt -> include(LatLng(pt.latitude, pt.longitude)) }
+                }.build()
+            }.getOrNull()
+            if (bounds != null) {
+                val view = mapView
+                if (view != null && view.width > 0 && view.height > 0) {
+                    val safePad = minOf(ROUTE_MAP_PADDING_PX, view.width / 4, view.height / 4)
+                    val update = CameraUpdateFactory.newLatLngBounds(bounds, safePad)
+                    if (reducedMotion || !hasFittedOnce) {
+                        active.map.moveCamera(update)
+                    } else {
+                        active.map.animateCamera(update, ROUTE_CAMERA_ANIM_MILLIS)
+                    }
+                    hasFittedOnce = true
+                } else {
+                    pendingBounds = bounds
+                }
             }
         }
     }
 
-    DisposableEffect(mapView) {
+    DisposableEffect(mapView, reducedMotion) {
         val view = mapView
         if (view == null) {
             onDispose { }
@@ -374,9 +554,14 @@ private fun RealRouteMap(
             val listener = ViewTreeObserver.OnGlobalLayoutListener {
                 val bounds = pendingBounds ?: return@OnGlobalLayoutListener
                 if (view.width > 0 && view.height > 0) {
-                    map?.moveCamera(
-                        CameraUpdateFactory.newLatLngBounds(bounds, ROUTE_MAP_PADDING_PX),
-                    )
+                    val safePad = minOf(ROUTE_MAP_PADDING_PX, view.width / 4, view.height / 4)
+                    val update = CameraUpdateFactory.newLatLngBounds(bounds, safePad)
+                    if (reducedMotion) {
+                        map?.moveCamera(update)
+                    } else {
+                        map?.animateCamera(update, ROUTE_CAMERA_ANIM_MILLIS)
+                    }
+                    hasFittedOnce = true
                     pendingBounds = null
                 }
             }
@@ -388,20 +573,36 @@ private fun RealRouteMap(
     BindMapViewLifecycle(mapView)
 }
 
+private data class InstalledRouteSources(
+    val markerSource: GeoJsonSource,
+    val legSource: GeoJsonSource,
+    val returnLegSource: GeoJsonSource,
+)
+
 private fun installRoutePlanLayers(
     style: Style,
     parkingColor: Color,
     attractionColor: Color,
-): Pair<GeoJsonSource, GeoJsonSource>? = runCatching {
+    shelterColor: Color,
+): InstalledRouteSources? = runCatching {
     val legSource = GeoJsonSource(ROUTE_LEG_SOURCE_ID)
+    val returnLegSource = GeoJsonSource(ROUTE_RETURN_LEG_SOURCE_ID)
     val markerSource = GeoJsonSource(ROUTE_MARKER_SOURCE_ID)
     style.addSource(legSource)
+    style.addSource(returnLegSource)
     style.addSource(markerSource)
     style.addLayer(
         LineLayer(ROUTE_LEG_LAYER_ID, ROUTE_LEG_SOURCE_ID).withProperties(
             PropertyFactory.lineColor(parkingColor.toArgb()),
             PropertyFactory.lineWidth(3.5f),
             PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    style.addLayer(
+        LineLayer(ROUTE_RETURN_LEG_LAYER_ID, ROUTE_RETURN_LEG_SOURCE_ID).withProperties(
+            PropertyFactory.lineColor(attractionColor.toArgb()),
+            PropertyFactory.lineWidth(3.0f),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         ),
     )
@@ -416,6 +617,16 @@ private fun installRoutePlanLayers(
             ),
     )
     style.addLayer(
+        CircleLayer(ROUTE_SHELTER_LAYER_ID, ROUTE_MARKER_SOURCE_ID)
+            .withFilter(Expression.eq(Expression.get(ROLE_KEY), Expression.literal(ROLE_SHELTER)))
+            .withProperties(
+                PropertyFactory.circleRadius(7.5f),
+                PropertyFactory.circleColor(shelterColor.toArgb()),
+                PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+                PropertyFactory.circleStrokeWidth(2.5f),
+            ),
+    )
+    style.addLayer(
         CircleLayer(ROUTE_ATTRACTION_LAYER_ID, ROUTE_MARKER_SOURCE_ID)
             .withFilter(Expression.eq(Expression.get(ROLE_KEY), Expression.literal(ROLE_ATTRACTION)))
             .withProperties(
@@ -425,86 +636,31 @@ private fun installRoutePlanLayers(
                 PropertyFactory.circleStrokeWidth(2.5f),
             ),
     )
-    markerSource to legSource
+    InstalledRouteSources(
+        markerSource = markerSource,
+        legSource = legSource,
+        returnLegSource = returnLegSource,
+    )
 }.getOrNull()
 
 private const val ROUTE_MAP_TIMEOUT_MILLIS = 6_000L
 private const val ROUTE_MAP_PADDING_PX = 96
+private const val ROUTE_CAMERA_ANIM_MILLIS = 650
 private const val ROUTE_LEG_SOURCE_ID = "route-plan-leg-source"
+private const val ROUTE_RETURN_LEG_SOURCE_ID = "route-plan-return-leg-source"
 private const val ROUTE_MARKER_SOURCE_ID = "route-plan-marker-source"
 private const val ROUTE_LEG_LAYER_ID = "route-plan-leg-layer"
+private const val ROUTE_RETURN_LEG_LAYER_ID = "route-plan-return-leg-layer"
 private const val ROUTE_PARKING_LAYER_ID = "route-plan-parking-layer"
+private const val ROUTE_SHELTER_LAYER_ID = "route-plan-shelter-layer"
 private const val ROUTE_ATTRACTION_LAYER_ID = "route-plan-attraction-layer"
 private const val ROLE_KEY = "role"
 private const val ROLE_PARKING = "parking"
+private const val ROLE_SHELTER = "shelter"
 private const val ROLE_ATTRACTION = "attraction"
 
 @Composable
-internal fun OriginSelector(
-    content: RoutePlanUiState.Content,
-    onSelectOrigin: (OriginMode) -> Unit,
-) {
-    val haptics = rememberPanamaHaptics()
-    ThemeAwareCard(
-        modifier = Modifier.fillMaxWidth(),
-        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(Dimens.cardCorner),
-    ) {
-        Column(
-            modifier = Modifier.padding(Dimens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-        ) {
-            Text(
-                text = stringResource(R.string.route_origin_selector_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.tertiary,
-            )
-            val options = OriginMode.entries
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, mode ->
-                    SegmentedButton(
-                        selected = content.originMode == mode,
-                        onClick = {
-                            haptics.segment()
-                            onSelectOrigin(mode)
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        label = {
-                            Text(
-                                text = stringResource(
-                                    when (mode) {
-                                        OriginMode.CURRENT_LOCATION ->
-                                            R.string.route_origin_current
-                                        OriginMode.CUSTOM -> R.string.route_origin_custom
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
-            Text(
-                text = if (content.isLocatingOrigin) {
-                    stringResource(R.string.route_origin_locating)
-                } else {
-                    stringResource(
-                        if (content.originMode == OriginMode.CURRENT_LOCATION) {
-                            R.string.route_origin_current_value
-                        } else {
-                            R.string.route_origin_custom_value
-                        },
-                        content.origin.formatted,
-                    )
-                },
-                style = MetricType.Small,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun RouteDetailsCard(content: RoutePlanUiState.Content) {
+internal fun RouteLegDetailsCard(content: RoutePlanUiState.Content) {
     val destination = content.destination
     ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
@@ -519,9 +675,13 @@ internal fun RouteDetailsCard(content: RoutePlanUiState.Content) {
                 label = stringResource(R.string.route_origin_label),
                 value = stringResource(
                     R.string.route_origin_value,
-                    distanceLabel(content.plan.oneWayDistanceMeters),
-                    driveLabel(content.plan.driveMinutes),
+                    distanceLabel(content.plan.oneWayRoadMeters),
+                    compactMinutesLabel(content.plan.driveMinutes),
                 ),
+            )
+            InfoRow(
+                label = stringResource(R.string.route_parking_label),
+                value = content.effectiveParking.formatted,
             )
             InfoRow(
                 label = stringResource(R.string.route_walk_label),
@@ -531,10 +691,231 @@ internal fun RouteDetailsCard(content: RoutePlanUiState.Content) {
                 label = stringResource(R.string.route_elevation_label),
                 value = elevationLabel(destination.elevationGainMeters),
             )
-            InfoRow(
-                label = stringResource(R.string.route_attraction_coords_label),
-                value = destination.attraction.formatted,
+        }
+    }
+}
+
+/**
+ * Filtro interactivo de vehículo para Tramo 1 (Sedán, SUV, 4x4/NP300) con
+ * semáforo de acceso comunitario del destino y consumo L/100 km.
+ */
+@Composable
+internal fun VehicleFilterCard(
+    content: RoutePlanUiState.Content,
+    onSelectVehicle: (VehicleType) -> Unit,
+) {
+    val haptics = rememberPanamaHaptics()
+    val options = VehicleType.entries
+    val summary = content.destination.vehicleAccess[content.vehicle]
+    ThemeAwareCard(
+        modifier = Modifier.fillMaxWidth(),
+        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Dimens.cardCorner),
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.route_vehicle_filter_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.route_vehicle_value,
+                            FuelCalculator.consumptionLitersPer100Km(content.vehicle).toFloat(),
+                        ),
+                        style = MetricType.Small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (summary != null) {
+                    TonalTag(
+                        text = summary.status.displayName(),
+                        tone = when (summary.status) {
+                            AccessStatus.CLEAR -> Tone.Success
+                            AccessStatus.CAUTION -> Tone.Secondary
+                            AccessStatus.BLOCKED, AccessStatus.CLOSED -> Tone.Danger
+                        },
+                    )
+                }
+            }
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, vehicle ->
+                    val label = when (vehicle) {
+                        VehicleType.SEDAN -> stringResource(R.string.vehicle_sedan)
+                        VehicleType.SUV -> stringResource(R.string.vehicle_suv)
+                        VehicleType.FOUR_BY_FOUR -> stringResource(R.string.route_vehicle_4x4_np300)
+                    }
+                    SegmentedButton(
+                        selected = content.vehicle == vehicle,
+                        onClick = {
+                            haptics.segment()
+                            onSelectVehicle(vehicle)
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                        modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Sección Tramo 2 (Parking → Sendero/GPX): métricas reales del sendero,
+ * trazos GPX interactivos reutilizando `RouteTraceCard` (abren `TrackDetailSheet`)
+ * y lista de POIs del recorrido.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TrailLegSection(
+    content: RoutePlanUiState.Content,
+    onOpenCuratedTrack: (CuratedGpxTrack) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val destination = content.destination
+    val primaryTrack = content.curatedTracks.firstOrNull()
+    val distanceMeters = primaryTrack?.distanceMeters ?: destination.walkDistanceMeters
+    val elevationMeters = primaryTrack?.elevationGainMeters ?: destination.elevationGainMeters
+    val durationText = primaryTrack?.let { durationLabel(it.durationMillis) }
+        ?: compactMinutesLabel(destination.walkMinutes)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+    ) {
+        ThemeAwareCard(
+            modifier = Modifier.fillMaxWidth(),
+            baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(Dimens.cardCorner),
+        ) {
+            Column(
+                modifier = Modifier.padding(Dimens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+            ) {
+                Text(
+                    text = stringResource(R.string.route_trail_metrics_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                InfoRow(
+                    label = stringResource(R.string.recorder_stat_distance),
+                    value = distanceLabel(distanceMeters),
+                )
+                InfoRow(
+                    label = stringResource(R.string.recorder_stat_time),
+                    value = durationText,
+                )
+                InfoRow(
+                    label = stringResource(R.string.route_elevation_label),
+                    value = elevationLabel(elevationMeters),
+                )
+                primaryTrack?.cubittMetrics?.averagePaceSecPerKm?.let { pace ->
+                    InfoRow(
+                        label = stringResource(R.string.cubitt_stat_pace),
+                        value = stringResource(R.string.cubitt_pace_value, CubittMetrics.formatPace(pace)),
+                    )
+                }
+                InfoRow(
+                    label = stringResource(R.string.route_attraction_coords_label),
+                    value = destination.attraction.formatted,
+                )
+                if (content.terrainTags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    ) {
+                        content.terrainTags.forEach { tag ->
+                            TonalTag(text = tag, tone = Tone.Neutral)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (content.curatedTracks.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.route_trail_tracks_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
+            content.curatedTracks.forEach { track ->
+                RouteTraceCard(
+                    destinationName = track.name,
+                    path = track.points.map { it.point },
+                    walkDistanceMeters = track.distanceMeters,
+                    elevationGainMeters = track.elevationGainMeters,
+                    onClick = { onOpenCuratedTrack(track) },
+                )
+            }
+        } else {
+            InfoNotice(
+                text = stringResource(R.string.route_trail_no_gpx_notice),
+                icon = PanamaIcons.Route,
+            )
+        }
+
+        if (content.trailPois.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.track_pois_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            content.trailPois.forEach { poi ->
+                val poiTitle = when (poi.kind) {
+                    TrailPoiKind.PARKING -> stringResource(R.string.map_poi_parking)
+                    TrailPoiKind.SHELTER -> stringResource(R.string.map_poi_shelter)
+                    TrailPoiKind.POOL -> stringResource(R.string.map_poi_pool)
+                }
+                ThemeAwareCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(Dimens.innerCorner),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.itemGap, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = poiTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = poi.point.formatted,
+                                style = MetricType.Small,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (poi.elevationMeters > 0) {
+                            TonalTag(
+                                text = stringResource(R.string.cubitt_elevation_max_value, poi.elevationMeters),
+                                tone = Tone.Secondary,
+                                style = MetricType.Small,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -599,7 +980,11 @@ private fun VehicleBlock(content: RoutePlanUiState.Content) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = content.vehicle.displayName(),
+                text = if (content.vehicle == VehicleType.FOUR_BY_FOUR) {
+                    stringResource(R.string.route_vehicle_4x4_np300)
+                } else {
+                    content.vehicle.displayName()
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1597,8 +1982,6 @@ private fun TopographicContours(
         }
     }
 }
-
-private val MAP_PANEL_HEIGHT = 220.dp
 
 private const val LABEL_ALPHA = 0.72f
 private const val ALERT_TAG_ALPHA = 0.14f

@@ -10,18 +10,26 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.core.ui.UiError
 import com.panamatrip.app.core.ui.UiNotice
+import com.panamatrip.app.data.track.AssetGpxTrackLoader
+import com.panamatrip.app.data.track.LoadedDestinationTrails
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsEngine
 import com.panamatrip.app.domain.logistics.LogisticsInput
+import com.panamatrip.app.domain.logistics.PanamaPlaceCatalog
 import com.panamatrip.app.domain.logistics.RoutePicker
+import com.panamatrip.app.domain.logistics.RoutePlaceOption
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
 import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.VehicleType
+import com.panamatrip.app.domain.repository.CollectionRepository
+import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import com.panamatrip.app.domain.repository.RoutePlanRepository
+import com.panamatrip.app.domain.track.CuratedTrailCatalog
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,6 +49,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,6 +63,9 @@ class RoutePlanViewModel(
     private val routePlanRepository: RoutePlanRepository,
     private val locationSource: suspend () -> GeoPoint? = { null },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val collectionRepository: CollectionRepository? = null,
+    private val communityRepository: CommunityRepository? = null,
+    private val gpxTrackLoader: AssetGpxTrackLoader? = null,
 ) : ViewModel() {
 
     /**
@@ -64,18 +77,27 @@ class RoutePlanViewModel(
         savedStateHandle.get<String>(ARG_DESTINATION_ID)?.takeIf { it.isNotBlank() },
     )
     private val retryTrigger = MutableStateFlow(0)
+    private val vehicleOverride = MutableStateFlow<VehicleType?>(null)
     private val fuelOverride = MutableStateFlow<FuelType?>(null)
     private val surchargeOverride = MutableStateFlow<Boolean?>(null)
     private val scheduleMode = MutableStateFlow(ScheduleTimeMode.DEPARTURE)
     private val selectedMinuteOfDay = MutableStateFlow(DEFAULT_SCHEDULE_MINUTE)
+    private val activeLeg = MutableStateFlow(RouteLegTab.ROAD_TO_PARKING)
     private val originMode = MutableStateFlow(OriginMode.CURRENT_LOCATION)
     private val gpsLocation = MutableStateFlow<GeoPoint?>(null)
+    private val customOriginPoint = MutableStateFlow<GeoPoint?>(null)
+    private val customOriginLabel = MutableStateFlow<String?>(null)
+    private val customParkingPoint = MutableStateFlow<GeoPoint?>(null)
+    private val customParkingLabel = MutableStateFlow<String?>(null)
     private val locatingOrigin = MutableStateFlow(false)
     private val pickerQuery = MutableStateFlow("")
     private val pickerRadiusKm = MutableStateFlow<Int?>(RoutePicker.DEFAULT_RADIUS_KM)
+    private val recentPlacesState = MutableStateFlow<List<RoutePlaceOption>>(emptyList())
+    private val loadedTrailsByDestination = MutableStateFlow<Map<String, LoadedDestinationTrails>>(emptyMap())
     private var locationJob: Job? = null
     private var locationRequest = 0
     private var lastDestinationId: String? = null
+    private var latestDestinations: List<Destination> = emptyList()
 
     private val noticeChannel = MutableSharedFlow<UiNotice>(
         extraBufferCapacity = NOTICE_BUFFER,
@@ -83,19 +105,48 @@ class RoutePlanViewModel(
     )
     val notices: SharedFlow<UiNotice> = noticeChannel.asSharedFlow()
 
+    private val favoritePlacesFlow: Flow<List<RoutePlaceOption>> =
+        if (collectionRepository != null && communityRepository != null) {
+            combine(
+                collectionRepository.observeSavedPostIds(),
+                communityRepository.observePosts(),
+            ) { savedIds, posts ->
+                posts
+                    .asSequence()
+                    .filter { it.id in savedIds }
+                    .map { it.destination }
+                    .distinctBy { it.id }
+                    .map { dest ->
+                        RoutePlaceOption(
+                            id = "fav-${dest.id}",
+                            name = dest.name,
+                            subtitle = dest.province,
+                            point = dest.parking,
+                            destinationId = dest.id,
+                            isFavorite = true,
+                        )
+                    }
+                    .toList()
+            }.catch { emit(emptyList()) }
+        } else {
+            flowOf(emptyList())
+        }
+
     val state: StateFlow<RoutePlanUiState> = retryTrigger.flatMapLatest {
         combine(
             destinationRepository.observeDestinations(),
             preferencesRepository.preferences,
             requestedDestinationId,
         ) { destinations, preferences, requestedId ->
+            latestDestinations = destinations
             val destinationId = requestedId ?: preferences.activeRouteDestinationId
-            destinations.firstOrNull { it.id == destinationId } to preferences
-        }.flatMapLatest { (destination, preferences) ->
+            Triple(destinations, destinations.firstOrNull { it.id == destinationId }, preferences)
+        }.flatMapLatest { (destinations, destination, preferences) ->
             if (destination == null) {
-                pickerFlow(preferences)
+                pickerFlow(destinations, preferences)
             } else {
-                planFlow(destination, preferences)
+                loadCuratedTrailsIfNeeded(destination.id)
+                planFlow(destinations, destination, preferences)
             }
         }.catch { emit(RoutePlanUiState.Error(UiError.DATABASE)) }
     }.stateIn(
@@ -145,8 +196,79 @@ class RoutePlanViewModel(
             originMode.value = OriginMode.CUSTOM
             return
         }
+        customOriginPoint.value = null
+        customOriginLabel.value = null
         originMode.value = OriginMode.CURRENT_LOCATION
         refreshLocation()
+    }
+
+    /**
+     * Fija un punto de salida personalizado (desde búsqueda, favoritos/recientes
+     * o «Elegir en el mapa») y actualiza el trayecto al instante.
+     */
+    fun selectCustomOrigin(point: GeoPoint, label: String?) {
+        cancelLocationRequest()
+        originMode.value = OriginMode.CUSTOM
+        customOriginPoint.value = point
+        val resolvedLabel = label?.takeIf { it.isNotBlank() }
+            ?: PanamaPlaceCatalog.nearestPlaceLabel(point, latestDestinations)
+        customOriginLabel.value = resolvedLabel
+        recordRecentPlace(
+            RoutePlaceOption(
+                id = "recent-origin-${point.latitude}-${point.longitude}",
+                name = resolvedLabel ?: point.formatted,
+                subtitle = point.formatted,
+                point = point,
+                isRecent = true,
+            ),
+        )
+    }
+
+    /**
+     * Fija o ajusta el destino/estacionamiento desde búsqueda, favoritos/recientes
+     * o «Elegir en el mapa». Si no hay destino activo, selecciona el destino más
+     * cercano del catálogo con el pin elegido como estacionamiento efectivo.
+     */
+    fun selectCustomDestinationParking(
+        point: GeoPoint,
+        label: String?,
+        destinationId: String? = null,
+    ) {
+        val currentDestination = (state.value as? RoutePlanUiState.Content)?.destination
+        val resolvedLabel = label?.takeIf { it.isNotBlank() }
+            ?: PanamaPlaceCatalog.nearestPlaceLabel(point, latestDestinations)
+        val targetDestination = when {
+            destinationId != null -> latestDestinations.firstOrNull { it.id == destinationId }
+            currentDestination != null -> currentDestination
+            else -> PanamaPlaceCatalog.nearestDestination(point, latestDestinations)
+        }
+        if (targetDestination != null) {
+            val isSameDestination = currentDestination?.id == targetDestination.id
+            val usesCustomParking = targetDestination.parking != point
+            if (!isSameDestination) {
+                requestedDestinationId.value = null
+                savedStateHandle[ARG_DESTINATION_ID] = null
+                lastDestinationId = targetDestination.id
+                persistRoute(targetDestination.id)
+            }
+            if (usesCustomParking) {
+                customParkingPoint.value = point
+                customParkingLabel.value = resolvedLabel
+            } else {
+                customParkingPoint.value = null
+                customParkingLabel.value = null
+            }
+            recordRecentPlace(
+                RoutePlaceOption(
+                    id = "recent-dest-${targetDestination.id}",
+                    name = resolvedLabel ?: targetDestination.name,
+                    subtitle = targetDestination.province,
+                    point = point,
+                    destinationId = targetDestination.id,
+                    isRecent = true,
+                ),
+            )
+        }
     }
 
     /** `silent` (arranque del picker) no emite el aviso de permiso denegado. */
@@ -186,13 +308,25 @@ class RoutePlanViewModel(
     }
 
     private fun resetTransientSelection() {
+        vehicleOverride.value = null
         fuelOverride.value = null
         surchargeOverride.value = null
         scheduleMode.value = ScheduleTimeMode.DEPARTURE
         selectedMinuteOfDay.value = DEFAULT_SCHEDULE_MINUTE
+        activeLeg.value = RouteLegTab.ROAD_TO_PARKING
+        customParkingPoint.value = null
+        customParkingLabel.value = null
         cancelLocationRequest()
         originMode.value = OriginMode.CUSTOM
         gpsLocation.value = null
+    }
+
+    fun selectLeg(leg: RouteLegTab) {
+        activeLeg.value = leg
+    }
+
+    fun selectVehicle(vehicle: VehicleType) {
+        vehicleOverride.value = vehicle
     }
 
     fun selectFuel(fuelType: FuelType) {
@@ -228,8 +362,22 @@ class RoutePlanViewModel(
 
     /** Elige el destino del picker: persiste y dispara el cálculo logístico. */
     fun selectPick(destinationId: String) {
+        customParkingPoint.value = null
+        customParkingLabel.value = null
         requestedDestinationId.value = null
         savedStateHandle[ARG_DESTINATION_ID] = null
+        latestDestinations.firstOrNull { it.id == destinationId }?.let { dest ->
+            recordRecentPlace(
+                RoutePlaceOption(
+                    id = "recent-dest-${dest.id}",
+                    name = dest.name,
+                    subtitle = dest.province,
+                    point = dest.parking,
+                    destinationId = dest.id,
+                    isRecent = true,
+                ),
+            )
+        }
         persistRoute(destinationId)
     }
 
@@ -250,6 +398,8 @@ class RoutePlanViewModel(
     }
 
     fun clearRoute() {
+        customParkingPoint.value = null
+        customParkingLabel.value = null
         requestedDestinationId.value = null
         savedStateHandle[ARG_DESTINATION_ID] = null
         viewModelScope.launch {
@@ -261,29 +411,69 @@ class RoutePlanViewModel(
         retryTrigger.update { it + 1 }
     }
 
+    private fun recordRecentPlace(place: RoutePlaceOption) {
+        recentPlacesState.update { current ->
+            (listOf(place) + current.filterNot {
+                it.name.equals(place.name, ignoreCase = true) ||
+                    (place.destinationId != null && it.destinationId == place.destinationId)
+            }).take(MAX_RECENT_PLACES)
+        }
+    }
+
+    private fun loadCuratedTrailsIfNeeded(destinationId: String) {
+        val loader = gpxTrackLoader ?: return
+        if (loadedTrailsByDestination.value.containsKey(destinationId)) return
+        viewModelScope.launch {
+            val loaded = runCatching { loader.loadForDestination(destinationId) }.getOrNull()
+                ?: return@launch
+            if (loaded.tracks.isNotEmpty() || loaded.pois.isNotEmpty()) {
+                loadedTrailsByDestination.update { it + (destinationId to loaded) }
+            }
+        }
+    }
+
+    private fun originSelectionFlow(): Flow<OriginSelection> = combine(
+        originMode,
+        gpsLocation,
+        locatingOrigin,
+        customOriginPoint,
+        customOriginLabel,
+    ) { mode, gps, locating, customPt, customLabel ->
+        OriginSelection(
+            mode = mode,
+            gps = gps,
+            locating = locating,
+            customPoint = customPt,
+            customLabel = customLabel,
+        )
+    }
+
     /**
      * Picker sin destino activo: lista por distancia real desde el origen
      * (guardado al instante, GPS al llegar el fix — re-orden silencioso).
      * La coincidencia de búsqueda gana al radio, marcada «fuera del radio».
      */
-    private fun pickerFlow(preferences: UserPreferences): Flow<RoutePlanUiState> =
+    private fun pickerFlow(
+        destinations: List<Destination>,
+        preferences: UserPreferences,
+    ): Flow<RoutePlanUiState> =
         combine(
-            destinationRepository.observeDestinations(),
             pickerQuery,
             pickerRadiusKm,
-            combine(originMode, gpsLocation, locatingOrigin) { mode, gps, locating ->
-                Triple(mode, gps, locating)
-            },
-        ) { destinations, query, radiusKm, (mode, gps, locating) ->
-            val origin = if (mode == OriginMode.CURRENT_LOCATION) {
-                gps ?: preferences.origin
+            originSelectionFlow(),
+            favoritePlacesFlow,
+            recentPlacesState,
+        ) { query, radiusKm, originSel, favorites, recents ->
+            val origin = resolveOriginPoint(originSel, preferences)
+            val originLabel = if (originSel.mode == OriginMode.CUSTOM) {
+                originSel.customLabel
             } else {
-                preferences.origin
+                null
             }
             RoutePlanUiState.PickDestination(
                 origin = origin,
-                originMode = mode,
-                isLocatingOrigin = locating,
+                originMode = originSel.mode,
+                isLocatingOrigin = originSel.locating,
                 query = query,
                 radiusKm = radiusKm,
                 picks = RoutePicker.select(
@@ -292,78 +482,131 @@ class RoutePlanViewModel(
                     query = query,
                     radiusKm = radiusKm,
                 ),
+                originLabel = originLabel,
+                favoritePlaces = favorites,
+                recentPlaces = recents,
+                allDestinations = destinations,
             )
         }
 
     private fun planFlow(
+        destinations: List<Destination>,
         destination: Destination,
         preferences: UserPreferences,
     ): Flow<RoutePlanUiState> {
-        val vehicle = preferences.preferredVehicle ?: destination.recommendedVehicle
+        val defaultVehicle = preferences.preferredVehicle ?: destination.recommendedVehicle
         val defaultFuel = preferences.preferredFuelType ?: DEFAULT_FUEL
         val suggestedSurcharge = LogisticsEngine.suggestsMountainSurcharge(destination)
         val scheduleSelection = combine(scheduleMode, selectedMinuteOfDay) { mode, minute ->
             mode to minute
         }
-        val selection = combine(
-            combine(fuelOverride, surchargeOverride, scheduleSelection) { fuel, surcharge, schedule ->
-                Triple(fuel, surcharge, schedule)
-            },
-            combine(originMode, gpsLocation, locatingOrigin) { mode, gps, locating ->
-                Triple(mode, gps, locating)
-            },
-        ) { (fuel, surcharge, schedule), (mode, gps, locating) ->
-            PlanSelection(
+        val logisticsSelection = combine(
+            vehicleOverride,
+            fuelOverride,
+            surchargeOverride,
+            scheduleSelection,
+            activeLeg,
+        ) { vehicle, fuel, surcharge, schedule, leg ->
+            LogisticsSelection(
+                vehicle = vehicle,
                 fuel = fuel,
                 surcharge = surcharge,
                 scheduleMode = schedule.first,
                 selectedMinuteOfDay = schedule.second,
-                originMode = mode,
-                gps = gps,
-                locating = locating,
+                activeLeg = leg,
             )
+        }
+        val endpointsSelection = combine(
+            originSelectionFlow(),
+            customParkingPoint,
+            customParkingLabel,
+        ) { originSel, parkingPt, parkingLabel ->
+            Triple(originSel, parkingPt, parkingLabel)
+        }
+        val placesAndTrails = combine(
+            favoritePlacesFlow,
+            recentPlacesState,
+            loadedTrailsByDestination,
+        ) { favorites, recents, trailsMap ->
+            Triple(favorites, recents, trailsMap[destination.id])
         }
 
         return combine(
             routePlanRepository.observeSavedPlans(destination.id, SAVED_PLANS_LIMIT),
-            selection,
-        ) { savedPlans, current ->
-            val fuel = current.fuel ?: defaultFuel
-            val surcharge = current.surcharge ?: suggestedSurcharge
-            val origin = if (current.originMode == OriginMode.CURRENT_LOCATION) {
-                current.gps ?: preferences.origin
+            logisticsSelection,
+            endpointsSelection,
+            placesAndTrails,
+        ) { savedPlans, logistics, (originSel, parkingOverride, parkingLabel), (favorites, recents, loadedTrails) ->
+            val vehicle = logistics.vehicle ?: defaultVehicle
+            val fuel = logistics.fuel ?: defaultFuel
+            val surcharge = logistics.surcharge ?: suggestedSurcharge
+            val origin = resolveOriginPoint(originSel, preferences)
+            val originLabel = if (originSel.mode == OriginMode.CUSTOM) {
+                originSel.customLabel
             } else {
-                preferences.origin
+                null
+            }
+            val effectiveParking = parkingOverride ?: destination.parking
+            val effectiveDestination = if (parkingOverride != null) {
+                destination.copy(parking = parkingOverride)
+            } else {
+                destination
             }
             val plan = LogisticsEngine.plan(
                 LogisticsInput(
                     origin = origin,
-                    destination = destination,
+                    destination = effectiveDestination,
                     vehicle = vehicle,
                     fuelType = fuel,
                     mountainSurcharge = surcharge,
-                    departureMinuteOfDay = current.selectedMinuteOfDay,
+                    departureMinuteOfDay = logistics.selectedMinuteOfDay,
                     month = currentMonth(),
-                    targetArrivalMinuteOfDay = current.selectedMinuteOfDay
-                        .takeIf { current.scheduleMode == ScheduleTimeMode.ARRIVAL },
+                    targetArrivalMinuteOfDay = logistics.selectedMinuteOfDay
+                        .takeIf { logistics.scheduleMode == ScheduleTimeMode.ARRIVAL },
                 ),
             )
+            val curatedTracks = loadedTrails?.tracks?.takeIf { it.isNotEmpty() }
+                ?: CuratedTrailCatalog.tracksFor(destination.id)
+            val trailPois = loadedTrails?.pois?.takeIf { it.isNotEmpty() }
+                ?: CuratedTrailCatalog.poisFor(destination.id)
+            val terrainTags = loadedTrails?.terrainTags?.takeIf { it.isNotEmpty() }
+                ?: CuratedTrailCatalog.terrainTagsFor(destination.id)
+
             RoutePlanUiState.Content(
                 destination = destination,
                 origin = origin,
-                originMode = current.originMode,
-                isLocatingOrigin = current.locating,
+                originMode = originSel.mode,
+                isLocatingOrigin = originSel.locating,
                 vehicle = vehicle,
                 fuelType = fuel,
                 surchargeEnabled = surcharge,
-                scheduleMode = current.scheduleMode,
-                selectedMinuteOfDay = current.selectedMinuteOfDay,
+                scheduleMode = logistics.scheduleMode,
+                selectedMinuteOfDay = logistics.selectedMinuteOfDay,
                 cashAlertsEnabled = preferences.cashAlertsEnabled,
                 preferredCurrency = preferences.preferredCurrency,
                 plan = plan,
                 savedPlans = savedPlans.map { it.toUi() },
+                originLabel = originLabel,
+                effectiveParking = effectiveParking,
+                customParkingLabel = parkingLabel,
+                activeLeg = logistics.activeLeg,
+                curatedTracks = curatedTracks,
+                trailPois = trailPois,
+                terrainTags = terrainTags,
+                favoritePlaces = favorites,
+                recentPlaces = recents,
+                allDestinations = destinations,
             )
         }
+    }
+
+    private fun resolveOriginPoint(
+        selection: OriginSelection,
+        preferences: UserPreferences,
+    ): GeoPoint = if (selection.mode == OriginMode.CURRENT_LOCATION) {
+        selection.gps ?: preferences.origin
+    } else {
+        selection.customPoint ?: preferences.origin
     }
 
     private fun currentMonth(): Int =
@@ -398,14 +641,21 @@ class RoutePlanViewModel(
         createdAtEpochMillis = createdAtEpochMillis,
     )
 
-    private data class PlanSelection(
+    private data class OriginSelection(
+        val mode: OriginMode,
+        val gps: GeoPoint?,
+        val locating: Boolean,
+        val customPoint: GeoPoint?,
+        val customLabel: String?,
+    )
+
+    private data class LogisticsSelection(
+        val vehicle: VehicleType?,
         val fuel: FuelType?,
         val surcharge: Boolean?,
         val scheduleMode: ScheduleTimeMode,
         val selectedMinuteOfDay: Int,
-        val originMode: OriginMode,
-        val gps: GeoPoint?,
-        val locating: Boolean,
+        val activeLeg: RouteLegTab,
     )
 
     companion object {
@@ -413,6 +663,7 @@ class RoutePlanViewModel(
         private const val STOP_TIMEOUT_MILLIS = 5_000L
         private const val NOTICE_BUFFER = 4
         private const val SAVED_PLANS_LIMIT = 3
+        private const val MAX_RECENT_PLACES = 6
         private val DEFAULT_FUEL = FuelType.GASOLINE_95
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
@@ -423,6 +674,9 @@ class RoutePlanViewModel(
                     preferencesRepository = container.preferencesRepository,
                     routePlanRepository = container.routePlanRepository,
                     locationSource = { container.locationProvider.lastKnownLocation() },
+                    collectionRepository = container.collectionRepository,
+                    communityRepository = container.communityRepository,
+                    gpxTrackLoader = container.gpxTrackLoader,
                 )
             }
         }

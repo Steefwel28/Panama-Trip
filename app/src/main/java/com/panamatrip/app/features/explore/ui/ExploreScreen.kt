@@ -1,19 +1,16 @@
 package com.panamatrip.app.features.explore.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
@@ -21,28 +18,20 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -139,43 +128,23 @@ fun ExploreScreen(
     onPlanRoute: (Destination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var headerVisible by rememberSaveable { mutableStateOf(true) }
-    val nestedScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // Solo vertical: los gestos horizontales del feed pasan intactos.
-                if (source == NestedScrollSource.Drag) {
-                    if (available.y < -HEADER_SCROLL_THRESHOLD && headerVisible) {
-                        headerVisible = false
-                    } else if (available.y > HEADER_SCROLL_THRESHOLD && !headerVisible) {
-                        headerVisible = true
-                    }
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(nestedScrollConnection),
-    ) {
-        AnimatedVisibility(
-            visible = headerVisible,
-            enter = expandVertically(animationSpec = PanamaMotion.spatial()) +
-                slideInVertically(animationSpec = PanamaMotion.spatial()) { it / 3 },
-            exit = shrinkVertically(animationSpec = PanamaMotion.spatial()) +
-                slideOutVertically(animationSpec = PanamaMotion.spatial()) { it / 3 },
+    // Barra superior fija con insets safeDrawing: evita superposición con reloj/notificaciones
+    // y elimina saltos bruscos de viewport al hacer scroll vertical.
+    Column(modifier = modifier.fillMaxSize()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
         ) {
-            Column {
-                ExploreHeader(
-                    guestMode = (state as? ExploreUiState.Content)?.guestMode ?: false,
-                    onOpenRecorder = onOpenRecorder,
-                    onNewPost = onNewPost,
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
-                )
-            }
+            ExploreHeader(
+                guestMode = (state as? ExploreUiState.Content)?.guestMode ?: false,
+                onOpenRecorder = onOpenRecorder,
+                onNewPost = onNewPost,
+                modifier = Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                    ),
+                ),
+            )
         }
 
         when (state) {
@@ -310,6 +279,3 @@ private fun EmptyExplore(
         )
     }
 }
-
-/** Deslizamiento mínimo para plegar/desplegar la cabecera sin nervios. */
-private const val HEADER_SCROLL_THRESHOLD = 6f

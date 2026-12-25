@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -29,13 +30,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,6 +47,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -66,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +94,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -118,6 +125,8 @@ import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.shortLabel
 import com.panamatrip.app.core.designsystem.labels.speedLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
+import com.panamatrip.app.core.designsystem.theme.LocalResolvedTheme
 import com.panamatrip.app.core.designsystem.theme.MetricType
 import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
@@ -379,173 +388,209 @@ fun ProfileScreen(
             )
         }
         is ProfileUiState.Content -> {
-            // Scroll vertical unificado estilo Instagram: portada, identidad,
-            // odómetro, insignias, afinidad y el contenido de cada pestaña
-            // suben en un solo flujo, manteniendo el scroll horizontal en
-            // colecciones de «Por visitar».
-            LazyColumn(
-                modifier = backgroundModifier,
-                contentPadding = PaddingValues(bottom = Dimens.sectionGap),
-                verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-            ) {
-                item(key = "profile-header") {
-                    ProfileHeader(
-                        content = state,
-                        onOpenMenu = { showMenu = true },
-                        onOpenBanner = {
-                            val banner = state.bannerPath?.takeIf { it.isNotBlank() }
-                            if (banner != null) {
-                                haptics.segment()
-                                fullscreenPhotoIsBanner = true
-                                fullscreenPhotoPath = banner
-                            }
-                        },
-                    )
-                }
-                item(key = "profile-identity") {
-                    IdentityBlock(
-                        content = state,
-                        onEditProfile = {
-                            haptics.toggle(on = true)
-                            showEditProfile = true
-                        },
-                        onSocialHint = onSocialHint,
-                        onOpenAvatar = {
-                            val avatar = state.avatarPath?.takeIf { it.isNotBlank() }
-                            if (avatar != null) {
-                                haptics.segment()
-                                fullscreenPhotoIsBanner = false
-                                fullscreenPhotoPath = avatar
-                            }
-                        },
-                    )
-                }
-                item(key = "profile-capsules") {
-                    ExpeditionCapsules(
-                        content = state,
-                        onOpenOdometer = {
-                            haptics.confirm()
-                            showOdometer = true
-                        },
-                        onOpenBadges = {
-                            haptics.confirm()
-                            showBadges = true
-                        },
-                        modifier = Modifier.padding(horizontal = Dimens.cardPadding),
-                    )
-                }
-                if (state.ecosystems.isNotEmpty()) {
-                    item(key = "profile-affinity") {
-                        EcosystemBar(
-                            shares = state.ecosystems,
-                            onClick = {
-                                haptics.segment()
-                                showAffinity = true
+            val listState = rememberLazyListState()
+            val tabsItemIndex = if (state.ecosystems.isNotEmpty()) 4 else 3
+            val tabsPinned by remember(tabsItemIndex) {
+                derivedStateOf { listState.firstVisibleItemIndex >= tabsItemIndex }
+            }
+
+            // Scroll vertical unificado estilo Instagram: el banner sangra hasta el
+            // borde físico superior y, al pasar las pestañas, una barra fija con
+            // safeDrawing (statusBars) evita pisar reloj/notificaciones sin saltos.
+            Box(modifier = backgroundModifier) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = Dimens.sectionGap),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    item(key = "profile-header") {
+                        ProfileHeader(
+                            content = state,
+                            onOpenMenu = { showMenu = true },
+                            onOpenBanner = {
+                                val banner = state.bannerPath?.takeIf { it.isNotBlank() }
+                                if (banner != null) {
+                                    haptics.segment()
+                                    fullscreenPhotoIsBanner = true
+                                    fullscreenPhotoPath = banner
+                                }
+                            },
+                        )
+                    }
+                    item(key = "profile-identity") {
+                        IdentityBlock(
+                            content = state,
+                            onEditProfile = {
+                                haptics.toggle(on = true)
+                                showEditProfile = true
+                            },
+                            onSocialHint = onSocialHint,
+                            onOpenAvatar = {
+                                val avatar = state.avatarPath?.takeIf { it.isNotBlank() }
+                                if (avatar != null) {
+                                    haptics.segment()
+                                    fullscreenPhotoIsBanner = false
+                                    fullscreenPhotoPath = avatar
+                                }
+                            },
+                        )
+                    }
+                    item(key = "profile-capsules") {
+                        ExpeditionCapsules(
+                            content = state,
+                            onOpenOdometer = {
+                                haptics.confirm()
+                                showOdometer = true
+                            },
+                            onOpenBadges = {
+                                haptics.confirm()
+                                showBadges = true
                             },
                             modifier = Modifier.padding(horizontal = Dimens.cardPadding),
                         )
                     }
+                    if (state.ecosystems.isNotEmpty()) {
+                        item(key = "profile-affinity") {
+                            EcosystemBar(
+                                shares = state.ecosystems,
+                                onClick = {
+                                    haptics.segment()
+                                    showAffinity = true
+                                },
+                                modifier = Modifier.padding(horizontal = Dimens.cardPadding),
+                            )
+                        }
+                    }
+                    item(key = "profile-tabs") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ProfileTabs(
+                                selected = state.tab,
+                                onSelect = { tab ->
+                                    haptics.segment()
+                                    onSelectTab(tab)
+                                },
+                            )
+                        }
+                    }
+                    when (state.tab) {
+                        ProfileTab.POSTS -> {
+                            if (state.posts.isEmpty()) {
+                                item(key = "posts-empty") {
+                                    EmptyState(
+                                        title = stringResource(R.string.profile_posts_empty_title),
+                                        body = stringResource(R.string.profile_posts_empty_body),
+                                    )
+                                }
+                            } else {
+                                items(state.posts, key = { "post-${it.id}" }) { post ->
+                                    Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                                        ProfilePostRow(
+                                            post = post,
+                                            likesEnabled = !state.guestMode,
+                                            onOpen = { onOpenDestination(post.destination.id) },
+                                            onToggleLike = { onToggleLike(post) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        ProfileTab.LIKES -> {
+                            if (state.likes.isEmpty()) {
+                                item(key = "likes-empty") {
+                                    EmptyState(
+                                        title = stringResource(R.string.profile_likes_empty_title),
+                                        body = stringResource(R.string.profile_likes_empty_body),
+                                    )
+                                }
+                            } else {
+                                items(state.likes, key = { "like-${it.id}" }) { post ->
+                                    Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                                        ProfilePostRow(
+                                            post = post,
+                                            likesEnabled = !state.guestMode,
+                                            onOpen = { onOpenDestination(post.destination.id) },
+                                            onToggleLike = { onToggleLike(post) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        ProfileTab.ROUTES -> {
+                            if (state.routes.isEmpty()) {
+                                item(key = "routes-empty") {
+                                    EmptyState(
+                                        title = stringResource(R.string.profile_routes_empty_title),
+                                        body = stringResource(R.string.profile_routes_empty_body),
+                                    )
+                                }
+                            } else {
+                                items(state.routes, key = { "route-${it.id}" }) { route ->
+                                    val track = state.completedTracks.firstOrNull { it.id == route.id }
+                                    Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
+                                        ProfileRouteRow(
+                                            route = route,
+                                            onClick = {
+                                                if (track != null) {
+                                                    haptics.segment()
+                                                    onOpenTrack(track)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        ProfileTab.SAVED -> {
+                            if (savedState != null) {
+                                savedTabItems(
+                                    state = savedState,
+                                    showNewCollectionButton = true,
+                                    onRequestNewCollection = onRequestNewCollection,
+                                    onSelectCollection = onSelectSavedCollection,
+                                    onUnsave = onUnsavePost,
+                                    onRetry = onRetrySaved,
+                                    onOpenDestination = onOpenDestination,
+                                    onExplore = onExplore,
+                                    onExportTrack = onExportTrack,
+                                    onOpenTrack = onOpenTrack,
+                                )
+                            } else {
+                                item(key = "saved-fallback") {
+                                    savedContent()
+                                }
+                            }
+                        }
+                    }
                 }
-                stickyHeader(key = "profile-tabs") {
+
+                // Barra fija de pestañas respetando safeDrawing (statusBars) al hacer scroll.
+                if (tabsPinned) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth(),
+                        tonalElevation = 0.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth(),
                     ) {
-                        ProfileTabs(
-                            selected = state.tab,
-                            onSelect = { tab ->
-                                haptics.segment()
-                                onSelectTab(tab)
-                            },
-                        )
-                    }
-                }
-                when (state.tab) {
-                    ProfileTab.POSTS -> {
-                        if (state.posts.isEmpty()) {
-                            item(key = "posts-empty") {
-                                EmptyState(
-                                    title = stringResource(R.string.profile_posts_empty_title),
-                                    body = stringResource(R.string.profile_posts_empty_body),
-                                )
-                            }
-                        } else {
-                            items(state.posts, key = { "post-${it.id}" }) { post ->
-                                Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
-                                    ProfilePostRow(
-                                        post = post,
-                                        likesEnabled = !state.guestMode,
-                                        onOpen = { onOpenDestination(post.destination.id) },
-                                        onToggleLike = { onToggleLike(post) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    ProfileTab.LIKES -> {
-                        if (state.likes.isEmpty()) {
-                            item(key = "likes-empty") {
-                                EmptyState(
-                                    title = stringResource(R.string.profile_likes_empty_title),
-                                    body = stringResource(R.string.profile_likes_empty_body),
-                                )
-                            }
-                        } else {
-                            items(state.likes, key = { "like-${it.id}" }) { post ->
-                                Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
-                                    ProfilePostRow(
-                                        post = post,
-                                        likesEnabled = !state.guestMode,
-                                        onOpen = { onOpenDestination(post.destination.id) },
-                                        onToggleLike = { onToggleLike(post) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    ProfileTab.ROUTES -> {
-                        if (state.routes.isEmpty()) {
-                            item(key = "routes-empty") {
-                                EmptyState(
-                                    title = stringResource(R.string.profile_routes_empty_title),
-                                    body = stringResource(R.string.profile_routes_empty_body),
-                                )
-                            }
-                        } else {
-                            items(state.routes, key = { "route-${it.id}" }) { route ->
-                                val track = state.completedTracks.firstOrNull { it.id == route.id }
-                                Box(modifier = Modifier.padding(horizontal = Dimens.cardPadding)) {
-                                    ProfileRouteRow(
-                                        route = route,
-                                        onClick = {
-                                            if (track != null) {
-                                                haptics.segment()
-                                                onOpenTrack(track)
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    ProfileTab.SAVED -> {
-                        if (savedState != null) {
-                            savedTabItems(
-                                state = savedState,
-                                showNewCollectionButton = true,
-                                onRequestNewCollection = onRequestNewCollection,
-                                onSelectCollection = onSelectSavedCollection,
-                                onUnsave = onUnsavePost,
-                                onRetry = onRetrySaved,
-                                onOpenDestination = onOpenDestination,
-                                onExplore = onExplore,
-                                onExportTrack = onExportTrack,
-                                onOpenTrack = onOpenTrack,
+                        Box(
+                            modifier = Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                                ),
+                            ),
+                        ) {
+                            ProfileTabs(
+                                selected = state.tab,
+                                onSelect = { tab ->
+                                    haptics.segment()
+                                    onSelectTab(tab)
+                                },
                             )
-                        } else {
-                            item(key = "saved-fallback") {
-                                savedContent()
-                            }
                         }
                     }
                 }
@@ -1701,120 +1746,196 @@ private fun PassportBadge.labelRes(): Int = when (this) {
 }
 
 /**
- * Barra horizontal desplazable de pestañas del perfil con desvanecimiento lateral
- * dinámico (OLED `#000000` puro frente a Neomorphism/Skeuomorphism), etiquetas
- * compactas sin recorte abrupto y targets táctiles >= 48 dp.
+ * Fila de pestañas del perfil sin recortes laterales:
+ * - En pantallas estándar (>= 340 dp y escala tipográfica <= 1.15x) distribuye las 4
+ *   pestañas completas a ancho total sin recortar palabras ni sombras táctiles.
+ * - En pantallas muy estrechas o tipografía ampliada de accesibilidad activa scroll
+ *   horizontal limpio (sin velos laterales que tapen texto).
+ * - Targets táctiles >= 48 dp, contraste WCAG AA y aislamiento OLED puro (#000000)
+ *   plano frente a Neomorphism y Skeuomorphism.
  */
 @Composable
 private fun ProfileTabs(
     selected: ProfileTab,
     onSelect: (ProfileTab) -> Unit,
 ) {
+    val isOled = LocalResolvedTheme.current.isOled
+    val reducedMotion = LocalReducedMotion.current
+    val fontScale = LocalDensity.current.fontScale
     val scrollState = rememberScrollState()
-    val surfaceColor = MaterialTheme.colorScheme.surface
     val tabShape = RoundedCornerShape(Dimens.innerCorner)
 
-    LaunchedEffect(selected) {
-        when (selected) {
-            ProfileTab.entries.first() -> scrollState.animateScrollTo(0)
-            ProfileTab.entries.last() -> scrollState.animateScrollTo(scrollState.maxValue)
-            else -> Unit
-        }
-    }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        val fitsWithoutScroll = maxWidth >= PROFILE_TABS_FIT_MIN_WIDTH && fontScale <= PROFILE_TABS_MAX_FIT_FONT_SCALE
 
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
+        LaunchedEffect(selected, fitsWithoutScroll) {
+            if (!fitsWithoutScroll) {
+                val target = when (selected) {
+                    ProfileTab.entries.first() -> 0
+                    ProfileTab.entries.last() -> scrollState.maxValue
+                    else -> return@LaunchedEffect
+                }
+                if (reducedMotion) {
+                    scrollState.scrollTo(target)
+                } else {
+                    scrollState.animateScrollTo(target)
+                }
+            }
+        }
+
+        val rowModifier = if (fitsWithoutScroll) {
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        } else {
+            Modifier
                 .fillMaxWidth()
                 .horizontalScroll(scrollState)
-                .padding(horizontal = Dimens.cardPadding, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                .padding(horizontal = Dimens.cardPadding, vertical = 10.dp)
+        }
+
+        Row(
+            modifier = rowModifier,
+            horizontalArrangement = if (fitsWithoutScroll) {
+                Arrangement.SpaceBetween
+            } else {
+                Arrangement.spacedBy(Dimens.tightGap)
+            },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProfileTab.entries.forEach { tab ->
                 val isSelected = tab == selected
                 val tabLabel = tab.label()
-                if (isSelected) {
-                    ThemeAwareCard(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
-                            .clip(tabShape)
-                            .selectable(
-                                selected = true,
-                                role = Role.Tab,
-                                onClick = { onSelect(tab) },
-                            ),
-                        shape = tabShape,
-                        baseColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = tabLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
-                            .clip(tabShape)
-                            .selectable(
-                                selected = false,
-                                role = Role.Tab,
-                                onClick = { onSelect(tab) },
-                            )
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = tabLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
+                val horizontalPad = if (fitsWithoutScroll) 10.dp else 14.dp
+                ProfileTabPill(
+                    label = tabLabel,
+                    selected = isSelected,
+                    isOled = isOled,
+                    shape = tabShape,
+                    horizontalPadding = horizontalPad,
+                    onClick = { onSelect(tab) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileTabPill(
+    label: String,
+    selected: Boolean,
+    isOled: Boolean,
+    shape: RoundedCornerShape,
+    horizontalPadding: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+    )
+    if (selected) {
+        if (isOled) {
+            // OLED puro (#000000): píldora sólida y plana de alto contraste AA sin sombras.
+            Surface(
+                shape = shape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = Dimens.minimumTouchTarget,
+                        minHeight = Dimens.minimumTouchTarget,
+                    )
+                    .clip(shape)
+                    .selectable(
+                        selected = true,
+                        role = Role.Tab,
+                        onClick = onClick,
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
+                        .padding(horizontal = horizontalPadding, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = labelStyle,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        } else {
+            // Neomorphism / Skeuomorphism: sin clip previo para que las sombras no se recorten.
+            ThemeAwareCard(
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = Dimens.minimumTouchTarget,
+                        minHeight = Dimens.minimumTouchTarget,
+                    ),
+                shape = shape,
+                baseColor = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = Dimens.minimumTouchTarget,
+                            minHeight = Dimens.minimumTouchTarget,
                         )
-                    }
+                        .selectable(
+                            selected = true,
+                            role = Role.Tab,
+                            onClick = onClick,
+                        )
+                        .padding(horizontal = horizontalPadding, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = labelStyle,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
-
-        if (scrollState.canScrollBackward) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(24.dp)
-                    .height(Dimens.minimumTouchTarget + 12.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(surfaceColor, Color.Transparent),
-                        ),
-                    ),
-            )
-        }
-        if (scrollState.canScrollForward) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(24.dp)
-                    .height(Dimens.minimumTouchTarget + 12.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, surfaceColor),
-                        ),
-                    ),
+    } else {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = Dimens.minimumTouchTarget,
+                    minHeight = Dimens.minimumTouchTarget,
+                )
+                .clip(shape)
+                .selectable(
+                    selected = false,
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
+                .padding(horizontal = horizontalPadding, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = labelStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
 }
+
+private val PROFILE_TABS_FIT_MIN_WIDTH = 340.dp
+private const val PROFILE_TABS_MAX_FIT_FONT_SCALE = 1.15f
 
 @Composable
 private fun ProfileTab.label(): String = stringResource(

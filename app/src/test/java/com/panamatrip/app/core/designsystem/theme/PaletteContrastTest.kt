@@ -54,6 +54,7 @@ class PaletteContrastTest {
         assertContrast(BrandPalette.OledPaper, BrandPalette.OledHigh, "onSurface / OLED high")
         assertContrast(BrandPalette.PaperMuted, BrandPalette.OledBlack, "onSurfaceVariant / OLED black")
         assertContrast(BrandPalette.PaperMuted, BrandPalette.OledLow, "onSurfaceVariant / OLED low")
+        assertContrast(BrandPalette.StoneMist, BrandPalette.StoneShadow, "ProfileTabs OLED selected pill")
     }
 
     @Test

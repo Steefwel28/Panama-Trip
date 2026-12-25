@@ -247,6 +247,64 @@ class RoutePlanViewModelTest {
         assertEquals("near", content.destination.id)
     }
 
+    @Test
+    fun `elegir origen personalizado desde mapa o busqueda recalcula plan y guarda reciente`() = runTest {
+        val destination = destination(id = "la-silampa", parking = GeoPoint(8.471275, -80.900096), province = "Veraguas")
+        val viewModel = createViewModel(destinations = listOf(destination))
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val initial = viewModel.state.value as RoutePlanUiState.Content
+        viewModel.selectCustomOrigin(GeoPoint(8.1000, -80.9833), "Santiago")
+        advanceUntilIdle()
+
+        val updated = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(OriginMode.CUSTOM, updated.originMode)
+        assertEquals("Santiago", updated.originLabel)
+        assertEquals(GeoPoint(8.1000, -80.9833), updated.origin)
+        assertTrue(updated.plan.oneWayDistanceMeters < initial.plan.oneWayDistanceMeters)
+        assertTrue(updated.recentPlaces.any { it.name == "Santiago" })
+    }
+
+    @Test
+    fun `ajustar parking en el mapa actualiza distancia y conserva el destino`() = runTest {
+        val destination = destination(id = "la-silampa", parking = GeoPoint(8.471275, -80.900096), province = "Veraguas")
+        val viewModel = createViewModel(destinations = listOf(destination))
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val newParking = GeoPoint(8.6000, -80.2000)
+        viewModel.selectCustomDestinationParking(newParking, "Parking alterno")
+        advanceUntilIdle()
+
+        val updated = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals("la-silampa", updated.destination.id)
+        assertEquals(newParking, updated.effectiveParking)
+        assertEquals("Parking alterno", updated.customParkingLabel)
+    }
+
+    @Test
+    fun `filtro de vehiculo 4x4 NP300 y conmutacion de tramos actualizan el estado`() = runTest {
+        val destination = destination(id = "la-silampa", parking = GeoPoint(8.471275, -80.900096), province = "Veraguas")
+        val viewModel = createViewModel(destinations = listOf(destination))
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val initial = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(RouteLegTab.ROAD_TO_PARKING, initial.activeLeg)
+        assertTrue(initial.curatedTracks.isNotEmpty())
+        assertTrue(initial.trailPois.isNotEmpty())
+
+        viewModel.selectVehicle(VehicleType.FOUR_BY_FOUR)
+        viewModel.selectLeg(RouteLegTab.TRAIL_FROM_PARKING)
+        advanceUntilIdle()
+
+        val updated = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(VehicleType.FOUR_BY_FOUR, updated.vehicle)
+        assertEquals(RouteLegTab.TRAIL_FROM_PARKING, updated.activeLeg)
+        assertTrue(updated.plan.fuel.costCents > initial.plan.fuel.costCents)
+    }
+
     private fun TestScope.startCollecting(viewModel: RoutePlanViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect {}

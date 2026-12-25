@@ -908,4 +908,41 @@
     <string name="post_route_empty_title">No GPX trace attached</string>
     <string name="post_route_empty_body">This post does not include a saved GPX track. You can open the destination page to explore its map.</string>
     <string name="post_route_open_destination">Open destination page</string>
+    <string name="separator_dot">·</string>
+
+    <!-- inDrive-style route planner, switchable two-leg map, and collapsible sheet -->
+    <string name="action_done">Done</string>
+    <string name="route_origin_current_clean">My current location</string>
+    <string name="route_origin_saved_clean">Saved point</string>
+    <string name="route_destination_placeholder">Where are you heading?</string>
+    <string name="route_destination_placeholder_sub">Tap to search, pick a favorite, or drop a map pin</string>
+    <string name="route_parking_custom_subtitle">Map parking · %1$s</string>
+    <string name="route_parking_field_subtitle">Destination / Parking</string>
+    <string name="route_field_origin_label">Origin</string>
+    <string name="route_field_destination_label">Destination / Parking</string>
+    <string name="route_pick_sheet_origin_title">Choose starting point</string>
+    <string name="route_pick_sheet_destination_title">Choose destination or parking</string>
+    <string name="route_pick_sheet_origin_hint">Search city, hub, or destination</string>
+    <string name="route_pick_sheet_destination_hint">Search destination or province</string>
+    <string name="route_pick_on_map">Choose on map</string>
+    <string name="route_pick_favorites_title">Favorites</string>
+    <string name="route_pick_recents_title">Recent</string>
+    <string name="route_pick_suggestions_origin">Common hubs &amp; destinations</string>
+    <string name="route_pick_suggestions_destination">Available destinations</string>
+    <string name="route_map_picker_origin_title">Move map to set origin</string>
+    <string name="route_map_picker_destination_title">Move map to set parking</string>
+    <string name="route_map_picker_drag_hint">Drag the map or tap a spot, then press Done</string>
+    <string name="route_map_picker_custom_pin">Selected map pin</string>
+    <string name="route_leg_road_tab">Leg 1 · Road</string>
+    <string name="route_leg_trail_tab">Leg 2 · Trail</string>
+    <string name="route_leg_road_badge">Leg 1 · Origin → Parking</string>
+    <string name="route_leg_trail_badge">Leg 2 · Parking → Trail</string>
+    <string name="route_vehicle_filter_title">Vehicle filter</string>
+    <string name="route_vehicle_4x4_np300">4x4 / NP300</string>
+    <string name="route_trail_metrics_title">Trail metrics</string>
+    <string name="route_trail_tracks_title">Real GPX tracks</string>
+    <string name="route_trail_no_gpx_notice">This destination has no curated GPX yet; the map shows the parking-to-attraction reference segment.</string>
+    <string name="route_sheet_expand_map">Expand map</string>
+    <string name="route_sheet_raise_metrics">Raise metrics &amp; POIs</string>
+    <string name="route_sheet_balanced">Balanced view</string>
 </resources>

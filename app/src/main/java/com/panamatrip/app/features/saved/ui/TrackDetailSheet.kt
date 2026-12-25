@@ -4,27 +4,44 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -35,13 +52,16 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,7 +81,9 @@ import com.panamatrip.app.core.designsystem.labels.elevationLabel
 import com.panamatrip.app.core.designsystem.labels.speedLabel
 import com.panamatrip.app.core.designsystem.labels.trackTimestampLabel
 import com.panamatrip.app.core.designsystem.theme.Dimens
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
 import com.panamatrip.app.core.designsystem.theme.MetricType
+import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.designsystem.theme.ThemeAwareCard
 import com.panamatrip.app.domain.health.HealthConnectRepository
 import com.panamatrip.app.domain.health.ManualCubittEntry
@@ -72,7 +94,8 @@ import com.panamatrip.app.domain.track.CubittMetrics
 import com.panamatrip.app.domain.track.CuratedTrailCatalog
 import com.panamatrip.app.domain.track.TrailPoi
 import com.panamatrip.app.domain.track.TrailPoiKind
-import com.panamatrip.app.features.trackrecorder.ui.LiveTrackMap
+import com.panamatrip.app.features.trackrecorder.ui.LiveTrackMapViewport
+import com.panamatrip.app.features.trackrecorder.ui.rememberLiveTrackMapController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -148,65 +171,190 @@ fun TrackDetailSheet(
         CubittMetrics.resolve(track = track, points = points, override = effectiveCubitt)
     }
     val isCuratedTrack = cubittMetrics != null || CuratedTrailCatalog.cubittForTrackId(track.id) != null
+    val reducedMotion = LocalReducedMotion.current
+    val mapController = rememberLiveTrackMapController()
+    var viewerMode by rememberSaveable(track.id) { mutableStateOf(TrackViewerMode.BALANCED) }
+    var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = Dimens.cardPadding)
-                .padding(bottom = Dimens.sectionGap),
-            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                .heightIn(max = 680.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = track.destinationName
-                        ?: stringResource(R.string.recorder_no_destination),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = trackTimestampLabel(track.startedAtEpochMillis),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val maxSheetHeight = maxHeight
+            val targetMapHeight = when (viewerMode) {
+                TrackViewerMode.METRICS_EXPANDED -> 136.dp
+                TrackViewerMode.BALANCED -> (maxSheetHeight * 0.34f).coerceIn(200.dp, 260.dp)
+                TrackViewerMode.MAP_EXPANDED -> (maxSheetHeight * 0.64f).coerceIn(320.dp, 460.dp)
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
-                verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
-            ) {
-                TonalTag(
-                    text = track.activity.displayName(),
-                    tone = Tone.Secondary,
-                )
-                TonalTag(
-                    text = stringResource(
-                        when (telemetrySource) {
-                            TelemetrySource.HEALTH_CONNECT_WATCH -> R.string.health_source_watch
-                            TelemetrySource.HEALTH_CONNECT_PHONE -> R.string.health_source_hc_phone
-                            TelemetrySource.PHONE_SENSORS -> R.string.health_source_phone
-                            TelemetrySource.CUBITT_MANUAL -> R.string.health_source_cubitt
-                        },
-                    ),
-                    tone = if (telemetrySource == TelemetrySource.PHONE_SENSORS) Tone.Neutral else Tone.Primary,
-                )
-                effectiveTerrain.forEach { tag ->
-                    TonalTag(
-                        text = tag,
-                        tone = Tone.Neutral,
-                    )
-                }
-            }
-
-            LiveTrackMap(
-                path = path,
-                fitFullPath = true,
+            val animatedMapHeight by animateDpAsState(
+                targetValue = targetMapHeight,
+                animationSpec = PanamaMotion.spatial(reducedMotion),
+                label = "trackDetailMapHeight",
             )
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Cabecera compacta + único mapa colapsable hacia abajo.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = track.destinationName
+                                ?: stringResource(R.string.recorder_no_destination),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = trackTimestampLabel(track.startedAtEpochMillis),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ThemeAwareCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(Dimens.cardCorner),
+                    ) {
+                        LiveTrackMapViewport(
+                            path = path,
+                            controller = mapController,
+                            fitFullPath = true,
+                            expandable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(animatedMapHeight),
+                        )
+                    }
+                }
+
+                // Barra colapsable: arrastrar abajo expande mapa; arriba sube métricas y POIs.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    when {
+                                        dragAccumulated > TRACK_DRAG_THRESHOLD_PX -> {
+                                            haptics.segment()
+                                            viewerMode = when (viewerMode) {
+                                                TrackViewerMode.METRICS_EXPANDED -> TrackViewerMode.BALANCED
+                                                TrackViewerMode.BALANCED,
+                                                TrackViewerMode.MAP_EXPANDED,
+                                                -> TrackViewerMode.MAP_EXPANDED
+                                            }
+                                        }
+                                        dragAccumulated < -TRACK_DRAG_THRESHOLD_PX -> {
+                                            haptics.segment()
+                                            viewerMode = when (viewerMode) {
+                                                TrackViewerMode.MAP_EXPANDED -> TrackViewerMode.BALANCED
+                                                TrackViewerMode.BALANCED,
+                                                TrackViewerMode.METRICS_EXPANDED,
+                                                -> TrackViewerMode.METRICS_EXPANDED
+                                            }
+                                        }
+                                    }
+                                    dragAccumulated = 0f
+                                },
+                                onDragCancel = { dragAccumulated = 0f },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragAccumulated += dragAmount
+                                },
+                            )
+                        }
+                        .padding(horizontal = Dimens.cardPadding, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    TextButton(
+                        onClick = {
+                            haptics.segment()
+                            viewerMode = when (viewerMode) {
+                                TrackViewerMode.BALANCED -> TrackViewerMode.MAP_EXPANDED
+                                TrackViewerMode.MAP_EXPANDED -> TrackViewerMode.METRICS_EXPANDED
+                                TrackViewerMode.METRICS_EXPANDED -> TrackViewerMode.BALANCED
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when (viewerMode) {
+                                    TrackViewerMode.MAP_EXPANDED -> R.string.route_sheet_raise_metrics
+                                    TrackViewerMode.METRICS_EXPANDED -> R.string.route_sheet_balanced
+                                    TrackViewerMode.BALANCED -> R.string.route_sheet_expand_map
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (viewerMode == TrackViewerMode.MAP_EXPANDED) {
+                                Icons.Rounded.KeyboardArrowUp
+                            } else {
+                                Icons.Rounded.KeyboardArrowDown
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                // Panel deslizable con etiquetas, métricas, Health Connect, Cubitt y POIs.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = Dimens.cardPadding)
+                        .padding(bottom = Dimens.sectionGap),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+                    ) {
+                        TonalTag(
+                            text = track.activity.displayName(),
+                            tone = Tone.Secondary,
+                        )
+                        TonalTag(
+                            text = stringResource(
+                                when (telemetrySource) {
+                                    TelemetrySource.HEALTH_CONNECT_WATCH -> R.string.health_source_watch
+                                    TelemetrySource.HEALTH_CONNECT_PHONE -> R.string.health_source_hc_phone
+                                    TelemetrySource.PHONE_SENSORS -> R.string.health_source_phone
+                                    TelemetrySource.CUBITT_MANUAL -> R.string.health_source_cubitt
+                                },
+                            ),
+                            tone = if (telemetrySource == TelemetrySource.PHONE_SENSORS) Tone.Neutral else Tone.Primary,
+                        )
+                        effectiveTerrain.forEach { tag ->
+                            TonalTag(
+                                text = tag,
+                                tone = Tone.Neutral,
+                            )
+                        }
+                    }
 
             // ── Métricas principales (Inter tnum) ───────────────────────────
             Row(
@@ -427,6 +575,8 @@ fun TrackDetailSheet(
                     icon = Icons.Rounded.Share,
                 )
             }
+                }
+            }
         }
     }
 
@@ -591,6 +741,14 @@ private fun NumericBackupField(
         modifier = modifier,
     )
 }
+
+private enum class TrackViewerMode {
+    METRICS_EXPANDED,
+    BALANCED,
+    MAP_EXPANDED,
+}
+
+private const val TRACK_DRAG_THRESHOLD_PX = 48f
 
 @Composable
 private fun TrackMetricTile(

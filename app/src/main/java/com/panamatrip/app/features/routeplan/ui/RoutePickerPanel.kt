@@ -1,34 +1,33 @@
 package com.panamatrip.app.features.routeplan.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,9 +50,9 @@ import kotlin.math.roundToInt
 
 /**
  * Pantalla de selección de destino de «Mi Ruta» cuando no hay ruta activa:
- * buscador por nombre/provincia, radio ajustable 5–150 km y orden por
- * distancia real (Haversine) desde el punto guardado o el GPS. Cuando
- * llega el fix GPS la lista se re-ordena sola, sin bloquear la pantalla.
+ * campos apilados estilo inDrive (Origen + Destino/Parking), buscador por
+ * nombre/provincia, radio ajustable 5–150 km y orden por distancia real
+ * (Haversine) desde el punto guardado o el GPS.
  */
 @Composable
 fun RouteDestinationPicker(
@@ -63,16 +62,33 @@ fun RouteDestinationPicker(
     onRadiusChange: (Int?) -> Unit,
     onSelectPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onEditOrigin: () -> Unit = { onSelectOrigin(OriginMode.CURRENT_LOCATION) },
+    onEditDestination: () -> Unit = {},
 ) {
     val haptics = rememberPanamaHaptics()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .navigationBarsPadding()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+            )
             .imePadding()
             .padding(horizontal = Dimens.cardPadding),
     ) {
+        RouteEndpointsCard(
+            originMode = state.originMode,
+            originLabel = state.originLabel,
+            originPoint = state.origin,
+            isLocatingOrigin = state.isLocatingOrigin,
+            destinationName = null,
+            customParkingLabel = null,
+            onEditOrigin = onEditOrigin,
+            onEditDestination = onEditDestination,
+        )
+
+        Spacer(modifier = Modifier.height(Dimens.itemGap))
+
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
@@ -101,37 +117,6 @@ fun RouteDestinationPicker(
             shape = RoundedCornerShape(Dimens.innerCorner),
             modifier = Modifier.fillMaxWidth(),
         )
-
-        Spacer(modifier = Modifier.height(Dimens.itemGap))
-
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = state.originMode == OriginMode.CURRENT_LOCATION,
-                onClick = {
-                    haptics.segment()
-                    onSelectOrigin(OriginMode.CURRENT_LOCATION)
-                },
-                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                label = { Text(stringResource(R.string.route_origin_current)) },
-            )
-            SegmentedButton(
-                selected = state.originMode == OriginMode.CUSTOM,
-                onClick = {
-                    haptics.segment()
-                    onSelectOrigin(OriginMode.CUSTOM)
-                },
-                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                label = { Text(stringResource(R.string.route_origin_custom)) },
-            )
-        }
-        if (state.isLocatingOrigin) {
-            Text(
-                text = stringResource(R.string.route_origin_locating),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = Dimens.tightGap),
-            )
-        }
 
         Spacer(modifier = Modifier.height(Dimens.itemGap))
 

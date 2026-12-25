@@ -18,13 +18,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -211,7 +213,11 @@ fun PanamaTripApp(container: AppContainer) {
                                     .padding(horizontal = Dimens.cardPadding, vertical = 6.dp)
                                     .then(
                                         if (!isTopLevel || useNavigationRail) {
-                                            Modifier.navigationBarsPadding()
+                                            Modifier.windowInsetsPadding(
+                                                WindowInsets.safeDrawing.only(
+                                                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                                                ),
+                                            )
                                         } else {
                                             Modifier
                                         },
@@ -514,8 +520,11 @@ private fun PanamaNavigationRail(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxHeight()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+                ),
+            ),
     ) {
         bottomTabs.forEach { tab ->
             val selected = currentRoute == tab.route
@@ -560,7 +569,11 @@ private fun PanamaBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                    ),
+                )
                 .padding(horizontal = Dimens.tightGap, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

@@ -978,4 +978,40 @@
     <string name="post_route_empty_title">Sin trazo GPX adjunto</string>
     <string name="post_route_empty_body">Esta publicación no incluye un recorrido GPX guardado. Puedes abrir la ficha del destino para explorar su mapa.</string>
     <string name="post_route_open_destination">Abrir ficha del destino</string>
+
+    <!-- Planificador estilo inDrive, dos tramos conmutables y visor colapsable -->
+    <string name="action_done">Hecho</string>
+    <string name="route_origin_current_clean">Mi ubicación actual</string>
+    <string name="route_origin_saved_clean">Punto guardado</string>
+    <string name="route_destination_placeholder">¿A qué destino o parking vas?</string>
+    <string name="route_destination_placeholder_sub">Toca para buscar, elegir favorito o marcar en el mapa</string>
+    <string name="route_parking_custom_subtitle">Parking en mapa · %1$s</string>
+    <string name="route_parking_field_subtitle">Destino / Parking</string>
+    <string name="route_field_origin_label">Origen</string>
+    <string name="route_field_destination_label">Destino / Parking</string>
+    <string name="route_pick_sheet_origin_title">Elegir punto de origen</string>
+    <string name="route_pick_sheet_destination_title">Elegir destino o parking</string>
+    <string name="route_pick_sheet_origin_hint">Buscar ciudad, punto o destino</string>
+    <string name="route_pick_sheet_destination_hint">Buscar destino o provincia</string>
+    <string name="route_pick_on_map">Elegir en el mapa</string>
+    <string name="route_pick_favorites_title">Favoritos</string>
+    <string name="route_pick_recents_title">Recientes</string>
+    <string name="route_pick_suggestions_origin">Puntos frecuentes y destinos</string>
+    <string name="route_pick_suggestions_destination">Destinos disponibles</string>
+    <string name="route_map_picker_origin_title">Mover mapa para elegir origen</string>
+    <string name="route_map_picker_destination_title">Mover mapa para elegir parking</string>
+    <string name="route_map_picker_drag_hint">Arrastra el mapa o toca un punto y pulsa Hecho</string>
+    <string name="route_map_picker_custom_pin">Punto elegido en el mapa</string>
+    <string name="route_leg_road_tab">Tramo 1 · Carretera</string>
+    <string name="route_leg_trail_tab">Tramo 2 · Sendero</string>
+    <string name="route_leg_road_badge">Tramo 1 · Origen → Parking</string>
+    <string name="route_leg_trail_badge">Tramo 2 · Parking → Sendero</string>
+    <string name="route_vehicle_filter_title">Filtro de vehículo</string>
+    <string name="route_vehicle_4x4_np300">4x4 / NP300</string>
+    <string name="route_trail_metrics_title">Métricas del sendero</string>
+    <string name="route_trail_tracks_title">Trazos GPX reales</string>
+    <string name="route_trail_no_gpx_notice">Este destino aún no tiene GPX curado; el mapa muestra la referencia entre el estacionamiento y el atractivo.</string>
+    <string name="route_sheet_expand_map">Expandir mapa</string>
+    <string name="route_sheet_raise_metrics">Subir métricas y POIs</string>
+    <string name="route_sheet_balanced">Vista equilibrada</string>
 </resources>

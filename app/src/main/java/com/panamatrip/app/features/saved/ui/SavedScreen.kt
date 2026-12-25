@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -169,31 +171,42 @@ fun SavedScreen(
 ) {
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Dimens.sectionGap),
-        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-    ) {
+    Column(modifier = modifier.fillMaxSize()) {
         if (showHeader) {
-            item(key = "saved-header") {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+            ) {
                 SavedHeader(
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                    modifier = Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        ),
+                    ),
                     onCreateCollection = { showCreateDialog = true },
                 )
             }
         }
-        savedTabItems(
-            state = state,
-            showNewCollectionButton = !showHeader,
-            onRequestNewCollection = { showCreateDialog = true },
-            onSelectCollection = onSelectCollection,
-            onUnsave = onUnsave,
-            onRetry = onRetry,
-            onOpenDestination = onOpenDestination,
-            onExplore = onExplore,
-            onExportTrack = onExportTrack,
-            onOpenTrack = onOpenTrack,
-        )
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = Dimens.sectionGap),
+            verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+        ) {
+            savedTabItems(
+                state = state,
+                showNewCollectionButton = !showHeader,
+                onRequestNewCollection = { showCreateDialog = true },
+                onSelectCollection = onSelectCollection,
+                onUnsave = onUnsave,
+                onRetry = onRetry,
+                onOpenDestination = onOpenDestination,
+                onExplore = onExplore,
+                onExportTrack = onExportTrack,
+                onOpenTrack = onOpenTrack,
+            )
+        }
     }
 
     if (showCreateDialog) {
