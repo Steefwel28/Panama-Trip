@@ -26,6 +26,15 @@ class PreferencesRepositoryImpl(
 
     override suspend fun setPreferredFuelType(fuelType: FuelType?) = store.setPreferredFuelType(fuelType)
 
+    override suspend fun setVehicleConsumptionMultiplier(vehicle: VehicleType, multiplier: Double) =
+        store.setVehicleConsumptionMultiplier(vehicle, multiplier)
+
+    override suspend fun toggleFollowAuthor(authorName: String) = store.toggleFollowAuthor(authorName)
+
+    override suspend fun blockAuthor(authorName: String) = store.blockAuthor(authorName)
+
+    override suspend fun unblockAuthor(authorName: String) = store.unblockAuthor(authorName)
+
     override suspend fun setActiveRoute(destinationId: String?) = store.setActiveRoute(destinationId)
 
     override suspend fun setCashAlertsEnabled(enabled: Boolean) = store.setCashAlertsEnabled(enabled)

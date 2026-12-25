@@ -105,7 +105,7 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun `un post nuevo tras dar like conserva su posicion en el ranking`() = runTest {
+    fun `un post nuevo tras dar like entra en orden cronologico`() = runTest {
         val community = FakeCommunityRepository(defaultPosts())
         val viewModel = createViewModel(community)
         startCollecting(viewModel)
@@ -119,17 +119,56 @@ class ExploreViewModelTest {
             post(
                 id = "fresh-post",
                 destination = destination(id = "newest", ecosystem = Ecosystem.WATERFALL),
-                createdAt = now,
+                createdAt = now + 1_000L,
             ),
         )
         advanceUntilIdle()
 
         val after = viewModel.state.value as ExploreUiState.Content
-        // El recién publicado entra en su puesto de ranking, no al fondo.
+        // En orden cronológico, el post más reciente entra primero.
         assertEquals(
-            listOf("newest-post", "fresh-post", "oldest-post"),
+            listOf("fresh-post", "newest-post", "oldest-post"),
             after.posts.map { it.post.id },
         )
+    }
+
+    @Test
+    fun `inicio vacio si el usuario aun no sigue a nadie ni tiene posts propios`() = runTest {
+        val viewModel = createViewModel(
+            preferencesRepository = FakePreferencesRepository(
+                initial = UserPreferences(userName = "Lázaro", followedAuthors = emptySet()),
+            ),
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(ExploreUiState.Empty, viewModel.state.value)
+    }
+
+    @Test
+    fun `inicio muestra exclusivamente posts propios y de seguidos en orden cronologico`() = runTest {
+        val dest = destination(id = "chame", ecosystem = Ecosystem.MOUNTAIN)
+        val posts = listOf(
+            post(id = "unfollowed", destination = dest, createdAt = now + 3_000L, authorName = "Desconocido"),
+            post(id = "blocked", destination = dest, createdAt = now + 2_000L, authorName = "Bloqueado"),
+            post(id = "own-older", destination = dest, createdAt = now - 5_000L, authorName = "Lázaro"),
+            post(id = "followed-newest", destination = dest, createdAt = now + 1_000L, authorName = "Ana"),
+        )
+        val viewModel = createViewModel(
+            communityRepository = FakeCommunityRepository(posts),
+            preferencesRepository = FakePreferencesRepository(
+                initial = UserPreferences(
+                    userName = "Lázaro",
+                    followedAuthors = setOf("Ana", "Bloqueado"),
+                    blockedAuthors = setOf("Bloqueado"),
+                ),
+            ),
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as ExploreUiState.Content
+        assertEquals(listOf("followed-newest", "own-older"), content.posts.map { it.post.id })
     }
 
     @Test
@@ -151,6 +190,9 @@ class ExploreViewModelTest {
 
     private fun createViewModel(
         communityRepository: CommunityRepository = FakeCommunityRepository(defaultPosts()),
+        preferencesRepository: PreferencesRepository = FakePreferencesRepository(
+            initial = UserPreferences(followedAuthors = setOf("Ana")),
+        ),
         location: GeoPoint? = null,
     ): ExploreViewModel {
         val oldest = destination(id = "oldest", ecosystem = Ecosystem.MOUNTAIN)
@@ -159,7 +201,7 @@ class ExploreViewModelTest {
             destinationRepository = FakeDestinationRepository(listOf(oldest, newest)),
             communityRepository = communityRepository,
             collectionRepository = FakeCollectionRepository(),
-            preferencesRepository = FakePreferencesRepository(),
+            preferencesRepository = preferencesRepository,
             guestAuthorName = "Invitado",
             locationSource = { location },
             clock = { now },
@@ -205,10 +247,11 @@ class ExploreViewModelTest {
         destination: Destination,
         createdAt: Long,
         likeCount: Int = 0,
+        authorName: String = "Ana",
     ): CommunityPost = CommunityPost(
         id = id,
         destination = destination,
-        authorName = "Ana",
+        authorName = authorName,
         authorRole = "Guía local",
         authorInitials = "AN",
         caption = "Ruta verificada",
@@ -290,8 +333,10 @@ class ExploreViewModelTest {
         override suspend fun createCollection(name: String): String = "collection"
     }
 
-    private class FakePreferencesRepository : PreferencesRepository {
-        private val state = MutableStateFlow(UserPreferences())
+    private class FakePreferencesRepository(
+        initial: UserPreferences = UserPreferences(),
+    ) : PreferencesRepository {
+        private val state = MutableStateFlow(initial)
 
         override val preferences: Flow<UserPreferences> = state
 

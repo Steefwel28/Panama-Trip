@@ -64,6 +64,7 @@ fun ExploreRoute(
     onPlanRoute: (String) -> Unit,
     onOpenRecorder: () -> Unit,
     onNewPost: () -> Unit,
+    onOpenSearch: () -> Unit = {},
 ) {
     val viewModel: ExploreViewModel = viewModel(factory = ExploreViewModel.factory(container))
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -105,6 +106,7 @@ fun ExploreRoute(
             viewModel.rememberRoute(destination)
             onPlanRoute(destination.id)
         },
+        onOpenSearch = onOpenSearch,
     )
 }
 
@@ -127,6 +129,7 @@ fun ExploreScreen(
     onCreateCollection: (String, CommunityPost) -> Unit,
     onPlanRoute: (Destination) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSearch: () -> Unit = {},
 ) {
     // Barra superior fija con insets safeDrawing: evita superposición con reloj/notificaciones
     // y elimina saltos bruscos de viewport al hacer scroll vertical.
@@ -156,7 +159,10 @@ fun ExploreScreen(
                 onRetry = onRetry,
                 modifier = Modifier.padding(top = Dimens.sectionGap),
             )
-            is ExploreUiState.Empty -> EmptyExplore(onOpenRecorder = onOpenRecorder)
+            is ExploreUiState.Empty -> EmptyExplore(
+                onOpenSearch = onOpenSearch,
+                onOpenRecorder = onOpenRecorder,
+            )
             is ExploreUiState.Content -> {
                 CommunityFeed(
                     posts = state.posts,
@@ -264,18 +270,31 @@ private fun ExploreHeader(
 
 @Composable
 private fun EmptyExplore(
+    onOpenSearch: () -> Unit,
     onOpenRecorder: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = Dimens.cardPadding),
         verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         EmptyState(
-            title = stringResource(R.string.explore_empty_title),
-            body = stringResource(R.string.explore_empty_body),
-            actionLabel = stringResource(R.string.explore_empty_action),
-            onAction = onOpenRecorder,
+            title = stringResource(R.string.explore_following_empty_title),
+            body = stringResource(R.string.explore_following_empty_body),
+            actionLabel = stringResource(R.string.explore_following_empty_action),
+            onAction = onOpenSearch,
             modifier = Modifier.padding(top = Dimens.sectionGap),
         )
+        androidx.compose.material3.TextButton(
+            onClick = onOpenRecorder,
+            modifier = Modifier.padding(top = Dimens.tightGap),
+        ) {
+            Text(
+                text = stringResource(R.string.explore_empty_action),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
     }
 }

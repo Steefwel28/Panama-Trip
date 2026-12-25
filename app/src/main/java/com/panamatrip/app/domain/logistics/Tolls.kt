@@ -49,13 +49,34 @@ object TollCatalog {
     /**
      * Filtro por corredor real: los accesos al este de la capital (Cerro Azul)
      * no cruzan casetas, aunque compartan la provincia de Panamá.
+     *
+     * Cuando existe geometría vial real ([polyline]), valida además si el
+     * trayecto cruza el corredor de la Autopista Panamá–Colón o si el viajero
+     * ya parte localmente en Colón sin atravesar la autopista.
      */
-    fun segmentsFor(province: String, parking: GeoPoint): List<TollSegment> =
+    fun segmentsFor(
+        province: String,
+        parking: GeoPoint,
+        polyline: List<GeoPoint> = emptyList(),
+    ): List<TollSegment> {
         if (CorridorCatalog.of(province, parking) == PanamanianCorridor.EAST_HILLS) {
-            emptyList()
-        } else {
-            segmentsFor(province)
+            return emptyList()
         }
+        if (polyline.size >= 2) {
+            val crossesColonHighway = polyline.any { pt ->
+                pt.latitude in COLON_HIGHWAY_LAT_MIN..COLON_HIGHWAY_LAT_MAX &&
+                    pt.longitude in COLON_HIGHWAY_LNG_MIN..COLON_HIGHWAY_LNG_MAX
+            }
+            val startsAndEndsNearCoast = polyline.first().latitude >= COLON_LOCAL_LAT &&
+                polyline.last().latitude >= COLON_LOCAL_LAT
+            return when {
+                startsAndEndsNearCoast -> emptyList()
+                crossesColonHighway -> listOf(PANAMA_COLON)
+                else -> segmentsFor(province)
+            }
+        }
+        return segmentsFor(province)
+    }
 
     fun roundTripCents(segments: List<TollSegment>): Int =
         segments.sumOf { it.oneWayCents } * DIRECTIONS_PER_TRIP
@@ -64,4 +85,9 @@ object TollCatalog {
         segments.filter { it.isCashOnly }.sumOf { it.oneWayCents } * DIRECTIONS_PER_TRIP
 
     private const val DIRECTIONS_PER_TRIP = 2
+    private const val COLON_HIGHWAY_LAT_MIN = 9.08
+    private const val COLON_HIGHWAY_LAT_MAX = 9.33
+    private const val COLON_HIGHWAY_LNG_MIN = -79.88
+    private const val COLON_HIGHWAY_LNG_MAX = -79.55
+    private const val COLON_LOCAL_LAT = 9.34
 }

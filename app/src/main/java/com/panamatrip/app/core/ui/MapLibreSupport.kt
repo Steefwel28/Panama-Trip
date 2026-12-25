@@ -20,10 +20,13 @@ import org.maplibre.android.maps.Style
 /** Estilo vectorial público de OpenFreeMap (sin API key). */
 const val OPENFREEMAP_LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
-/** Estilo satelital raster público de Esri World Imagery (sin API key). */
+/**
+ * Estilo satelital híbrido público (Esri World Imagery + capas transparentes
+ * de referencia de vías/carreteras y etiquetas de lugares, sin API key).
+ */
 const val ESRI_SATELLITE_STYLE_JSON = """{
   "version": 8,
-  "name": "Esri World Imagery",
+  "name": "Esri World Imagery Hybrid",
   "sources": {
     "esri-imagery": {
       "type": "raster",
@@ -32,10 +35,28 @@ const val ESRI_SATELLITE_STYLE_JSON = """{
       ],
       "tileSize": 256,
       "attribution": "Esri"
+    },
+    "esri-transportation": {
+      "type": "raster",
+      "tiles": [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"
+      ],
+      "tileSize": 256,
+      "attribution": "Esri"
+    },
+    "esri-boundaries-places": {
+      "type": "raster",
+      "tiles": [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+      ],
+      "tileSize": 256,
+      "attribution": "Esri"
     }
   },
   "layers": [
-    { "id": "esri-imagery-layer", "type": "raster", "source": "esri-imagery" }
+    { "id": "esri-imagery-layer", "type": "raster", "source": "esri-imagery" },
+    { "id": "esri-transportation-layer", "type": "raster", "source": "esri-transportation" },
+    { "id": "esri-boundaries-places-layer", "type": "raster", "source": "esri-boundaries-places" }
   ]
 }"""
 

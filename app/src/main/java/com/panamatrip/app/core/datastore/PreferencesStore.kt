@@ -3,10 +3,12 @@ package com.panamatrip.app.core.datastore
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.panamatrip.app.domain.affinity.AffinityCodec
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.affinity.AffinityWeights
@@ -15,11 +17,13 @@ import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.model.Ecosystem
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.logistics.FuelType
+import com.panamatrip.app.domain.logistics.VehicleConsumptionMultipliers
 import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.profile.BloodType
 import com.panamatrip.app.domain.profile.HeightUnit
 import com.panamatrip.app.domain.profile.UserGender
 import com.panamatrip.app.domain.profile.WeightUnit
+import com.panamatrip.app.domain.social.SocialFeedFilter
 import com.panamatrip.app.domain.theme.AppThemeStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -84,6 +88,12 @@ data class UserPreferences(
     val updateInfo: UpdateInfo? = null,
     /** Versión del modal «Más tarde»: no vuelve a molestar para esa versión. */
     val dismissedUpdateVersion: String? = null,
+    /** Multiplicadores de consumo configurables por categoría abierta (Sedán, SUV, 4x4). */
+    val vehicleConsumptionMultipliers: VehicleConsumptionMultipliers = VehicleConsumptionMultipliers(),
+    /** Personas seguidas por el usuario para alimentar el feed cronológico de Inicio. */
+    val followedAuthors: Set<String> = emptySet(),
+    /** Personas bloqueadas/excluidas de Inicio, Lupa y sugerencias. */
+    val blockedAuthors: Set<String> = emptySet(),
 ) {
     companion object {
         val DEFAULT_ORIGIN = GeoPoint(latitude = 8.9824, longitude = -79.5199)
@@ -140,6 +150,16 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
             preferredCurrency = AppCurrency.fromStorage(prefs[KEY_PREFERRED_CURRENCY]),
             updateInfo = readUpdateInfo(prefs),
             dismissedUpdateVersion = prefs[KEY_DISMISSED_UPDATE],
+            vehicleConsumptionMultipliers = VehicleConsumptionMultipliers(
+                sedan = prefs[KEY_CONSUMPTION_MULT_SEDAN]
+                    ?: VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
+                suv = prefs[KEY_CONSUMPTION_MULT_SUV]
+                    ?: VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
+                fourByFour = prefs[KEY_CONSUMPTION_MULT_4X4]
+                    ?: VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
+            ),
+            followedAuthors = prefs[KEY_FOLLOWED_AUTHORS].orEmpty(),
+            blockedAuthors = prefs[KEY_BLOCKED_AUTHORS].orEmpty(),
         )
     }
 
@@ -261,6 +281,72 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs ->
             if (fuelType == null) prefs.remove(KEY_PREFERRED_FUEL)
             else prefs[KEY_PREFERRED_FUEL] = fuelType.name
+        }
+    }
+
+    /** Ajusta el multiplicador de consumo de una categoría abierta de vehículo. */
+    suspend fun setVehicleConsumptionMultiplier(vehicle: VehicleType, multiplier: Double) {
+        val safe = VehicleConsumptionMultipliers.clamp(multiplier)
+        val key = when (vehicle) {
+            VehicleType.SEDAN -> KEY_CONSUMPTION_MULT_SEDAN
+            VehicleType.SUV -> KEY_CONSUMPTION_MULT_SUV
+            VehicleType.FOUR_BY_FOUR -> KEY_CONSUMPTION_MULT_4X4
+        }
+        dataStore.edit { prefs -> prefs[key] = safe }
+    }
+
+    /** Alterna seguir/dejar de seguir a una persona; seguirla limpia bloqueo previo. */
+    suspend fun toggleFollowAuthor(authorName: String) {
+        val trimmed = authorName.trim()
+        if (trimmed.isEmpty()) return
+        val key = SocialFeedFilter.normalizeAuthorKey(trimmed)
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_FOLLOWED_AUTHORS].orEmpty()
+            val alreadyFollowed = current.any { SocialFeedFilter.normalizeAuthorKey(it) == key }
+            if (alreadyFollowed) {
+                prefs[KEY_FOLLOWED_AUTHORS] = current.filterNot {
+                    SocialFeedFilter.normalizeAuthorKey(it) == key
+                }.toSet()
+            } else {
+                prefs[KEY_FOLLOWED_AUTHORS] = current + trimmed
+                val blocked = prefs[KEY_BLOCKED_AUTHORS].orEmpty()
+                if (blocked.any { SocialFeedFilter.normalizeAuthorKey(it) == key }) {
+                    prefs[KEY_BLOCKED_AUTHORS] = blocked.filterNot {
+                        SocialFeedFilter.normalizeAuthorKey(it) == key
+                    }.toSet()
+                }
+            }
+        }
+    }
+
+    /** Bloquea/excluye a una persona de Inicio y de Lupa, removiéndola de seguidos. */
+    suspend fun blockAuthor(authorName: String) {
+        val trimmed = authorName.trim()
+        if (trimmed.isEmpty()) return
+        val key = SocialFeedFilter.normalizeAuthorKey(trimmed)
+        dataStore.edit { prefs ->
+            val blocked = prefs[KEY_BLOCKED_AUTHORS].orEmpty()
+            if (blocked.none { SocialFeedFilter.normalizeAuthorKey(it) == key }) {
+                prefs[KEY_BLOCKED_AUTHORS] = blocked + trimmed
+            }
+            val followed = prefs[KEY_FOLLOWED_AUTHORS].orEmpty()
+            if (followed.any { SocialFeedFilter.normalizeAuthorKey(it) == key }) {
+                prefs[KEY_FOLLOWED_AUTHORS] = followed.filterNot {
+                    SocialFeedFilter.normalizeAuthorKey(it) == key
+                }.toSet()
+            }
+        }
+    }
+
+    /** Quita el bloqueo/exclusión sobre una persona. */
+    suspend fun unblockAuthor(authorName: String) {
+        val key = SocialFeedFilter.normalizeAuthorKey(authorName)
+        if (key.isEmpty()) return
+        dataStore.edit { prefs ->
+            val blocked = prefs[KEY_BLOCKED_AUTHORS].orEmpty()
+            prefs[KEY_BLOCKED_AUTHORS] = blocked.filterNot {
+                SocialFeedFilter.normalizeAuthorKey(it) == key
+            }.toSet()
         }
     }
 
@@ -444,5 +530,10 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) {
         val KEY_UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
         val KEY_UPDATE_SUCCEEDED = booleanPreferencesKey("update_check_succeeded")
         val KEY_DISMISSED_UPDATE = stringPreferencesKey("dismissed_update_version")
+        val KEY_CONSUMPTION_MULT_SEDAN = doublePreferencesKey("consumption_mult_sedan")
+        val KEY_CONSUMPTION_MULT_SUV = doublePreferencesKey("consumption_mult_suv")
+        val KEY_CONSUMPTION_MULT_4X4 = doublePreferencesKey("consumption_mult_4x4")
+        val KEY_FOLLOWED_AUTHORS = stringSetPreferencesKey("followed_authors")
+        val KEY_BLOCKED_AUTHORS = stringSetPreferencesKey("blocked_authors")
     }
 }

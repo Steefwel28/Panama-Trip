@@ -16,11 +16,11 @@ import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.PostComment
 import com.panamatrip.app.domain.model.SavedCollection
 import com.panamatrip.app.domain.model.TerrainStatus
-import com.panamatrip.app.domain.ranking.FeedRanker
 import com.panamatrip.app.domain.repository.CollectionRepository
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
+import com.panamatrip.app.domain.social.SocialFeedFilter
 import com.panamatrip.app.domain.track.CuratedTrailCatalog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -262,17 +262,26 @@ class ExploreViewModel(
         }
         val affinity = bundle.preferences.affinity
         val userPoint = bundle.location ?: UserPreferences.DEFAULT_ORIGIN
-        val rankedPosts = FeedRanker.rank(bundle.posts, affinity, clock())
-        // Un post publicado después del like no existe en el orden congelado:
-        // se suelta el congelado para que el ranking lo ubique donde le toca
-        // en vez de empujarlo al fondo con Int.MAX_VALUE.
+        // Inicio muestra exclusivamente posts del usuario actual y de personas
+        // que sigue en orden cronológico estricto (más recientes primero).
+        val homePosts = SocialFeedFilter.filterHomeFeed(
+            posts = bundle.posts,
+            currentUserName = bundle.preferences.userName,
+            currentUserHandle = bundle.preferences.userHandle,
+            followedAuthors = bundle.preferences.followedAuthors,
+            blockedAuthors = bundle.preferences.blockedAuthors,
+            guestAuthorName = guestAuthorName,
+        )
+        if (homePosts.isEmpty()) {
+            return ExploreUiState.Empty
+        }
         val frozenOrder = frozenFeedOrder.value
-            ?.takeIf { order -> order.isNotEmpty() && rankedPosts.all { it.id in order } }
+            ?.takeIf { order -> order.isNotEmpty() && homePosts.all { it.id in order } }
         val orderedPosts = if (frozenOrder == null) {
-            rankedPosts
+            homePosts
         } else {
             val position = frozenOrder.withIndex().associate { (index, id) -> id to index }
-            rankedPosts.sortedBy { position.getValue(it.id) }
+            homePosts.sortedBy { position.getValue(it.id) }
         }
         val feedPosts = orderedPosts.map { post ->
             val curatedPoints = CuratedTrailCatalog.tracksFor(post.destination.id)

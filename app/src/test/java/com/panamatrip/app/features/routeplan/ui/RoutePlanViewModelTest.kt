@@ -6,6 +6,10 @@ import com.panamatrip.app.core.testing.MainDispatcherRule
 import com.panamatrip.app.core.ui.UiNotice
 import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.logistics.FuelType
+import com.panamatrip.app.domain.logistics.RoadRoute
+import com.panamatrip.app.domain.logistics.RoadRouteFallbackReason
+import com.panamatrip.app.domain.logistics.RoadRouteResult
+import com.panamatrip.app.domain.logistics.RoadRoutingProvider
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
 import com.panamatrip.app.domain.logistics.ScheduleTimeMode
 import com.panamatrip.app.domain.model.Destination
@@ -17,6 +21,7 @@ import com.panamatrip.app.domain.repository.DestinationRepository
 import com.panamatrip.app.domain.repository.PreferencesRepository
 import com.panamatrip.app.domain.repository.RoutePlanRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -24,9 +29,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -284,7 +291,7 @@ class RoutePlanViewModelTest {
     }
 
     @Test
-    fun `filtro de vehiculo 4x4 NP300 y conmutacion de tramos actualizan el estado`() = runTest {
+    fun `filtro de vehiculo 4x4 y conmutacion de tramos actualizan el estado`() = runTest {
         val destination = destination(id = "la-silampa", parking = GeoPoint(8.471275, -80.900096), province = "Veraguas")
         val viewModel = createViewModel(destinations = listOf(destination))
         startCollecting(viewModel)
@@ -292,6 +299,7 @@ class RoutePlanViewModelTest {
 
         val initial = viewModel.state.value as RoutePlanUiState.Content
         assertEquals(RouteLegTab.ROAD_TO_PARKING, initial.activeLeg)
+        assertEquals(RouteMapStyle.STREET, initial.mapStyle)
         assertTrue(initial.curatedTracks.isNotEmpty())
         assertTrue(initial.trailPois.isNotEmpty())
 
@@ -302,7 +310,149 @@ class RoutePlanViewModelTest {
         val updated = viewModel.state.value as RoutePlanUiState.Content
         assertEquals(VehicleType.FOUR_BY_FOUR, updated.vehicle)
         assertEquals(RouteLegTab.TRAIL_FROM_PARKING, updated.activeLeg)
+        assertEquals(RouteMapStyle.RELIEF, updated.mapStyle)
         assertTrue(updated.plan.fuel.costCents > initial.plan.fuel.costCents)
+    }
+
+    @Test
+    fun `cambio manual de estilo de mapa se respeta al cambiar de tramo`() = runTest {
+        val destination = destination(id = "la-silampa", parking = GeoPoint(8.471275, -80.900096), province = "Veraguas")
+        val viewModel = createViewModel(destinations = listOf(destination))
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val initial = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(RouteMapStyle.STREET, initial.mapStyle)
+
+        // STREET -> RELIEF -> SATELLITE_HYBRID
+        viewModel.cycleMapStyle()
+        viewModel.cycleMapStyle()
+        advanceUntilIdle()
+        val manual = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(RouteMapStyle.SATELLITE_HYBRID, manual.mapStyle)
+        assertTrue(manual.manualMapStyleOverride)
+
+        // Cambiar de tramo no pisa el estilo elegido manualmente durante la sesión.
+        viewModel.selectLeg(RouteLegTab.TRAIL_FROM_PARKING)
+        advanceUntilIdle()
+        assertEquals(
+            RouteMapStyle.SATELLITE_HYBRID,
+            (viewModel.state.value as RoutePlanUiState.Content).mapStyle,
+        )
+        viewModel.selectLeg(RouteLegTab.ROAD_TO_PARKING)
+        advanceUntilIdle()
+        assertEquals(
+            RouteMapStyle.SATELLITE_HYBRID,
+            (viewModel.state.value as RoutePlanUiState.Content).mapStyle,
+        )
+    }
+
+    @Test
+    fun `multiplicador de consumo configurable recalcula gasolina y se persiste`() = runTest {
+        val destination = destination(id = "chame", parking = GeoPoint(8.6421, -79.9538), province = "Panamá Oeste")
+        val preferences = FakePreferencesRepository(activeRoute = destination.id)
+        val viewModel = createViewModel(
+            destinations = listOf(destination),
+            preferences = preferences,
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val baseline = viewModel.state.value as RoutePlanUiState.Content
+        viewModel.setConsumptionMultiplier(1.30)
+        advanceUntilIdle()
+
+        val adjusted = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(1.30, adjusted.consumptionMultiplier, 0.001)
+        assertTrue(adjusted.plan.fuel.costCents > baseline.plan.fuel.costCents)
+        assertEquals(
+            1.30,
+            preferences.state.value.vehicleConsumptionMultipliers.forVehicle(adjusted.vehicle),
+            0.001,
+        )
+    }
+
+    @Test
+    fun `ruteo vial real alimenta polilinea distancia tiempo y combustible`() = runTest {
+        val destination = destination(id = "chame", parking = GeoPoint(8.6421, -79.9538), province = "Panamá Oeste")
+        val realRoute = RoadRoute(
+            polyline = listOf(
+                GeoPoint(8.9824, -79.5199),
+                GeoPoint(8.8100, -79.7500),
+                GeoPoint(8.6421, -79.9538),
+            ),
+            distanceMeters = 92_400,
+            durationMinutes = 88,
+        )
+        val provider = FakeRoadRoutingProvider { _, _ -> RoadRouteResult.Success(realRoute) }
+        val viewModel = createViewModel(
+            destinations = listOf(destination),
+            roadRoutingProvider = provider,
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertTrue(content.plan.usesRealRoadRoute)
+        assertFalse(content.isOfflineRoadFallback)
+        assertEquals(92_400, content.plan.oneWayRoadMeters)
+        assertEquals(88, content.plan.driveMinutes)
+        assertEquals(3, content.roadPolyline.size)
+    }
+
+    @Test
+    fun `fallo de ruteo activa aviso offline explicito y mantiene estimacion directa`() = runTest {
+        val destination = destination(id = "chame", parking = GeoPoint(8.6421, -79.9538), province = "Panamá Oeste")
+        val provider = FakeRoadRoutingProvider { _, _ ->
+            RoadRouteResult.OfflineFallback(RoadRouteFallbackReason.NO_NETWORK)
+        }
+        val viewModel = createViewModel(
+            destinations = listOf(destination),
+            roadRoutingProvider = provider,
+        )
+        startCollecting(viewModel)
+        advanceUntilIdle()
+
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertFalse(content.plan.usesRealRoadRoute)
+        assertTrue(content.isOfflineRoadFallback)
+        assertTrue(content.roadPolyline.isEmpty())
+        assertTrue(content.plan.oneWayRoadMeters > 0)
+    }
+
+    @Test
+    fun `mover el pin rapidamente aplica debounce y cancela rutas previas`() = runTest {
+        val destination = destination(id = "chame", parking = GeoPoint(8.6421, -79.9538), province = "Panamá Oeste")
+        val calls = mutableListOf<GeoPoint>()
+        val provider = FakeRoadRoutingProvider { _, parking ->
+            calls += parking
+            delay(50)
+            RoadRouteResult.Success(
+                RoadRoute(
+                    polyline = listOf(GeoPoint(8.9824, -79.5199), parking),
+                    distanceMeters = 60_000,
+                    durationMinutes = 65,
+                ),
+            )
+        }
+        val viewModel = createViewModel(
+            destinations = listOf(destination),
+            roadRoutingProvider = provider,
+            roadRouteDebounceMillis = 300L,
+        )
+        startCollecting(viewModel)
+
+        viewModel.selectCustomDestinationParking(GeoPoint(8.65, -79.94), "Pin 1")
+        advanceTimeBy(100)
+        viewModel.selectCustomDestinationParking(GeoPoint(8.66, -79.93), "Pin 2")
+        advanceTimeBy(100)
+        val finalPin = GeoPoint(8.67, -79.92)
+        viewModel.selectCustomDestinationParking(finalPin, "Pin final")
+        advanceUntilIdle()
+
+        assertEquals(listOf(finalPin), calls)
+        val content = viewModel.state.value as RoutePlanUiState.Content
+        assertEquals(finalPin, content.roadPolyline.last())
     }
 
     private fun TestScope.startCollecting(viewModel: RoutePlanViewModel) {
@@ -315,13 +465,24 @@ class RoutePlanViewModelTest {
         destinations: List<Destination>,
         preferences: FakePreferencesRepository = FakePreferencesRepository(activeRoute = destinations.first().id),
         location: GeoPoint? = null,
+        roadRoutingProvider: RoadRoutingProvider? = null,
+        roadRouteDebounceMillis: Long = 0L,
     ): RoutePlanViewModel = RoutePlanViewModel(
         savedStateHandle = SavedStateHandle(),
         destinationRepository = FakeDestinationRepository(destinations),
         preferencesRepository = preferences,
         routePlanRepository = FakeRoutePlanRepository(),
         locationSource = { location },
+        roadRoutingProvider = roadRoutingProvider,
+        roadRouteDebounceMillis = roadRouteDebounceMillis,
     )
+
+    private class FakeRoadRoutingProvider(
+        private val responder: suspend (GeoPoint, GeoPoint) -> RoadRouteResult,
+    ) : RoadRoutingProvider {
+        override suspend fun route(origin: GeoPoint, destination: GeoPoint): RoadRouteResult =
+            responder(origin, destination)
+    }
 
     private fun destination(
         id: String,
@@ -385,6 +546,14 @@ class RoutePlanViewModelTest {
 
         override suspend fun setPreferredVehicle(vehicle: VehicleType?) {
             state.update { it.copy(preferredVehicle = vehicle) }
+        }
+
+        override suspend fun setVehicleConsumptionMultiplier(vehicle: VehicleType, multiplier: Double) {
+            state.update {
+                it.copy(
+                    vehicleConsumptionMultipliers = it.vehicleConsumptionMultipliers.updated(vehicle, multiplier),
+                )
+            }
         }
 
         override suspend fun setActiveRoute(destinationId: String?) =

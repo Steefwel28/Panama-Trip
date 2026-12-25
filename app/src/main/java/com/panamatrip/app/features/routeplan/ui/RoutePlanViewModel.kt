@@ -17,10 +17,15 @@ import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsEngine
 import com.panamatrip.app.domain.logistics.LogisticsInput
 import com.panamatrip.app.domain.logistics.PanamaPlaceCatalog
+import com.panamatrip.app.domain.logistics.RoadRouteCacheKey
+import com.panamatrip.app.domain.logistics.RoadRouteResult
+import com.panamatrip.app.domain.logistics.RoadRoutingProvider
 import com.panamatrip.app.domain.logistics.RoutePicker
 import com.panamatrip.app.domain.logistics.RoutePlaceOption
 import com.panamatrip.app.domain.logistics.SavedRoutePlan
 import com.panamatrip.app.domain.logistics.ScheduleTimeMode
+import com.panamatrip.app.domain.logistics.VehicleConsumptionMultipliers
+import com.panamatrip.app.domain.logistics.VehicleParkingCriteria
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.GeoPoint
 import com.panamatrip.app.domain.model.VehicleType
@@ -33,6 +38,7 @@ import com.panamatrip.app.domain.track.CuratedTrailCatalog
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -45,17 +51,19 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class RoutePlanViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val destinationRepository: DestinationRepository,
@@ -66,6 +74,8 @@ class RoutePlanViewModel(
     private val collectionRepository: CollectionRepository? = null,
     private val communityRepository: CommunityRepository? = null,
     private val gpxTrackLoader: AssetGpxTrackLoader? = null,
+    private val roadRoutingProvider: RoadRoutingProvider? = null,
+    private val roadRouteDebounceMillis: Long = DEFAULT_ROAD_ROUTE_DEBOUNCE_MILLIS,
 ) : ViewModel() {
 
     /**
@@ -80,6 +90,8 @@ class RoutePlanViewModel(
     private val vehicleOverride = MutableStateFlow<VehicleType?>(null)
     private val fuelOverride = MutableStateFlow<FuelType?>(null)
     private val surchargeOverride = MutableStateFlow<Boolean?>(null)
+    private val multiplierOverrides = MutableStateFlow<Map<VehicleType, Double>>(emptyMap())
+    private val manualMapStyle = MutableStateFlow<RouteMapStyle?>(null)
     private val scheduleMode = MutableStateFlow(ScheduleTimeMode.DEPARTURE)
     private val selectedMinuteOfDay = MutableStateFlow(DEFAULT_SCHEDULE_MINUTE)
     private val activeLeg = MutableStateFlow(RouteLegTab.ROAD_TO_PARKING)
@@ -329,6 +341,31 @@ class RoutePlanViewModel(
         vehicleOverride.value = vehicle
     }
 
+    /**
+     * Ajusta el multiplicador de consumo configurable para el vehículo activo
+     * (Sedán, SUV o 4x4) y lo persiste en preferencias locales.
+     */
+    fun setConsumptionMultiplier(multiplier: Double) {
+        val currentVehicle = (state.value as? RoutePlanUiState.Content)?.vehicle
+            ?: vehicleOverride.value
+            ?: VehicleType.SUV
+        val safe = VehicleConsumptionMultipliers.clamp(multiplier)
+        multiplierOverrides.update { it + (currentVehicle to safe) }
+        viewModelScope.launch {
+            runCatching { preferencesRepository.setVehicleConsumptionMultiplier(currentVehicle, safe) }
+        }
+    }
+
+    /**
+     * Alterna el estilo de mapa manualmente. Una vez elegido por el usuario,
+     * se conserva durante toda la sesión activa sin ser pisado al cambiar de
+     * tramo o al recomponer.
+     */
+    fun cycleMapStyle() {
+        val resolvedCurrent = RouteMapStyle.resolve(activeLeg.value, manualMapStyle.value)
+        manualMapStyle.value = resolvedCurrent.next()
+    }
+
     fun selectFuel(fuelType: FuelType) {
         fuelOverride.value = fuelType
     }
@@ -515,6 +552,10 @@ class RoutePlanViewModel(
                 selectedMinuteOfDay = schedule.second,
                 activeLeg = leg,
             )
+        }.combine(multiplierOverrides) { selection, mults ->
+            selection.copy(multiplierOverrides = mults)
+        }.combine(manualMapStyle) { selection, styleOverride ->
+            selection.copy(manualMapStyle = styleOverride)
         }
         val endpointsSelection = combine(
             originSelectionFlow(),
@@ -522,6 +563,30 @@ class RoutePlanViewModel(
             customParkingLabel,
         ) { originSel, parkingPt, parkingLabel ->
             Triple(originSel, parkingPt, parkingLabel)
+        }
+        val roadRouteFlow: Flow<RoadRouteState> = if (roadRoutingProvider == null) {
+            flowOf(RoadRouteState.Idle)
+        } else {
+            endpointsSelection
+                .map { (originSel, parkingOverride, _) ->
+                    val origin = resolveOriginPoint(originSel, preferences)
+                    val parking = parkingOverride ?: destination.parking
+                    origin to parking
+                }
+                .distinctUntilChanged { a, b ->
+                    RoadRouteCacheKey.of(a.first, a.second) == RoadRouteCacheKey.of(b.first, b.second)
+                }
+                .debounce(roadRouteDebounceMillis)
+                .flatMapLatest { (origin, parking) ->
+                    flow {
+                        emit(RoadRouteState.Loading)
+                        when (val result = roadRoutingProvider.route(origin, parking)) {
+                            is RoadRouteResult.Success -> emit(RoadRouteState.Ready(result.route))
+                            is RoadRouteResult.OfflineFallback ->
+                                emit(RoadRouteState.OfflineFallback(result.reason))
+                        }
+                    }
+                }
         }
         val placesAndTrails = combine(
             favoritePlacesFlow,
@@ -536,10 +601,13 @@ class RoutePlanViewModel(
             logisticsSelection,
             endpointsSelection,
             placesAndTrails,
-        ) { savedPlans, logistics, (originSel, parkingOverride, parkingLabel), (favorites, recents, loadedTrails) ->
+            roadRouteFlow,
+        ) { savedPlans, logistics, (originSel, parkingOverride, parkingLabel), (favorites, recents, loadedTrails), roadRouteState ->
             val vehicle = logistics.vehicle ?: defaultVehicle
             val fuel = logistics.fuel ?: defaultFuel
             val surcharge = logistics.surcharge ?: suggestedSurcharge
+            val consumptionMultiplier = logistics.multiplierOverrides[vehicle]
+                ?: preferences.vehicleConsumptionMultipliers.forVehicle(vehicle)
             val origin = resolveOriginPoint(originSel, preferences)
             val originLabel = if (originSel.mode == OriginMode.CUSTOM) {
                 originSel.customLabel
@@ -552,6 +620,7 @@ class RoutePlanViewModel(
             } else {
                 destination
             }
+            val resolvedRoadRoute = (roadRouteState as? RoadRouteState.Ready)?.route
             val plan = LogisticsEngine.plan(
                 LogisticsInput(
                     origin = origin,
@@ -563,6 +632,8 @@ class RoutePlanViewModel(
                     month = currentMonth(),
                     targetArrivalMinuteOfDay = logistics.selectedMinuteOfDay
                         .takeIf { logistics.scheduleMode == ScheduleTimeMode.ARRIVAL },
+                    consumptionMultiplier = consumptionMultiplier,
+                    roadRouteOverride = resolvedRoadRoute,
                 ),
             )
             val curatedTracks = loadedTrails?.tracks?.takeIf { it.isNotEmpty() }
@@ -571,6 +642,10 @@ class RoutePlanViewModel(
                 ?: CuratedTrailCatalog.poisFor(destination.id)
             val terrainTags = loadedTrails?.terrainTags?.takeIf { it.isNotEmpty() }
                 ?: CuratedTrailCatalog.terrainTagsFor(destination.id)
+            val resolvedMapStyle = RouteMapStyle.resolve(
+                leg = logistics.activeLeg,
+                manualOverride = logistics.manualMapStyle,
+            )
 
             RoutePlanUiState.Content(
                 destination = destination,
@@ -596,6 +671,15 @@ class RoutePlanViewModel(
                 favoritePlaces = favorites,
                 recentPlaces = recents,
                 allDestinations = destinations,
+                consumptionMultiplier = consumptionMultiplier,
+                parkingApproach = VehicleParkingCriteria.evaluate(
+                    vehicle = vehicle,
+                    recommendedVehicle = destination.recommendedVehicle,
+                    communityStatus = destination.vehicleAccess[vehicle]?.status,
+                ),
+                roadRouteState = roadRouteState,
+                mapStyle = resolvedMapStyle,
+                manualMapStyleOverride = logistics.manualMapStyle != null,
             )
         }
     }
@@ -656,6 +740,8 @@ class RoutePlanViewModel(
         val scheduleMode: ScheduleTimeMode,
         val selectedMinuteOfDay: Int,
         val activeLeg: RouteLegTab,
+        val multiplierOverrides: Map<VehicleType, Double> = emptyMap(),
+        val manualMapStyle: RouteMapStyle? = null,
     )
 
     companion object {
@@ -664,6 +750,7 @@ class RoutePlanViewModel(
         private const val NOTICE_BUFFER = 4
         private const val SAVED_PLANS_LIMIT = 3
         private const val MAX_RECENT_PLACES = 6
+        private const val DEFAULT_ROAD_ROUTE_DEBOUNCE_MILLIS = 350L
         private val DEFAULT_FUEL = FuelType.GASOLINE_95
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
@@ -677,6 +764,7 @@ class RoutePlanViewModel(
                     collectionRepository = container.collectionRepository,
                     communityRepository = container.communityRepository,
                     gpxTrackLoader = container.gpxTrackLoader,
+                    roadRoutingProvider = container.roadRoutingProvider,
                 )
             }
         }

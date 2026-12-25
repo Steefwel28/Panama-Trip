@@ -287,6 +287,7 @@ fun PanamaTripApp(container: AppContainer) {
                                 onPlanRoute = { id -> navController.navigateToRoute(id) },
                                 onOpenRecorder = { navController.navigate(Routes.trackRecorder()) },
                                 onNewPost = { navController.navigate(Routes.POST_COMPOSER) },
+                                onOpenSearch = { navController.navigateToTab(Routes.SEARCH) },
                             )
                         }
                         composable(

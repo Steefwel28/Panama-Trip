@@ -1,5 +1,7 @@
 package com.panamatrip.app.features.routeplan.ui
 
+import android.annotation.SuppressLint
+import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -110,7 +112,9 @@ import com.panamatrip.app.domain.logistics.FoodStopSuggestion
 import com.panamatrip.app.domain.logistics.FuelCalculator
 import com.panamatrip.app.domain.logistics.FuelType
 import com.panamatrip.app.domain.logistics.LogisticsPlan
+import com.panamatrip.app.domain.logistics.ParkingApproachSuitability
 import com.panamatrip.app.domain.logistics.ScheduleTimeMode
+import com.panamatrip.app.domain.logistics.VehicleConsumptionMultipliers
 import com.panamatrip.app.domain.logistics.WeatherOutlook
 import com.panamatrip.app.domain.model.AccessStatus
 import com.panamatrip.app.domain.model.Destination
@@ -147,36 +151,43 @@ import org.maplibre.geojson.Point
 
 private enum class RouteMapEngine { CHECKING, READY, OFFLINE }
 
-private enum class RouteMapLayer(val styleSpec: String, val labelRes: Int) {
-    STREET(OPENFREEMAP_LIBERTY_STYLE_URL, R.string.recorder_layer_street),
-    SATELLITE(ESRI_SATELLITE_STYLE_JSON, R.string.recorder_layer_satellite),
-    RELIEF(ESRI_RELIEF_STYLE_JSON, R.string.map_layer_relief);
+private fun RouteMapStyle.styleSpec(): String = when (this) {
+    RouteMapStyle.STREET -> OPENFREEMAP_LIBERTY_STYLE_URL
+    RouteMapStyle.RELIEF -> ESRI_RELIEF_STYLE_JSON
+    RouteMapStyle.SATELLITE_HYBRID -> ESRI_SATELLITE_STYLE_JSON
+}
 
-    fun next(): RouteMapLayer = entries[(ordinal + 1) % entries.size]
+private fun RouteMapStyle.labelRes(): Int = when (this) {
+    RouteMapStyle.STREET -> R.string.recorder_layer_street
+    RouteMapStyle.RELIEF -> R.string.map_layer_relief
+    RouteMapStyle.SATELLITE_HYBRID -> R.string.map_layer_satellite_hybrid
 }
 
 private data class RouteMapHandle(
-    val layer: RouteMapLayer,
+    val style: RouteMapStyle,
     val map: MapLibreMap,
     val markerSource: GeoJsonSource,
     val legSource: GeoJsonSource,
+    val dashedLegSource: GeoJsonSource,
     val returnLegSource: GeoJsonSource,
 )
 
 /**
  * Un único `MapView` MapLibre para ambos tramos de Planificar ruta (Tramo 1:
- * carretera origen → parking; Tramo 2: sendero/GPX + POIs), sin duplicar mapas
- * pesados. Encuadra los límites completos con margen y respeta [LocalReducedMotion].
+ * carretera real origen → parking con estilo Callejero por defecto; Tramo 2:
+ * sendero/GPX + POIs con estilo Relieve/Topo por defecto), respetando el cambio
+ * manual del usuario durante la sesión activa y con modo Satelital híbrido.
  */
 @Composable
 internal fun UnifiedRouteMapPanel(
     content: RoutePlanUiState.Content,
+    onCycleMapStyle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val haptics = rememberPanamaHaptics()
     val reducedMotion = LocalReducedMotion.current
-    var layer by rememberSaveable { mutableStateOf(RouteMapLayer.STREET) }
+    val activeStyle = content.mapStyle
     var engine by remember { mutableStateOf(RouteMapEngine.CHECKING) }
     var composeRealMap by remember { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
@@ -185,7 +196,7 @@ internal fun UnifiedRouteMapPanel(
     val attractionColor = MaterialTheme.colorScheme.tertiary
     val shelterColor = MaterialTheme.colorScheme.secondary
 
-    LaunchedEffect(layer) {
+    LaunchedEffect(activeStyle) {
         engine = RouteMapEngine.CHECKING
         if (!isMapNetworkAvailable(context)) {
             engine = RouteMapEngine.OFFLINE
@@ -207,7 +218,7 @@ internal fun UnifiedRouteMapPanel(
         if (composeRealMap) {
             RealUnifiedRouteMap(
                 content = content,
-                layer = layer,
+                mapStyle = activeStyle,
                 recenterTrigger = recenterTrigger,
                 reducedMotion = reducedMotion,
                 parkingColor = parkingColor,
@@ -215,7 +226,7 @@ internal fun UnifiedRouteMapPanel(
                 shelterColor = shelterColor,
                 visible = engine == RouteMapEngine.READY,
                 onStyleReady = { loaded ->
-                    if (loaded.layer == layer) {
+                    if (loaded.style == activeStyle) {
                         styleAttempt?.complete(loaded)
                         engine = RouteMapEngine.READY
                     }
@@ -229,20 +240,35 @@ internal fun UnifiedRouteMapPanel(
                 loading = engine == RouteMapEngine.CHECKING,
             )
         }
-        OverlayTag(
-            text = stringResource(
-                if (content.activeLeg == RouteLegTab.ROAD_TO_PARKING) {
-                    R.string.route_leg_road_badge
-                } else {
-                    R.string.route_leg_trail_badge
-                },
-            ),
+        Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(Dimens.itemGap),
-        )
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OverlayTag(
+                text = stringResource(
+                    if (content.activeLeg == RouteLegTab.ROAD_TO_PARKING) {
+                        R.string.route_leg_road_badge
+                    } else {
+                        R.string.route_leg_trail_badge
+                    },
+                ),
+            )
+            if (content.activeLeg == RouteLegTab.ROAD_TO_PARKING) {
+                val statusRes = when {
+                    content.isLoadingRoadRoute -> R.string.route_road_loading_tag
+                    content.isOfflineRoadFallback -> R.string.route_road_offline_tag
+                    content.plan.usesRealRoadRoute -> R.string.route_road_real_tag
+                    else -> null
+                }
+                if (statusRes != null) {
+                    OverlayTag(text = stringResource(statusRes))
+                }
+            }
+        }
         val layerRotation by animateFloatAsState(
-            targetValue = layer.ordinal * 120f,
+            targetValue = activeStyle.ordinal * 120f,
             animationSpec = spring(stiffness = Spring.StiffnessMedium),
             label = "routeLayerIcon",
         )
@@ -275,7 +301,7 @@ internal fun UnifiedRouteMapPanel(
             FilledIconButton(
                 onClick = {
                     haptics.toggle(true)
-                    layer = layer.next()
+                    onCycleMapStyle()
                 },
                 modifier = Modifier.size(Dimens.minimumTouchTarget),
             ) {
@@ -283,7 +309,7 @@ internal fun UnifiedRouteMapPanel(
                     imageVector = Icons.Rounded.Layers,
                     contentDescription = stringResource(R.string.recorder_layer_toggle) +
                         " " + stringResource(R.string.separator_dot) + " " +
-                        stringResource(layer.labelRes),
+                        stringResource(activeStyle.labelRes()),
                     modifier = Modifier.rotate(layerRotation),
                 )
             }
@@ -360,10 +386,11 @@ private fun ParkingMapFallback(
     }
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun RealUnifiedRouteMap(
     content: RoutePlanUiState.Content,
-    layer: RouteMapLayer,
+    mapStyle: RouteMapStyle,
     recenterTrigger: Int,
     reducedMotion: Boolean,
     parkingColor: Color,
@@ -384,22 +411,36 @@ private fun RealUnifiedRouteMap(
             .graphicsLayer { alpha = if (visible) 1f else 0f },
         factory = { ctx ->
             createTextureMapView(ctx).also { view ->
+                // Aísla pan/zoom dentro del MapView sin pelear con el drag handle externo.
+                view.setOnTouchListener { target, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN,
+                        MotionEvent.ACTION_POINTER_DOWN,
+                        MotionEvent.ACTION_MOVE,
+                        -> target.parent?.requestDisallowInterceptTouchEvent(true)
+                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_CANCEL,
+                        -> target.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                    false
+                }
                 mapView = view
                 view.getMapAsync { loaded -> map = loaded }
             }
         },
     )
 
-    LaunchedEffect(map, layer, parkingColor, attractionColor, shelterColor) {
+    LaunchedEffect(map, mapStyle, parkingColor, attractionColor, shelterColor) {
         val activeMap = map ?: return@LaunchedEffect
-        activeMap.setStyle(mapLibreStyleBuilder(layer.styleSpec)) { style ->
+        activeMap.setStyle(mapLibreStyleBuilder(mapStyle.styleSpec())) { style ->
             val sources = installRoutePlanLayers(style, parkingColor, attractionColor, shelterColor)
             if (sources != null) {
                 val built = RouteMapHandle(
-                    layer = layer,
+                    style = mapStyle,
                     map = activeMap,
                     markerSource = sources.markerSource,
                     legSource = sources.legSource,
+                    dashedLegSource = sources.dashedLegSource,
                     returnLegSource = sources.returnLegSource,
                 )
                 handle = built
@@ -414,12 +455,14 @@ private fun RealUnifiedRouteMap(
         content.origin,
         content.effectiveParking,
         content.activeLeg,
+        content.roadPolyline,
         content.curatedTracks,
         content.trailPois,
         recenterTrigger,
     ) {
         val active = handle ?: return@LaunchedEffect
         val boundsPoints = mutableListOf<GeoPoint>()
+        val emptyCollection = FeatureCollection.fromFeatures(emptyList())
 
         when (content.activeLeg) {
             RouteLegTab.ROAD_TO_PARKING -> {
@@ -436,12 +479,22 @@ private fun RealUnifiedRouteMap(
                         ),
                     ),
                 )
-                active.legSource.setGeoJson(
-                    Feature.fromGeometry(LineString.fromLngLats(listOf(originPt, parkingPt))),
-                )
-                active.returnLegSource.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-                boundsPoints += content.origin
-                boundsPoints += content.effectiveParking
+                val roadPolyline = content.roadPolyline
+                if (roadPolyline.size >= 2) {
+                    val realLine = roadPolyline.map { Point.fromLngLat(it.longitude, it.latitude) }
+                    active.legSource.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(realLine)))
+                    active.dashedLegSource.setGeoJson(emptyCollection)
+                    boundsPoints.addAll(roadPolyline)
+                } else {
+                    // Respaldo offline/cargando: línea directa punteada honesta.
+                    active.legSource.setGeoJson(emptyCollection)
+                    active.dashedLegSource.setGeoJson(
+                        Feature.fromGeometry(LineString.fromLngLats(listOf(originPt, parkingPt))),
+                    )
+                    boundsPoints += content.origin
+                    boundsPoints += content.effectiveParking
+                }
+                active.returnLegSource.setGeoJson(emptyCollection)
             }
             RouteLegTab.TRAIL_FROM_PARKING -> {
                 val outbound = content.curatedTracks.firstOrNull { it.direction == TrailDirection.OUTBOUND }
@@ -453,6 +506,7 @@ private fun RealUnifiedRouteMap(
                         Point.fromLngLat(it.point.longitude, it.point.latitude)
                     }
                     active.legSource.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(outLine)))
+                    active.dashedLegSource.setGeoJson(emptyCollection)
                     outbound.points.forEach { boundsPoints += it.point }
                 } else {
                     val parkingPt = Point.fromLngLat(
@@ -463,7 +517,8 @@ private fun RealUnifiedRouteMap(
                         content.destination.attraction.longitude,
                         content.destination.attraction.latitude,
                     )
-                    active.legSource.setGeoJson(
+                    active.legSource.setGeoJson(emptyCollection)
+                    active.dashedLegSource.setGeoJson(
                         Feature.fromGeometry(LineString.fromLngLats(listOf(parkingPt, attractionPt))),
                     )
                     boundsPoints += content.effectiveParking
@@ -477,7 +532,7 @@ private fun RealUnifiedRouteMap(
                     active.returnLegSource.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(retLine)))
                     ret.points.forEach { boundsPoints += it.point }
                 } else {
-                    active.returnLegSource.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+                    active.returnLegSource.setGeoJson(emptyCollection)
                 }
 
                 val markerFeatures = if (content.trailPois.isNotEmpty()) {
@@ -576,6 +631,7 @@ private fun RealUnifiedRouteMap(
 private data class InstalledRouteSources(
     val markerSource: GeoJsonSource,
     val legSource: GeoJsonSource,
+    val dashedLegSource: GeoJsonSource,
     val returnLegSource: GeoJsonSource,
 )
 
@@ -586,13 +642,23 @@ private fun installRoutePlanLayers(
     shelterColor: Color,
 ): InstalledRouteSources? = runCatching {
     val legSource = GeoJsonSource(ROUTE_LEG_SOURCE_ID)
+    val dashedLegSource = GeoJsonSource(ROUTE_DASHED_LEG_SOURCE_ID)
     val returnLegSource = GeoJsonSource(ROUTE_RETURN_LEG_SOURCE_ID)
     val markerSource = GeoJsonSource(ROUTE_MARKER_SOURCE_ID)
     style.addSource(legSource)
+    style.addSource(dashedLegSource)
     style.addSource(returnLegSource)
     style.addSource(markerSource)
     style.addLayer(
         LineLayer(ROUTE_LEG_LAYER_ID, ROUTE_LEG_SOURCE_ID).withProperties(
+            PropertyFactory.lineColor(parkingColor.toArgb()),
+            PropertyFactory.lineWidth(4.5f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ),
+    )
+    style.addLayer(
+        LineLayer(ROUTE_DASHED_LEG_LAYER_ID, ROUTE_DASHED_LEG_SOURCE_ID).withProperties(
             PropertyFactory.lineColor(parkingColor.toArgb()),
             PropertyFactory.lineWidth(3.5f),
             PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
@@ -639,6 +705,7 @@ private fun installRoutePlanLayers(
     InstalledRouteSources(
         markerSource = markerSource,
         legSource = legSource,
+        dashedLegSource = dashedLegSource,
         returnLegSource = returnLegSource,
     )
 }.getOrNull()
@@ -647,9 +714,11 @@ private const val ROUTE_MAP_TIMEOUT_MILLIS = 6_000L
 private const val ROUTE_MAP_PADDING_PX = 96
 private const val ROUTE_CAMERA_ANIM_MILLIS = 650
 private const val ROUTE_LEG_SOURCE_ID = "route-plan-leg-source"
+private const val ROUTE_DASHED_LEG_SOURCE_ID = "route-plan-dashed-leg-source"
 private const val ROUTE_RETURN_LEG_SOURCE_ID = "route-plan-return-leg-source"
 private const val ROUTE_MARKER_SOURCE_ID = "route-plan-marker-source"
 private const val ROUTE_LEG_LAYER_ID = "route-plan-leg-layer"
+private const val ROUTE_DASHED_LEG_LAYER_ID = "route-plan-dashed-leg-layer"
 private const val ROUTE_RETURN_LEG_LAYER_ID = "route-plan-return-leg-layer"
 private const val ROUTE_PARKING_LAYER_ID = "route-plan-parking-layer"
 private const val ROUTE_SHELTER_LAYER_ID = "route-plan-shelter-layer"
@@ -696,17 +765,27 @@ internal fun RouteLegDetailsCard(content: RoutePlanUiState.Content) {
 }
 
 /**
- * Filtro interactivo de vehículo para Tramo 1 (Sedán, SUV, 4x4/NP300) con
- * semáforo de acceso comunitario del destino y consumo L/100 km.
+ * Filtro interactivo de vehículo para Tramo 1 (Sedán, SUV y 4x4) con
+ * criterios de aproximación al parking y multiplicador de consumo configurable.
  */
 @Composable
 internal fun VehicleFilterCard(
     content: RoutePlanUiState.Content,
     onSelectVehicle: (VehicleType) -> Unit,
+    onSetConsumptionMultiplier: (Double) -> Unit = {},
 ) {
     val haptics = rememberPanamaHaptics()
     val options = VehicleType.entries
     val summary = content.destination.vehicleAccess[content.vehicle]
+    val effectiveConsumption = FuelCalculator.consumptionLitersPer100Km(
+        vehicle = content.vehicle,
+        consumptionMultiplier = content.consumptionMultiplier,
+    )
+    val approachTextRes = when (content.parkingApproach.suitability) {
+        ParkingApproachSuitability.OPTIMAL -> R.string.route_vehicle_approach_optimal
+        ParkingApproachSuitability.CAUTION -> R.string.route_vehicle_approach_caution
+        ParkingApproachSuitability.RESTRICTED -> R.string.route_vehicle_approach_restricted
+    }
     ThemeAwareCard(
         modifier = Modifier.fillMaxWidth(),
         baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -730,7 +809,7 @@ internal fun VehicleFilterCard(
                     Text(
                         text = stringResource(
                             R.string.route_vehicle_value,
-                            FuelCalculator.consumptionLitersPer100Km(content.vehicle).toFloat(),
+                            effectiveConsumption.toFloat(),
                         ),
                         style = MetricType.Small,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -749,11 +828,6 @@ internal fun VehicleFilterCard(
             }
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 options.forEachIndexed { index, vehicle ->
-                    val label = when (vehicle) {
-                        VehicleType.SEDAN -> stringResource(R.string.vehicle_sedan)
-                        VehicleType.SUV -> stringResource(R.string.vehicle_suv)
-                        VehicleType.FOUR_BY_FOUR -> stringResource(R.string.route_vehicle_4x4_np300)
-                    }
                     SegmentedButton(
                         selected = content.vehicle == vehicle,
                         onClick = {
@@ -764,12 +838,52 @@ internal fun VehicleFilterCard(
                         modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
                         label = {
                             Text(
-                                text = label,
+                                text = vehicle.displayName(),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
                     )
+                }
+            }
+            Text(
+                text = stringResource(approachTextRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = when (content.parkingApproach.suitability) {
+                    ParkingApproachSuitability.OPTIMAL -> MaterialTheme.colorScheme.onSurfaceVariant
+                    ParkingApproachSuitability.CAUTION -> MaterialTheme.colorScheme.tertiary
+                    ParkingApproachSuitability.RESTRICTED -> MaterialTheme.colorScheme.error
+                },
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.tightGap)) {
+                Text(
+                    text = stringResource(R.string.route_vehicle_multiplier_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    val presets = VehicleConsumptionMultipliers.PRESETS
+                    presets.forEachIndexed { index, preset ->
+                        val selected = kotlin.math.abs(content.consumptionMultiplier - preset) < 0.02
+                        SegmentedButton(
+                            selected = selected,
+                            onClick = {
+                                haptics.segment()
+                                onSetConsumptionMultiplier(preset)
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index, presets.size),
+                            modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
+                            label = {
+                                Text(
+                                    text = stringResource(
+                                        R.string.route_vehicle_multiplier_value,
+                                        preset.toFloat(),
+                                    ),
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -980,11 +1094,7 @@ private fun VehicleBlock(content: RoutePlanUiState.Content) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = if (content.vehicle == VehicleType.FOUR_BY_FOUR) {
-                    stringResource(R.string.route_vehicle_4x4_np300)
-                } else {
-                    content.vehicle.displayName()
-                },
+                text = content.vehicle.displayName(),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -992,7 +1102,10 @@ private fun VehicleBlock(content: RoutePlanUiState.Content) {
         TonalTag(
             text = stringResource(
                 R.string.route_vehicle_value,
-                FuelCalculator.consumptionLitersPer100Km(content.vehicle).toFloat(),
+                FuelCalculator.consumptionLitersPer100Km(
+                    vehicle = content.vehicle,
+                    consumptionMultiplier = content.consumptionMultiplier,
+                ).toFloat(),
             ),
             tone = Tone.Neutral,
             style = MetricType.Small,
@@ -1351,6 +1464,7 @@ private fun RouteTimePickerDialog(
 internal fun FuelCard(
     plan: LogisticsPlan,
     currency: AppCurrency = AppCurrency.USD,
+    isOfflineFallback: Boolean = false,
 ) {
     val fuel = plan.fuel
     ThemeAwareCard(
@@ -1382,7 +1496,12 @@ internal fun FuelCard(
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-                if (fuel.surchargeApplied) {
+                if (isOfflineFallback) {
+                    TonalTag(
+                        text = stringResource(R.string.route_road_offline_tag),
+                        tone = Tone.Secondary,
+                    )
+                } else if (fuel.surchargeApplied) {
                     TonalTag(
                         text = stringResource(R.string.route_surcharge_tag),
                         tone = Tone.Tertiary,

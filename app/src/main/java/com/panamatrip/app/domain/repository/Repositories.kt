@@ -160,6 +160,10 @@ interface PreferencesRepository {
     val cashAlerts: Flow<Boolean> get() = preferences.map { it.cashAlertsEnabled }
     suspend fun setPreferredVehicle(vehicle: VehicleType?)
     suspend fun setPreferredFuelType(fuelType: FuelType?) = Unit
+    suspend fun setVehicleConsumptionMultiplier(vehicle: VehicleType, multiplier: Double) = Unit
+    suspend fun toggleFollowAuthor(authorName: String) = Unit
+    suspend fun blockAuthor(authorName: String) = Unit
+    suspend fun unblockAuthor(authorName: String) = Unit
     suspend fun setActiveRoute(destinationId: String?)
     suspend fun setCashAlertsEnabled(enabled: Boolean) = Unit
     suspend fun setThemeMode(mode: com.panamatrip.app.core.datastore.ThemeMode) = Unit

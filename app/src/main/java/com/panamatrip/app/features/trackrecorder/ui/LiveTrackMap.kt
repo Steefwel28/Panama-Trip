@@ -118,8 +118,10 @@ enum class LiveMapLayer(val styleSpec: String, val labelRes: Int) {
 }
 
 /** Estado compartido del mapa de grabación entre modo compacto y pantalla completa. */
-class LiveTrackMapController {
-    var layer by mutableStateOf(LiveMapLayer.STREET)
+class LiveTrackMapController(
+    initialLayer: LiveMapLayer = LiveMapLayer.STREET,
+) {
+    var layer by mutableStateOf(initialLayer)
     var is3dEnabled by mutableStateOf(false)
     var recenterTrigger by mutableIntStateOf(0)
     var isExpanded by mutableStateOf(false)
@@ -138,8 +140,10 @@ class LiveTrackMapController {
 }
 
 @Composable
-fun rememberLiveTrackMapController(): LiveTrackMapController = remember {
-    LiveTrackMapController()
+fun rememberLiveTrackMapController(
+    initialLayer: LiveMapLayer = LiveMapLayer.STREET,
+): LiveTrackMapController = remember(initialLayer) {
+    LiveTrackMapController(initialLayer = initialLayer)
 }
 
 /** Referencias mínimas para actualizar la ruta sin ser dueño de los puntos. */
@@ -193,6 +197,7 @@ fun LiveTrackMapViewport(
     modifier: Modifier = Modifier,
     fitFullPath: Boolean = false,
     expandable: Boolean = true,
+    allowSingleFingerPan: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptics = rememberPanamaHaptics()
@@ -314,6 +319,7 @@ fun LiveTrackMapViewport(
                 routeColor = routeColor,
                 visible = engine == LiveMapEngine.READY,
                 expanded = expanded,
+                allowSingleFingerPan = allowSingleFingerPan,
                 onStyleReady = { handle ->
                     if (handle.layer == controller.layer) {
                         styleAttempt?.complete(handle)
@@ -473,12 +479,13 @@ private fun RealTrackMap(
     routeColor: Color,
     visible: Boolean,
     expanded: Boolean,
+    allowSingleFingerPan: Boolean,
     onStyleReady: (RealMapHandle) -> Unit,
 ) {
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     val currentColor by rememberUpdatedState(routeColor)
-    val currentExpanded by rememberUpdatedState(expanded)
+    val currentPanEnabled by rememberUpdatedState(expanded || allowSingleFingerPan)
 
     AndroidView(
         modifier = Modifier
@@ -487,7 +494,7 @@ private fun RealTrackMap(
         factory = { ctx ->
             createTextureMapView(ctx).also { view ->
                 view.setOnTouchListener { target, event ->
-                    val captureMap = currentExpanded || event.pointerCount >= 2
+                    val captureMap = currentPanEnabled || event.pointerCount >= 2
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN,
                         MotionEvent.ACTION_POINTER_DOWN,
@@ -501,7 +508,7 @@ private fun RealTrackMap(
                 }
                 mapView = view
                 view.getMapAsync { loaded ->
-                    loaded.uiSettings.isScrollGesturesEnabled = currentExpanded
+                    loaded.uiSettings.isScrollGesturesEnabled = currentPanEnabled
                     loaded.uiSettings.isZoomGesturesEnabled = true
                     loaded.uiSettings.isTiltGesturesEnabled = true
                     loaded.uiSettings.isRotateGesturesEnabled = true
@@ -510,7 +517,7 @@ private fun RealTrackMap(
             }
         },
         update = {
-            map?.uiSettings?.isScrollGesturesEnabled = expanded
+            map?.uiSettings?.isScrollGesturesEnabled = expanded || allowSingleFingerPan
         },
     )
 

@@ -34,6 +34,10 @@ data class LogisticsInput(
     val month: Int,
     /** Si no es nulo, se calcula la hora de salida restando la duración vial a esta meta. */
     val targetArrivalMinuteOfDay: Int? = null,
+    /** Multiplicador de consumo configurable para el vehículo activo (default 1.0x). */
+    val consumptionMultiplier: Double = VehicleConsumptionMultipliers.DEFAULT_MULTIPLIER,
+    /** Geometría y métricas viales reales obtenidas por carretera; null = respaldo offline. */
+    val roadRouteOverride: RoadRoute? = null,
 )
 
 /** Plan logístico completo, listo para pintar y para guardar en Room. */
@@ -52,6 +56,8 @@ data class LogisticsPlan(
     val arrivalMinuteOfDay: Int,
     val returnMinuteOfDay: Int,
     val leavesPreviousDay: Boolean = false,
+    /** `true` si distancia, tiempo, combustible y peajes vienen de ruteo vial real. */
+    val usesRealRoadRoute: Boolean = false,
 ) {
     val cashOnlyTollSegments: List<TollSegment> get() = tollSegments.filter { it.isCashOnly }
     val totalRoundTripCents: Int get() = fuel.costCents + tollRoundTripCents
@@ -96,9 +102,11 @@ object LogisticsEngine {
 
     fun plan(input: LogisticsInput): LogisticsPlan {
         val oneWayDistance = GeoCalculator.distanceMeters(input.origin, input.destination.parking)
-        val oneWayRoadMeters = GeoCalculator.roadDistanceMeters(oneWayDistance)
+        val realRoute = input.roadRouteOverride?.takeIf { it.isValid }
         val corridor = CorridorCatalog.of(input.destination.province, input.destination.parking)
-        val driveMinutes = GeoCalculator.estimatedDriveMinutes(oneWayDistance, corridor)
+        val oneWayRoadMeters = realRoute?.distanceMeters ?: GeoCalculator.roadDistanceMeters(oneWayDistance)
+        val driveMinutes = realRoute?.durationMinutes?.coerceAtLeast(1)
+            ?: GeoCalculator.estimatedDriveMinutes(oneWayDistance, corridor)
         val schedule = if (input.targetArrivalMinuteOfDay != null) {
             resolveSchedule(
                 mode = ScheduleTimeMode.ARRIVAL,
@@ -118,10 +126,12 @@ object LogisticsEngine {
             vehicle = input.vehicle,
             fuelType = input.fuelType,
             mountainSurcharge = input.mountainSurcharge,
+            consumptionMultiplier = input.consumptionMultiplier,
         )
         val tollSegments = TollCatalog.segmentsFor(
             province = input.destination.province,
             parking = input.destination.parking,
+            polyline = realRoute?.polyline.orEmpty(),
         )
         val weather = WeatherAdvisor.outlookFor(input.destination.ecosystem, input.month)
         val foodCorridor = FoodStopCatalog.corridorFor(input.destination.province)
@@ -152,6 +162,7 @@ object LogisticsEngine {
                     input.destination.walkMinutes,
             ),
             leavesPreviousDay = schedule.leavesPreviousDay,
+            usesRealRoadRoute = realRoute != null,
         )
     }
 

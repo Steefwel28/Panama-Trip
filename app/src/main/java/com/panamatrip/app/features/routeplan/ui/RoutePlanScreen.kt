@@ -5,9 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,13 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -50,16 +44,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,12 +70,12 @@ import com.panamatrip.app.core.designsystem.component.SectionHeader
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
 import com.panamatrip.app.core.designsystem.icons.PanamaIcons
 import com.panamatrip.app.core.designsystem.theme.Dimens
-import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
-import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import com.panamatrip.app.core.intents.MapIntents
 import com.panamatrip.app.core.intents.launchFirstAvailable
 import com.panamatrip.app.core.ui.LocalSnackbarHostState
+import com.panamatrip.app.core.ui.StravaDragHandle
 import com.panamatrip.app.core.ui.noticeTextRes
+import com.panamatrip.app.core.ui.rememberStravaMapSheetState
 import com.panamatrip.app.di.AppContainer
 import com.panamatrip.app.domain.health.HealthConnectRepository
 import com.panamatrip.app.domain.logistics.FuelType
@@ -193,7 +187,9 @@ fun RoutePlanRoute(
         onPickerRadiusChange = viewModel::updatePickerRadius,
         onSelectPick = viewModel::selectPick,
         onSelectVehicle = viewModel::selectVehicle,
+        onSetConsumptionMultiplier = viewModel::setConsumptionMultiplier,
         onSelectLeg = viewModel::selectLeg,
+        onCycleMapStyle = viewModel::cycleMapStyle,
         onSelectCustomOrigin = viewModel::selectCustomOrigin,
         onSelectCustomDestinationParking = viewModel::selectCustomDestinationParking,
         healthConnectRepository = container.healthConnectRepository,
@@ -220,7 +216,9 @@ fun RoutePlanScreen(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onSelectVehicle: (VehicleType) -> Unit = {},
+    onSetConsumptionMultiplier: (Double) -> Unit = {},
     onSelectLeg: (RouteLegTab) -> Unit = {},
+    onCycleMapStyle: () -> Unit = {},
     onSelectCustomOrigin: (GeoPoint, String?) -> Unit = { _, _ -> },
     onSelectCustomDestinationParking: (GeoPoint, String?, String?) -> Unit = { _, _, _ -> },
     healthConnectRepository: HealthConnectRepository? = null,
@@ -272,7 +270,9 @@ fun RoutePlanScreen(
                     onEditOrigin = { activePickerField = RouteEndpointField.ORIGIN },
                     onEditDestination = { activePickerField = RouteEndpointField.DESTINATION },
                     onSelectLeg = onSelectLeg,
+                    onCycleMapStyle = onCycleMapStyle,
                     onSelectVehicle = onSelectVehicle,
+                    onSetConsumptionMultiplier = onSetConsumptionMultiplier,
                     onWaze = onWaze,
                     onGoogleMaps = onGoogleMaps,
                     onExplore = onExplore,
@@ -384,12 +384,6 @@ fun RoutePlanScreen(
     }
 }
 
-private enum class RouteMapSheetMode {
-    METRICS_EXPANDED,
-    BALANCED,
-    MAP_EXPANDED,
-}
-
 @Composable
 private fun RouteHeader(
     canChangeDestination: Boolean,
@@ -459,7 +453,9 @@ private fun RoutePlanContent(
     onEditOrigin: () -> Unit,
     onEditDestination: () -> Unit,
     onSelectLeg: (RouteLegTab) -> Unit,
+    onCycleMapStyle: () -> Unit,
     onSelectVehicle: (VehicleType) -> Unit,
+    onSetConsumptionMultiplier: (Double) -> Unit,
     onWaze: (Destination) -> Unit,
     onGoogleMaps: (Destination) -> Unit,
     onExplore: () -> Unit,
@@ -473,22 +469,28 @@ private fun RoutePlanContent(
 ) {
     val destination = content.destination
     val haptics = rememberPanamaHaptics()
-    val reducedMotion = LocalReducedMotion.current
-    var sheetMode by rememberSaveable(destination.id) { mutableStateOf(RouteMapSheetMode.BALANCED) }
-    var dragAccumulated by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val handleContentDescription = stringResource(R.string.route_map_handle_cd)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val availableHeight = maxHeight
-        val targetMapHeight = when (sheetMode) {
-            RouteMapSheetMode.METRICS_EXPANDED -> 136.dp
-            RouteMapSheetMode.BALANCED -> (availableHeight * 0.30f).coerceIn(190.dp, 250.dp)
-            RouteMapSheetMode.MAP_EXPANDED -> (availableHeight * 0.56f).coerceIn(280.dp, 460.dp)
-        }
-        val animatedMapHeight by animateDpAsState(
-            targetValue = targetMapHeight,
-            animationSpec = PanamaMotion.spatial(reducedMotion),
-            label = "routeMapHeight",
+        val minMapHeight = 124.dp
+        val balancedMapHeight = (availableHeight * 0.30f).coerceIn(188.dp, 250.dp)
+        val maxMapHeight = (availableHeight * 0.60f).coerceIn(300.dp, 480.dp)
+        val sheetState = rememberStravaMapSheetState(
+            key = destination.id,
+            minHeightPx = with(density) { minMapHeight.toPx() },
+            balancedHeightPx = with(density) { balancedMapHeight.toPx() },
+            maxHeightPx = with(density) { maxMapHeight.toPx() },
         )
+        val nestedScrollConnection = remember(sheetState, scope, haptics) {
+            sheetState.createNestedScrollConnection(
+                scope = scope,
+                onDetentSettled = { haptics.segment() },
+            )
+        }
+        val currentMapHeight = with(density) { sheetState.currentHeightPx.toDp() }
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Controles fijos: campos apilados estilo inDrive + selector de 2 tramos.
@@ -551,59 +553,28 @@ private fun RoutePlanContent(
 
             Spacer(modifier = Modifier.height(Dimens.tightGap))
 
-            // Un solo MapView compartido entre Tramo 1 y Tramo 2 con altura colapsable.
+            // Un solo MapView compartido entre Tramo 1 y Tramo 2 con altura continua estilo Strava.
             UnifiedRouteMapPanel(
                 content = content,
+                onCycleMapStyle = onCycleMapStyle,
                 modifier = Modifier
                     .padding(horizontal = Dimens.cardPadding)
-                    .height(animatedMapHeight),
+                    .height(currentMapHeight),
             )
 
-            // Barra de agarre colapsable: arrastrar abajo expande el mapa; arriba sube métricas/POIs.
-            CollapsibleViewerHandle(
-                mapExpanded = sheetMode == RouteMapSheetMode.MAP_EXPANDED,
-                metricsExpanded = sheetMode == RouteMapSheetMode.METRICS_EXPANDED,
-                onDragDelta = { deltaY ->
-                    dragAccumulated += deltaY
-                },
-                onDragFinish = {
-                    when {
-                        dragAccumulated > COLLAPSE_DRAG_THRESHOLD_PX -> {
-                            haptics.segment()
-                            sheetMode = when (sheetMode) {
-                                RouteMapSheetMode.METRICS_EXPANDED -> RouteMapSheetMode.BALANCED
-                                RouteMapSheetMode.BALANCED,
-                                RouteMapSheetMode.MAP_EXPANDED,
-                                -> RouteMapSheetMode.MAP_EXPANDED
-                            }
-                        }
-                        dragAccumulated < -COLLAPSE_DRAG_THRESHOLD_PX -> {
-                            haptics.segment()
-                            sheetMode = when (sheetMode) {
-                                RouteMapSheetMode.MAP_EXPANDED -> RouteMapSheetMode.BALANCED
-                                RouteMapSheetMode.BALANCED,
-                                RouteMapSheetMode.METRICS_EXPANDED,
-                                -> RouteMapSheetMode.METRICS_EXPANDED
-                            }
-                        }
-                    }
-                    dragAccumulated = 0f
-                },
-                onToggleClick = {
-                    haptics.segment()
-                    sheetMode = when (sheetMode) {
-                        RouteMapSheetMode.BALANCED -> RouteMapSheetMode.MAP_EXPANDED
-                        RouteMapSheetMode.MAP_EXPANDED -> RouteMapSheetMode.METRICS_EXPANDED
-                        RouteMapSheetMode.METRICS_EXPANDED -> RouteMapSheetMode.BALANCED
-                    }
-                },
+            // Drag handle continuo estilo Strava: sin botón de expandir/contraer.
+            StravaDragHandle(
+                state = sheetState,
+                contentDescriptionText = handleContentDescription,
+                onDetentSettled = { haptics.segment() },
             )
 
-            // Hoja inferior con el contenido del tramo activo.
+            // Hoja inferior coordinada vía nestedScroll con el mapa superior.
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .nestedScroll(nestedScrollConnection)
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(
                             WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
@@ -620,6 +591,14 @@ private fun RoutePlanContent(
             ) {
                 when (content.activeLeg) {
                     RouteLegTab.ROAD_TO_PARKING -> {
+                        if (content.isOfflineRoadFallback) {
+                            item(key = "road-offline-notice") {
+                                InfoNotice(
+                                    text = stringResource(R.string.route_road_offline_notice),
+                                    icon = PanamaIcons.Route,
+                                )
+                            }
+                        }
                         item(key = "road-summary") {
                             RouteLegDetailsCard(content = content)
                         }
@@ -627,6 +606,7 @@ private fun RoutePlanContent(
                             VehicleFilterCard(
                                 content = content,
                                 onSelectVehicle = onSelectVehicle,
+                                onSetConsumptionMultiplier = onSetConsumptionMultiplier,
                             )
                         }
                         item(key = "actions") {
@@ -669,6 +649,7 @@ private fun RoutePlanContent(
                             FuelCard(
                                 plan = content.plan,
                                 currency = content.preferredCurrency,
+                                isOfflineFallback = content.isOfflineRoadFallback,
                             )
                         }
                         item(key = "fuel_note") {
@@ -756,66 +737,3 @@ private fun RoutePlanContent(
         }
     }
 }
-
-@Composable
-private fun CollapsibleViewerHandle(
-    mapExpanded: Boolean,
-    metricsExpanded: Boolean,
-    onDragDelta: (Float) -> Unit,
-    onDragFinish: () -> Unit,
-    onToggleClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = onDragFinish,
-                    onDragCancel = onDragFinish,
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        onDragDelta(dragAmount)
-                    },
-                )
-            }
-            .padding(horizontal = Dimens.cardPadding, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(40.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
-        TextButton(
-            onClick = onToggleClick,
-            modifier = Modifier.defaultMinSize(minHeight = Dimens.minimumTouchTarget),
-        ) {
-            Text(
-                text = stringResource(
-                    when {
-                        mapExpanded -> R.string.route_sheet_raise_metrics
-                        metricsExpanded -> R.string.route_sheet_balanced
-                        else -> R.string.route_sheet_expand_map
-                    },
-                ),
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = if (mapExpanded) {
-                    Icons.Rounded.KeyboardArrowUp
-                } else {
-                    Icons.Rounded.KeyboardArrowDown
-                },
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-private const val COLLAPSE_DRAG_THRESHOLD_PX = 48f

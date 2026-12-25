@@ -106,6 +106,48 @@ class SearchMatcherTest {
         assertEquals(listOf("boquete"), byChiriquiNoAccent.destinations.map { it.destination.id })
     }
 
+    @Test
+    fun `soporta filtros por Lugares Personas Hashtags y respeta bloqueados`() {
+        val posts = listOf(
+            post(caption = "Amanecer en #Montaña #Coclé", createdAt = 2L, authorName = "Mariela"),
+            post(caption = "Vista en #Montaña", createdAt = 1L, authorName = "Oculto"),
+        )
+        val placesOnly = SearchMatcher.search(
+            query = "boquete",
+            destinations = listOf(boqueteDestination()),
+            posts = posts,
+            origin = origin,
+            filter = SearchFilter.PLACES,
+        )
+        assertEquals(1, placesOnly.destinations.size)
+        assertTrue(placesOnly.posts.isEmpty())
+        assertTrue(placesOnly.authors.isEmpty())
+
+        val peopleOnly = SearchMatcher.search(
+            query = "mariela",
+            destinations = listOf(boqueteDestination()),
+            posts = posts,
+            origin = origin,
+            filter = SearchFilter.PEOPLE,
+            blockedAuthors = setOf("Oculto"),
+        )
+        assertEquals(listOf("Mariela"), peopleOnly.authors.map { it.name })
+        assertTrue(peopleOnly.destinations.isEmpty())
+        assertTrue(peopleOnly.posts.isEmpty())
+
+        val hashtagsNoAccent = SearchMatcher.search(
+            query = "montana",
+            destinations = listOf(boqueteDestination()),
+            posts = posts,
+            origin = origin,
+            filter = SearchFilter.HASHTAGS,
+            blockedAuthors = setOf("Oculto"),
+        )
+        assertEquals(1, hashtagsNoAccent.hashtags.size)
+        assertEquals(1, hashtagsNoAccent.posts.size)
+        assertEquals("Mariela", hashtagsNoAccent.posts.single().post.authorName)
+    }
+
     private fun boqueteDestination(): Destination = destination(
         id = "boquete",
         name = "Boquete",
@@ -147,10 +189,11 @@ class SearchMatcherTest {
     private fun post(
         caption: String,
         createdAt: Long = 0L,
+        authorName: String = "Ana",
     ): CommunityPost = CommunityPost(
         id = "post-$createdAt",
         destination = boqueteDestination(),
-        authorName = "Ana",
+        authorName = authorName,
         authorRole = "Guía local",
         authorInitials = "AN",
         caption = caption,

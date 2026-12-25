@@ -73,4 +73,34 @@ class FuelCalculatorTest {
         assertEquals(0, estimate.costCents)
         assertEquals(0.0, estimate.effectiveLiters, 0.001)
     }
+
+    @Test
+    fun `configurable consumption multiplier scales liters and clamps extremes`() {
+        val base = FuelCalculator.estimate(20_000, VehicleType.FOUR_BY_FOUR, FuelType.DIESEL, false, 1.0)
+        val heavy = FuelCalculator.estimate(20_000, VehicleType.FOUR_BY_FOUR, FuelType.DIESEL, false, 1.30)
+        val clamped = VehicleConsumptionMultipliers().updated(VehicleType.SEDAN, 9.0)
+
+        assertEquals(1.30, heavy.effectiveLiters / base.effectiveLiters, 0.01)
+        assertEquals(VehicleConsumptionMultipliers.MAX_MULTIPLIER, clamped.forVehicle(VehicleType.SEDAN), 0.001)
+    }
+
+    @Test
+    fun `parking approach criteria evaluates open vehicle categories cleanly`() {
+        val sedanOn4x4 = VehicleParkingCriteria.evaluate(
+            vehicle = VehicleType.SEDAN,
+            recommendedVehicle = VehicleType.FOUR_BY_FOUR,
+        )
+        val suvOn4x4 = VehicleParkingCriteria.evaluate(
+            vehicle = VehicleType.SUV,
+            recommendedVehicle = VehicleType.FOUR_BY_FOUR,
+        )
+        val fourByFourOn4x4 = VehicleParkingCriteria.evaluate(
+            vehicle = VehicleType.FOUR_BY_FOUR,
+            recommendedVehicle = VehicleType.FOUR_BY_FOUR,
+        )
+
+        assertEquals(ParkingApproachSuitability.RESTRICTED, sedanOn4x4.suitability)
+        assertEquals(ParkingApproachSuitability.CAUTION, suvOn4x4.suitability)
+        assertEquals(ParkingApproachSuitability.OPTIMAL, fourByFourOn4x4.suitability)
+    }
 }
