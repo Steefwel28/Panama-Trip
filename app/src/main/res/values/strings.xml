@@ -970,4 +970,12 @@
     <string name="health_status_partial">Permisos parciales (%1$d/%2$d)</string>
     <string name="health_action_complete_permissions">Completar permisos (%1$d/%2$d)</string>
     <string name="settings_health_summary_partial">Health Connect parcial (%1$d/%2$d) · deduplicación activa</string>
+    <string name="post_route_section_title">Trayecto y mapa</string>
+    <string name="post_route_open_map">Ver mapa</string>
+    <string name="post_route_no_gpx_badge">Sin GPX adjunto</string>
+    <string name="post_route_no_gpx_reference_note">Sin GPX adjunto · Referencia del destino</string>
+    <string name="post_route_reference_sheet_note">Esta publicación no adjunta un archivo GPX. El mapa muestra el tramo de referencia entre el estacionamiento y el atractivo del destino.</string>
+    <string name="post_route_empty_title">Sin trazo GPX adjunto</string>
+    <string name="post_route_empty_body">Esta publicación no incluye un recorrido GPX guardado. Puedes abrir la ficha del destino para explorar su mapa.</string>
+    <string name="post_route_open_destination">Abrir ficha del destino</string>
 </resources>

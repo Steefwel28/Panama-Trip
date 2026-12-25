@@ -169,6 +169,11 @@ object PreviewFixtures {
                     )
                 },
             myRating = 4,
+            routeSummary = com.panamatrip.app.features.explore.ui.PostRouteSummary.NoGpx(
+                referencePath = listOf(post.destination.parking, post.destination.attraction),
+                distanceMeters = post.walkDistanceMeters,
+                elevationGainMeters = post.destination.elevationGainMeters,
+            ),
         )
     }
 

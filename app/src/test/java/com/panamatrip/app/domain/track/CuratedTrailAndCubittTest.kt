@@ -23,10 +23,34 @@ class CuratedTrailAndCubittTest {
 
         assertEquals(3, pois.size)
         val parking = pois.first { it.kind == TrailPoiKind.PARKING }
+        val shelter = pois.first { it.kind == TrailPoiKind.SHELTER }
+        val pool = pois.first { it.kind == TrailPoiKind.POOL }
         assertEquals(8.471275, parking.point.latitude, 0.000001)
         assertEquals(-80.900096, parking.point.longitude, 0.000001)
-        assertTrue(pois.any { it.kind == TrailPoiKind.SHELTER })
-        assertTrue(pois.any { it.kind == TrailPoiKind.POOL })
+        assertEquals(621, parking.elevationMeters)
+        assertEquals(552, shelter.elevationMeters)
+        assertEquals(372, pool.elevationMeters)
+    }
+
+    @Test
+    fun `La Silampa conserva curvatura lateral real del GPX en el catalogo`() {
+        val points = CuratedTrailCatalog.laSilampaOutbound.points.map { it.point }
+        assertTrue("Debe conservar puntos reales muestreados del GPX", points.size >= 20)
+        val first = points.first()
+        val last = points.last()
+        val cosLat = kotlin.math.cos(Math.toRadians((first.latitude + last.latitude) / 2.0))
+        val dx = (last.longitude - first.longitude) * cosLat
+        val dy = last.latitude - first.latitude
+        val len = kotlin.math.hypot(dx, dy)
+        val maxDeviationMeters = points.maxOf { p ->
+            val px = (p.longitude - first.longitude) * cosLat
+            val py = p.latitude - first.latitude
+            kotlin.math.abs(dy * px - dx * py) / len * 111_320.0
+        }
+        assertTrue(
+            "La curvatura lateral real de La Silampa debe superar 100 m y fue $maxDeviationMeters m",
+            maxDeviationMeters > 100.0,
+        )
     }
 
     @Test

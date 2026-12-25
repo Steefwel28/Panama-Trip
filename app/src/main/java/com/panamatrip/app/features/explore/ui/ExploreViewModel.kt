@@ -279,11 +279,7 @@ class ExploreViewModel(
                 .firstOrNull()
                 ?.points
                 ?.map { it.point }
-            val fallbackRoute = if (post.destination.parking != post.destination.attraction) {
-                listOf(post.destination.parking, post.destination.attraction)
-            } else {
-                emptyList()
-            }
+            val fallbackRoute = resolveDestinationFallbackPath(post.destination)
             FeedPostUi(
                 post = post,
                 affinity = affinity.normalizedFor(post.destination),

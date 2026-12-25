@@ -19,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +43,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,9 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -87,6 +89,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1697,29 +1700,117 @@ private fun PassportBadge.labelRes(): Int = when (this) {
     PassportBadge.A_PRUEBA_DE_BAJAREQUE -> R.string.profile_badge_rain
 }
 
+/**
+ * Barra horizontal desplazable de pestañas del perfil con desvanecimiento lateral
+ * dinámico (OLED `#000000` puro frente a Neomorphism/Skeuomorphism), etiquetas
+ * compactas sin recorte abrupto y targets táctiles >= 48 dp.
+ */
 @Composable
 private fun ProfileTabs(
     selected: ProfileTab,
     onSelect: (ProfileTab) -> Unit,
 ) {
-    ScrollableTabRow(
-        selectedTabIndex = selected.ordinal,
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.primary,
-        edgePadding = Dimens.cardPadding,
-        divider = {},
-    ) {
-        ProfileTab.entries.forEach { tab ->
-            Tab(
-                selected = tab == selected,
-                onClick = { onSelect(tab) },
-                text = {
-                    Text(
-                        text = tab.label(),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                    )
-                },
+    val scrollState = rememberScrollState()
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val tabShape = RoundedCornerShape(Dimens.innerCorner)
+
+    LaunchedEffect(selected) {
+        when (selected) {
+            ProfileTab.entries.first() -> scrollState.animateScrollTo(0)
+            ProfileTab.entries.last() -> scrollState.animateScrollTo(scrollState.maxValue)
+            else -> Unit
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState)
+                .padding(horizontal = Dimens.cardPadding, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.tightGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileTab.entries.forEach { tab ->
+                val isSelected = tab == selected
+                val tabLabel = tab.label()
+                if (isSelected) {
+                    ThemeAwareCard(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
+                            .clip(tabShape)
+                            .selectable(
+                                selected = true,
+                                role = Role.Tab,
+                                onClick = { onSelect(tab) },
+                            ),
+                        shape = tabShape,
+                        baseColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tabLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = Dimens.minimumTouchTarget)
+                            .clip(tabShape)
+                            .selectable(
+                                selected = false,
+                                role = Role.Tab,
+                                onClick = { onSelect(tab) },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tabLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (scrollState.canScrollBackward) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(24.dp)
+                    .height(Dimens.minimumTouchTarget + 12.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(surfaceColor, Color.Transparent),
+                        ),
+                    ),
+            )
+        }
+        if (scrollState.canScrollForward) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(24.dp)
+                    .height(Dimens.minimumTouchTarget + 12.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, surfaceColor),
+                        ),
+                    ),
             )
         }
     }

@@ -1,20 +1,27 @@
 package com.panamatrip.app.features.explore.ui
 
+import com.panamatrip.app.core.datastore.UserPreferences
 import com.panamatrip.app.core.testing.MainDispatcherRule
+import com.panamatrip.app.data.track.LoadedDestinationTrails
+import com.panamatrip.app.domain.affinity.AffinitySnapshot
 import com.panamatrip.app.domain.model.CommunityPost
 import com.panamatrip.app.domain.model.Destination
 import com.panamatrip.app.domain.model.DestinationReview
-import com.panamatrip.app.domain.model.GeoPoint
-import com.panamatrip.app.domain.model.PostComment
-import com.panamatrip.app.domain.model.TerrainStatus
-import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.model.Ecosystem
+import com.panamatrip.app.domain.model.GeoPoint
+import com.panamatrip.app.domain.model.NewCommunityPost
+import com.panamatrip.app.domain.model.PostComment
+import com.panamatrip.app.domain.model.RecordedTrack
+import com.panamatrip.app.domain.model.TerrainStatus
+import com.panamatrip.app.domain.model.TrackPoint
+import com.panamatrip.app.domain.model.TrackProgress
+import com.panamatrip.app.domain.model.VehicleType
 import com.panamatrip.app.domain.repository.CommunityRepository
 import com.panamatrip.app.domain.repository.DestinationRepository
+import com.panamatrip.app.domain.repository.ExportFormat
 import com.panamatrip.app.domain.repository.PreferencesRepository
-import com.panamatrip.app.domain.affinity.AffinitySnapshot
-import com.panamatrip.app.core.datastore.UserPreferences
-import com.panamatrip.app.domain.model.NewCommunityPost
+import com.panamatrip.app.domain.repository.TrackRepository
+import com.panamatrip.app.domain.track.CuratedTrailCatalog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,9 +31,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostDetailViewModelTest {
@@ -62,6 +71,110 @@ class PostDetailViewModelTest {
     }
 
     @Test
+    fun `linked track id resolves recorded GPX track and points`() = runTest {
+        val linkedPost = POST.copy(linkedTrackId = TRACK_ID)
+        val recorded = RecordedTrack(
+            id = TRACK_ID,
+            destinationId = DESTINATION_ID,
+            destinationName = "La Yeguada · Cumbre",
+            startedAtEpochMillis = 1_700_000_000_000L,
+            finishedAtEpochMillis = 1_700_003_600_000L,
+            distanceMeters = 4_850,
+            activeDurationMillis = 3_600_000L,
+            averageSpeedKmh = 4.85,
+            elevationGainMeters = 420,
+            pointCount = 3,
+        )
+        val trackPoints = listOf(
+            TrackPoint(GeoPoint(8.500, -80.900), 600.0, 5f, 1_000L, 0L, sequence = 0),
+            TrackPoint(GeoPoint(8.505, -80.905), 710.0, 5f, 2_000L, 1_000L, sequence = 1),
+            TrackPoint(GeoPoint(8.512, -80.912), 1020.0, 5f, 3_000L, 2_000L, sequence = 2),
+        )
+        val viewModel = createViewModel(
+            community = FakeCommunityRepository(listOf(linkedPost)),
+            tracks = FakeTrackRepository(
+                tracks = listOf(recorded),
+                pointsByTrackId = mapOf(TRACK_ID to trackPoints),
+            ),
+        )
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect {}
+        }
+
+        val state = viewModel.state.value as PostDetailViewModel.UiState.Content
+        val summary = state.routeSummary as PostRouteSummary.GpxTrack
+        assertEquals(PostRouteSource.RECORDED_TRACK, summary.source)
+        assertEquals(TRACK_ID, summary.track.id)
+        assertEquals(3, summary.path.size)
+        assertEquals(3, summary.track.points.size)
+        assertEquals(4_850, summary.distanceMeters)
+        assertEquals(420, summary.elevationGainMeters)
+    }
+
+    @Test
+    fun `destination with curated GPX resolves curated route summary`() = runTest {
+        val silampaPost = POST.copy(
+            destination = POST.destination.copy(
+                id = CuratedTrailCatalog.LA_SILAMPA_ID,
+                name = "La Silampa",
+            ),
+            linkedTrackId = null,
+        )
+        val viewModel = createViewModel(
+            community = FakeCommunityRepository(listOf(silampaPost)),
+        )
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect {}
+        }
+
+        val state = viewModel.state.value as PostDetailViewModel.UiState.Content
+        val summary = state.routeSummary as PostRouteSummary.GpxTrack
+        assertEquals(PostRouteSource.CURATED_GPX, summary.source)
+        assertEquals(CuratedTrailCatalog.laSilampaOutbound.distanceMeters, summary.distanceMeters)
+        assertEquals(CuratedTrailCatalog.laSilampaOutbound.elevationGainMeters, summary.elevationGainMeters)
+        assertTrue(summary.path.size >= 2)
+        assertNotNull(summary.cubittMetrics)
+    }
+
+    @Test
+    fun `post without GPX keeps destination parking to attraction reference path`() = runTest {
+        val viewModel = createViewModel()
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect {}
+        }
+
+        val state = viewModel.state.value as PostDetailViewModel.UiState.Content
+        val summary = state.routeSummary as PostRouteSummary.NoGpx
+        assertEquals(listOf(POST.destination.parking, POST.destination.attraction), summary.referencePath)
+        assertEquals(POST.walkDistanceMeters, summary.distanceMeters)
+        assertEquals(POST.destination.elevationGainMeters, summary.elevationGainMeters)
+    }
+
+    @Test
+    fun `post without GPX and identical coordinates yields clean empty fallback`() = runTest {
+        val samePoint = GeoPoint(latitude = 8.5, longitude = -80.9)
+        val postWithoutCoords = POST.copy(
+            destination = POST.destination.copy(parking = samePoint, attraction = samePoint),
+            linkedTrackId = "deleted-track-id",
+        )
+        val viewModel = createViewModel(
+            community = FakeCommunityRepository(listOf(postWithoutCoords)),
+            tracks = FakeTrackRepository(),
+        )
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect {}
+        }
+
+        val state = viewModel.state.value as PostDetailViewModel.UiState.Content
+        val summary = state.routeSummary as PostRouteSummary.NoGpx
+        assertTrue(summary.referencePath.isEmpty())
+    }
+
+    @Test
     fun `rate upserts the destination review with the guest identity`() = runTest {
         val destinations = FakeDestinationRepository()
         val viewModel = createViewModel(destinations = destinations)
@@ -86,6 +199,25 @@ class PostDetailViewModelTest {
     }
 
     @Test
+    fun `simplifyTraceForPreview preserva extremos y curvatura sin exceder limite`() {
+        val dense = (0..180).map { i ->
+            val t = i / 180.0
+            GeoPoint(
+                latitude = 8.47 - t * 0.01 + kotlin.math.sin(t * Math.PI * 2.0) * 0.0025,
+                longitude = -80.90 - t * 0.02,
+            )
+        }
+        val simplified = simplifyTraceForPreview(dense, maxPoints = 48)
+        assertEquals(dense.first(), simplified.first())
+        assertEquals(dense.last(), simplified.last())
+        assertTrue("Debe mantenerse <= 48 puntos (${simplified.size})", simplified.size in 8..48)
+
+        val projected = projectFeedTrace(simplified, width = 264f, height = 168f)
+        assertEquals(simplified.size, projected.size)
+        assertTrue(projected.all { it.x in 0f..264f && it.y in 0f..168f })
+    }
+
+    @Test
     fun `submitComment sends the trimmed body with the guest author`() = runTest {
         val community = FakeCommunityRepository(initial = listOf(POST))
         val viewModel = createViewModel(community = community)
@@ -102,6 +234,8 @@ class PostDetailViewModelTest {
     private fun createViewModel(
         community: FakeCommunityRepository = FakeCommunityRepository(listOf(POST)),
         destinations: FakeDestinationRepository = FakeDestinationRepository(),
+        tracks: TrackRepository = FakeTrackRepository(),
+        loadDestinationTrails: suspend (String) -> LoadedDestinationTrails? = { null },
     ): PostDetailViewModel = PostDetailViewModel(
         postId = POST_ID,
         communityRepository = community,
@@ -109,7 +243,32 @@ class PostDetailViewModelTest {
         preferencesRepository = FakePreferencesRepository(),
         guestAuthorName = GUEST_NAME,
         guestAuthorRole = GUEST_ROLE,
+        trackRepository = tracks,
+        loadDestinationTrails = loadDestinationTrails,
     )
+
+    private class FakeTrackRepository(
+        private val tracks: List<RecordedTrack> = emptyList(),
+        private val pointsByTrackId: Map<String, List<TrackPoint>> = emptyMap(),
+    ) : TrackRepository {
+        override fun observeTracks(): Flow<List<RecordedTrack>> = flowOf(tracks)
+
+        override fun observeTrackPoints(trackId: String): Flow<List<TrackPoint>> =
+            flowOf(pointsByTrackId[trackId].orEmpty())
+
+        override suspend fun save(track: RecordedTrack) = Unit
+        override suspend fun startTrack(track: RecordedTrack) = Unit
+        override suspend fun persistBatch(
+            trackId: String,
+            points: List<TrackPoint>,
+            progress: TrackProgress,
+        ) = Unit
+        override suspend fun updateProgress(trackId: String, progress: TrackProgress) = Unit
+        override suspend fun findResumable(): List<RecordedTrack> = emptyList()
+        override suspend fun discard(trackId: String) = Unit
+        override suspend fun exportTrack(trackId: String, format: ExportFormat): File =
+            throw UnsupportedOperationException()
+    }
 
     private class FakeCommunityRepository(
         initial: List<CommunityPost>,
@@ -209,6 +368,7 @@ class PostDetailViewModelTest {
     private companion object {
         const val POST_ID = "post-1"
         const val DESTINATION_ID = "destination-1"
+        const val TRACK_ID = "track-recorded-1"
         const val GUEST_NAME = "Invitado"
         const val GUEST_ROLE = "Explorador local"
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,17 +33,19 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.panamatrip.app.R
 import com.panamatrip.app.core.designsystem.haptic.rememberPanamaHaptics
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
 import com.panamatrip.app.core.designsystem.theme.LocalResolvedTheme
-import com.panamatrip.app.core.designsystem.theme.PanamaMotion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -50,10 +53,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Splash navideño corto y limpio (~1.9 s, saltable al instante):
+ * Splash navideño corto y limpio (~1.7 s, saltable al instante):
  * - Respeta estrictamente `#000000` puro cuando el modo OLED está activo.
- * - Dibuja un emblema navideño minimalista (pino geométrico, estrella dorada y
- *   destellos suaves de nieve) con animación fluida.
+ * - Transición de entrada y salida suave (sin salto brusco ni destello en blanco),
+ *   respetando «Quitar animaciones» y adaptando el tamaño en ventana dividida.
  * - Cierra con **Panamá Trip** y **"Con paso firme"**.
  */
 @Composable
@@ -63,16 +66,24 @@ fun PanamaSplash(
     modifier: Modifier = Modifier,
 ) {
     val resolvedTheme = LocalResolvedTheme.current
+    val reducedMotion = LocalReducedMotion.current
+    val compactHeight = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     val haptics = rememberPanamaHaptics()
-    val emblemReveal = remember { Animatable(0f) }
+    val emblemReveal = remember { Animatable(if (reducedMotion) 1f else 0f) }
     val snowDrift = remember { Animatable(0f) }
-    val closingReveal = remember { Animatable(0f) }
+    val closingReveal = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val exitAlpha = remember { Animatable(1f) }
     var skipped by rememberSaveable { mutableStateOf(false) }
     val skipHint = stringResource(R.string.splash_skip_hint)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reducedMotion) {
         if (skipped) {
             onFinished()
+            return@LaunchedEffect
+        }
+        if (reducedMotion) {
+            delay(REDUCED_MOTION_HOLD_MILLIS)
+            if (!skipped) onFinished()
             return@LaunchedEffect
         }
         // Caída suave de copos en paralelo durante toda la secuencia corta.
@@ -85,19 +96,34 @@ fun PanamaSplash(
                 ),
             )
         }
+        // Solapamiento suave de emblema y marca para evitar cortes bruscos al abrir.
+        launch {
+            delay(CLOSING_OVERLAP_DELAY_MILLIS)
+            if (!skipped) {
+                haptics.confirm()
+                closingReveal.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = CLOSING_TWEEN_MILLIS,
+                        easing = FastOutSlowInEasing,
+                    ),
+                )
+            }
+        }
         emblemReveal.animateTo(
             targetValue = 1f,
-            animationSpec = PanamaMotion.bouncy(),
-        )
-        delay(if (full) FULL_EMBLEM_HOLD_MILLIS else SHORT_EMBLEM_HOLD_MILLIS)
-        if (skipped) return@LaunchedEffect
-
-        haptics.confirm()
-        closingReveal.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = CLOSING_TWEEN_MILLIS, easing = FastOutSlowInEasing),
+            animationSpec = tween(
+                durationMillis = EMBLEM_REVEAL_MILLIS,
+                easing = FastOutSlowInEasing,
+            ),
         )
         delay(if (full) FULL_CLOSING_HOLD_MILLIS else SHORT_CLOSING_HOLD_MILLIS)
+        if (skipped) return@LaunchedEffect
+
+        exitAlpha.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = EXIT_FADE_MILLIS, easing = FastOutSlowInEasing),
+        )
         if (!skipped) onFinished()
     }
 
@@ -107,6 +133,7 @@ fun PanamaSplash(
     } else {
         MaterialTheme.colorScheme.surface
     }
+    val emblemSize = if (compactHeight) COMPACT_EMBLEM_SIZE else EMBLEM_SIZE
 
     Surface(
         modifier = modifier
@@ -123,7 +150,10 @@ fun PanamaSplash(
         color = surfaceColor,
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp)
+                .graphicsLayer { alpha = exitAlpha.value },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -131,8 +161,9 @@ fun PanamaSplash(
                 reveal = emblemReveal.value,
                 snowProgress = snowDrift.value,
                 isDarkOrOled = resolvedTheme.darkTheme || resolvedTheme.isOled,
+                emblemSize = emblemSize,
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(if (compactHeight) 14.dp else 22.dp))
             Text(
                 text = stringResource(R.string.splash_brand_title),
                 style = MaterialTheme.typography.displaySmall.copy(
@@ -143,7 +174,7 @@ fun PanamaSplash(
                 color = if (resolvedTheme.isOled) Color.White else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.graphicsLayer {
                     alpha = closingReveal.value
-                    translationY = (1f - closingReveal.value) * 14.dp.toPx()
+                    translationY = (1f - closingReveal.value) * 10.dp.toPx()
                 },
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -153,7 +184,7 @@ fun PanamaSplash(
                 color = HolidayGold,
                 modifier = Modifier.graphicsLayer {
                     alpha = closingReveal.value
-                    translationY = (1f - closingReveal.value) * 8.dp.toPx()
+                    translationY = (1f - closingReveal.value) * 6.dp.toPx()
                 },
             )
         }
@@ -165,6 +196,7 @@ private fun HolidaySplashEmblem(
     reveal: Float,
     snowProgress: Float,
     isDarkOrOled: Boolean,
+    emblemSize: Dp,
 ) {
     val pinePrimary = MaterialTheme.colorScheme.primary
     val pineHighlight = if (isDarkOrOled) Color(0xFF4F9D75) else Color(0xFF2B6F50)
@@ -173,9 +205,9 @@ private fun HolidaySplashEmblem(
 
     Canvas(
         modifier = Modifier
-            .size(EMBLEM_SIZE)
+            .size(emblemSize)
             .graphicsLayer {
-                val s = 0.84f + 0.16f * reveal.coerceIn(0f, 1.12f)
+                val s = 0.92f + 0.08f * reveal.coerceIn(0f, 1f)
                 scaleX = s
                 scaleY = s
                 alpha = reveal.coerceIn(0f, 1f)
@@ -300,14 +332,18 @@ private val snowSeeds = listOf(
     SnowSeed(0.58f, 0.26f, 2.3f, 0.38f, 2.7f),
 )
 
-private val EMBLEM_SIZE = 200.dp
+private val EMBLEM_SIZE = 196.dp
+private val COMPACT_EMBLEM_SIZE = 136.dp
+private const val COMPACT_HEIGHT_DP = 480
 private val HolidayGold = Color(0xFFE6B655)
 private val HolidayCrimson = Color(0xFFD64545)
 
-private const val FULL_SNOW_MILLIS = 2_100
-private const val SHORT_SNOW_MILLIS = 1_550
-private const val FULL_EMBLEM_HOLD_MILLIS = 420L
-private const val SHORT_EMBLEM_HOLD_MILLIS = 260L
-private const val CLOSING_TWEEN_MILLIS = 380
+private const val FULL_SNOW_MILLIS = 1_900
+private const val SHORT_SNOW_MILLIS = 1_400
+private const val EMBLEM_REVEAL_MILLIS = 520
+private const val CLOSING_OVERLAP_DELAY_MILLIS = 180L
+private const val CLOSING_TWEEN_MILLIS = 420
 private const val FULL_CLOSING_HOLD_MILLIS = 780L
-private const val SHORT_CLOSING_HOLD_MILLIS = 560L
+private const val SHORT_CLOSING_HOLD_MILLIS = 520L
+private const val EXIT_FADE_MILLIS = 220
+private const val REDUCED_MOTION_HOLD_MILLIS = 450L

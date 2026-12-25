@@ -900,4 +900,12 @@
     <string name="health_status_partial">Partial permissions (%1$d/%2$d)</string>
     <string name="health_action_complete_permissions">Complete permissions (%1$d/%2$d)</string>
     <string name="settings_health_summary_partial">Health Connect partial (%1$d/%2$d) · deduplication active</string>
+    <string name="post_route_section_title">Route &amp; map</string>
+    <string name="post_route_open_map">View map</string>
+    <string name="post_route_no_gpx_badge">No GPX attached</string>
+    <string name="post_route_no_gpx_reference_note">No GPX attached · Destination reference</string>
+    <string name="post_route_reference_sheet_note">This post does not include a GPX file. The map shows the reference segment between parking and the destination attraction.</string>
+    <string name="post_route_empty_title">No GPX trace attached</string>
+    <string name="post_route_empty_body">This post does not include a saved GPX track. You can open the destination page to explore its map.</string>
+    <string name="post_route_open_destination">Open destination page</string>
 </resources>

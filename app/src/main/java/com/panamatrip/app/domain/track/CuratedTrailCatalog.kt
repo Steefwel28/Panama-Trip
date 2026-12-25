@@ -98,41 +98,83 @@ object CuratedTrailCatalog {
     val laSilampaShelter = GeoPoint(latitude = 8.468240, longitude = -80.910420)
     val laSilampaPool = GeoPoint(latitude = 8.464590, longitude = -80.920720)
 
+    /**
+     * Puntos reales muestreados (RDP 12 m) desde `assets/gpx/la-silampa/la_silampa_ida.gpx`
+     * (277 puntos originales; 2 851 m GPS haversine, descenso neto 621 m → 374 m con
+     * +228 m de ganancia positiva y -475 m de descenso, 127,6 m de curvatura lateral).
+     * Las métricas de reloj (`cubittMetrics`: 3 200 m / +511 m) se conservan intactas
+     * desde las capturas reales del Cubitt Aura Pro 2 sin inventar datos.
+     */
     private val laSilampaOutboundPoints: List<CuratedTrailPoint> = listOf(
-        CuratedTrailPoint(laSilampaParking, 369.0),
-        CuratedTrailPoint(GeoPoint(8.471120, -80.901240), 388.0),
-        CuratedTrailPoint(GeoPoint(8.470890, -80.902560), 415.0),
-        CuratedTrailPoint(GeoPoint(8.470540, -80.903920), 446.0),
-        CuratedTrailPoint(GeoPoint(8.470110, -80.905210), 472.0),
-        CuratedTrailPoint(GeoPoint(8.469680, -80.906580), 498.0),
-        CuratedTrailPoint(GeoPoint(8.469190, -80.907940), 524.0),
-        CuratedTrailPoint(GeoPoint(8.468740, -80.909180), 539.0),
-        CuratedTrailPoint(laSilampaShelter, 552.0),
-        CuratedTrailPoint(GeoPoint(8.467820, -80.911880), 579.0),
-        CuratedTrailPoint(GeoPoint(8.467340, -80.913340), 611.0),
-        CuratedTrailPoint(GeoPoint(8.466810, -80.914780), 642.0),
-        CuratedTrailPoint(GeoPoint(8.466230, -80.916240), 669.0),
-        CuratedTrailPoint(GeoPoint(8.465640, -80.917690), 691.0),
-        CuratedTrailPoint(GeoPoint(8.465110, -80.919180), 703.0),
-        CuratedTrailPoint(laSilampaPool, 694.0),
+        CuratedTrailPoint(GeoPoint(8.472085, -80.900389), 621.0),
+        CuratedTrailPoint(GeoPoint(8.471717, -80.900660), 619.0),
+        CuratedTrailPoint(GeoPoint(8.471827, -80.901012), 625.0),
+        CuratedTrailPoint(GeoPoint(8.472101, -80.901218), 633.0),
+        CuratedTrailPoint(GeoPoint(8.471953, -80.901642), 654.0),
+        CuratedTrailPoint(GeoPoint(8.472336, -80.902665), 645.0),
+        CuratedTrailPoint(GeoPoint(8.472293, -80.902947), 645.0),
+        CuratedTrailPoint(GeoPoint(8.471857, -80.903438), 637.0),
+        CuratedTrailPoint(GeoPoint(8.471698, -80.904228), 632.0),
+        CuratedTrailPoint(GeoPoint(8.470908, -80.904705), 616.0),
+        CuratedTrailPoint(GeoPoint(8.470552, -80.905825), 609.0),
+        CuratedTrailPoint(GeoPoint(8.469531, -80.906384), 630.0),
+        CuratedTrailPoint(GeoPoint(8.468719, -80.907581), 690.0),
+        CuratedTrailPoint(GeoPoint(8.468365, -80.908966), 670.0),
+        CuratedTrailPoint(GeoPoint(8.468028, -80.909503), 660.0),
+        CuratedTrailPoint(GeoPoint(8.468151, -80.909835), 657.0),
+        CuratedTrailPoint(GeoPoint(8.467677, -80.910363), 644.0),
+        CuratedTrailPoint(GeoPoint(8.467701, -80.911961), 617.0),
+        CuratedTrailPoint(GeoPoint(8.467449, -80.912450), 614.0),
+        CuratedTrailPoint(GeoPoint(8.467602, -80.913736), 613.0),
+        CuratedTrailPoint(GeoPoint(8.467954, -80.914276), 609.0),
+        CuratedTrailPoint(GeoPoint(8.467886, -80.915075), 600.0),
+        CuratedTrailPoint(GeoPoint(8.467511, -80.915800), 586.0),
+        CuratedTrailPoint(GeoPoint(8.467040, -80.916205), 574.0),
+        CuratedTrailPoint(GeoPoint(8.466910, -80.916676), 559.0),
+        CuratedTrailPoint(GeoPoint(8.466888, -80.916481), 552.0),
+        CuratedTrailPoint(GeoPoint(8.466520, -80.916756), 544.0),
+        CuratedTrailPoint(GeoPoint(8.466218, -80.918173), 471.0),
+        CuratedTrailPoint(GeoPoint(8.465870, -80.918308), 461.0),
+        CuratedTrailPoint(GeoPoint(8.464644, -80.919730), 398.0),
+        CuratedTrailPoint(GeoPoint(8.464857, -80.920452), 385.0),
+        CuratedTrailPoint(GeoPoint(8.464551, -80.920795), 374.0),
     )
 
+    /**
+     * Puntos reales muestreados (RDP 12 m) desde `assets/gpx/la-silampa/la_silampa_regreso.gpx`
+     * (236 puntos originales; 2 805 m GPS haversine, ascenso neto 372 m → 616 m con
+     * +510 m de ganancia positiva y -266 m de descenso).
+     */
     private val laSilampaReturnPoints: List<CuratedTrailPoint> = listOf(
-        CuratedTrailPoint(laSilampaPool, 692.0),
-        CuratedTrailPoint(GeoPoint(8.464890, -80.919020), 681.0),
-        CuratedTrailPoint(GeoPoint(8.465320, -80.917460), 656.0),
-        CuratedTrailPoint(GeoPoint(8.465840, -80.915920), 634.0),
-        CuratedTrailPoint(GeoPoint(8.466420, -80.914410), 608.0),
-        CuratedTrailPoint(GeoPoint(8.466980, -80.912940), 584.0),
-        CuratedTrailPoint(GeoPoint(8.467590, -80.911580), 561.0),
-        CuratedTrailPoint(GeoPoint(8.468090, -80.910180), 544.0),
-        CuratedTrailPoint(GeoPoint(8.468540, -80.908740), 521.0),
-        CuratedTrailPoint(GeoPoint(8.468990, -80.907320), 495.0),
-        CuratedTrailPoint(GeoPoint(8.469460, -80.905890), 469.0),
-        CuratedTrailPoint(GeoPoint(8.469950, -80.904480), 442.0),
-        CuratedTrailPoint(GeoPoint(8.470440, -80.903020), 418.0),
-        CuratedTrailPoint(GeoPoint(8.470910, -80.901560), 401.0),
-        CuratedTrailPoint(laSilampaParking, 393.0),
+        CuratedTrailPoint(GeoPoint(8.464638, -80.920643), 372.0),
+        CuratedTrailPoint(GeoPoint(8.464879, -80.920440), 385.0),
+        CuratedTrailPoint(GeoPoint(8.464658, -80.920057), 396.0),
+        CuratedTrailPoint(GeoPoint(8.464704, -80.919669), 406.0),
+        CuratedTrailPoint(GeoPoint(8.465811, -80.918341), 459.0),
+        CuratedTrailPoint(GeoPoint(8.466259, -80.918071), 476.0),
+        CuratedTrailPoint(GeoPoint(8.466206, -80.917339), 499.0),
+        CuratedTrailPoint(GeoPoint(8.466463, -80.916644), 523.0),
+        CuratedTrailPoint(GeoPoint(8.467006, -80.916505), 549.0),
+        CuratedTrailPoint(GeoPoint(8.467010, -80.916231), 563.0),
+        CuratedTrailPoint(GeoPoint(8.467510, -80.915799), 575.0),
+        CuratedTrailPoint(GeoPoint(8.467854, -80.915174), 590.0),
+        CuratedTrailPoint(GeoPoint(8.468029, -80.912738), 626.0),
+        CuratedTrailPoint(GeoPoint(8.467660, -80.912046), 617.0),
+        CuratedTrailPoint(GeoPoint(8.467681, -80.910346), 629.0),
+        CuratedTrailPoint(GeoPoint(8.468127, -80.909879), 646.0),
+        CuratedTrailPoint(GeoPoint(8.468017, -80.909491), 652.0),
+        CuratedTrailPoint(GeoPoint(8.468329, -80.909041), 663.0),
+        CuratedTrailPoint(GeoPoint(8.468862, -80.907348), 666.0),
+        CuratedTrailPoint(GeoPoint(8.469552, -80.906387), 629.0),
+        CuratedTrailPoint(GeoPoint(8.470577, -80.905800), 607.0),
+        CuratedTrailPoint(GeoPoint(8.470855, -80.904793), 612.0),
+        CuratedTrailPoint(GeoPoint(8.471769, -80.904082), 631.0),
+        CuratedTrailPoint(GeoPoint(8.471886, -80.903410), 633.0),
+        CuratedTrailPoint(GeoPoint(8.472315, -80.902659), 641.0),
+        CuratedTrailPoint(GeoPoint(8.471928, -80.901653), 648.0),
+        CuratedTrailPoint(GeoPoint(8.472107, -80.901242), 634.0),
+        CuratedTrailPoint(GeoPoint(8.471730, -80.900729), 619.0),
+        CuratedTrailPoint(GeoPoint(8.472031, -80.900288), 616.0),
     )
 
     val laSilampaOutbound = CuratedGpxTrack(
@@ -194,7 +236,7 @@ object CuratedTrailCatalog {
             id = "poi-silampa-parking",
             kind = TrailPoiKind.PARKING,
             point = laSilampaParking,
-            elevationMeters = 369,
+            elevationMeters = 621,
         ),
         TrailPoi(
             id = "poi-silampa-shelter",
@@ -206,7 +248,7 @@ object CuratedTrailCatalog {
             id = "poi-silampa-pool",
             kind = TrailPoiKind.POOL,
             point = laSilampaPool,
-            elevationMeters = 694,
+            elevationMeters = 372,
         ),
     )
 

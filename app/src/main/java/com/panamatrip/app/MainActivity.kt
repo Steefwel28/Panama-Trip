@@ -10,11 +10,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,12 +21,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.panamatrip.app.core.datastore.ThemeMode
+import com.panamatrip.app.core.designsystem.theme.LocalReducedMotion
 import com.panamatrip.app.core.designsystem.theme.PanamaTripTheme
 import com.panamatrip.app.domain.i18n.AppLanguage
 import com.panamatrip.app.domain.theme.AppThemeStyle
@@ -156,17 +154,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val reducedMotion = LocalReducedMotion.current
+                    val targetGate = when {
+                        showSplash || preferences == null -> SplashGate.SPLASH
+                        preferences?.hasCompletedOnboarding == true -> SplashGate.APP
+                        else -> SplashGate.ONBOARDING
+                    }
+
                     Crossfade(
-                        targetState = if (showSplash) {
-                            SplashGate.SPLASH
-                        } else {
-                            when {
-                                preferences == null -> SplashGate.LOADING
-                                preferences?.hasCompletedOnboarding == true -> SplashGate.APP
-                                else -> SplashGate.ONBOARDING
-                            }
-                        },
-                        animationSpec = tween(durationMillis = SPLASH_EXIT_FADE_MILLIS),
+                        targetState = targetGate,
+                        animationSpec = tween(
+                            durationMillis = if (reducedMotion) 0 else SPLASH_EXIT_FADE_MILLIS,
+                            easing = FastOutSlowInEasing,
+                        ),
                         label = "splash-exit",
                     ) { gate ->
                         when (gate) {
@@ -179,10 +179,6 @@ class MainActivity : ComponentActivity() {
                                 },
                                 full = fullSplash,
                             )
-                            SplashGate.LOADING -> Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.surface,
-                            ) {}
                             SplashGate.APP -> PanamaTripApp(container)
                             SplashGate.ONBOARDING -> OnboardingRoute(container)
                         }
@@ -195,7 +191,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val SPLASH_WATCHDOG_MILLIS = 4_200L
         const val SHORT_SPLASH_WATCHDOG_MILLIS = 3_000L
-        const val SPLASH_EXIT_FADE_MILLIS = 300
+        const val SPLASH_EXIT_FADE_MILLIS = 400
         const val SPLASH_CACHE = "splash_cache"
         const val KEY_LAST_SPLASH_VERSION = "last_splash_version"
         const val KEY_THEME_MODE = "theme_mode"
@@ -204,5 +200,5 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Puertas de la pantalla inicial: splash, carga, onboarding y app. */
-private enum class SplashGate { SPLASH, LOADING, APP, ONBOARDING }
+/** Puertas de la pantalla inicial: splash, onboarding y app. */
+private enum class SplashGate { SPLASH, APP, ONBOARDING }
